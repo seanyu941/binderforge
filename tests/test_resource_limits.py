@@ -266,6 +266,83 @@ def test_large_hf_cache_in_home_is_flagged(tmp_path, monkeypatch):
     assert any("HuggingFace" in p.what for p in problems)
 
 
+def test_usage_counts_files_not_just_bytes(tmp_path):
+    """The file-count quota is the one people forget: a conda env is ~150k
+    files against a typical 500k home limit, at modest byte size."""
+    from binderforge.preflight import _dir_usage
+
+    d = tmp_path / "many"
+    d.mkdir()
+    for i in range(500):
+        (d / f"f{i}").write_bytes(b"x" * 10)
+    gb, files, capped = _dir_usage(d)
+    assert files == 500 and not capped
+    assert gb < 0.001, "tiny in bytes, but 500 files"
+
+
+def test_usage_is_capped_so_it_cannot_hang(tmp_path):
+    from binderforge.preflight import _dir_usage
+
+    d = tmp_path / "big"
+    d.mkdir()
+    for i in range(50):
+        (d / f"f{i}").write_bytes(b"x")
+    gb, files, capped = _dir_usage(d, cap_files=10)
+    assert capped and files > 10
+
+
+def test_usage_does_not_follow_symlinks_out_of_home(tmp_path):
+    """A ~/.conda/envs symlinked into project costs home nothing."""
+    from binderforge.preflight import _dir_usage
+
+    real = tmp_path / "project_envs"
+    real.mkdir()
+    (real / "big").write_bytes(b"x" * 100_000)
+    home_like = tmp_path / "home"
+    home_like.mkdir()
+    (home_like / "envs").symlink_to(real)
+    gb, files, _ = _dir_usage(home_like)
+    assert files == 0, "the symlink itself must not be counted as its target"
+
+
+def test_working_in_home_is_mentioned(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    monkeypatch.chdir(home)
+    problems = preflight.check_home_storage()
+    p = next(x for x in problems if "working inside your home" in x.what)
+    assert not p.fatal
+    assert "cd ~/project && git clone" in p.fix
+
+
+def test_working_outside_home_is_not_mentioned(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    other = tmp_path.parent / "elsewhere"
+    other.mkdir(exist_ok=True)
+    monkeypatch.chdir(other)
+    assert not any("working inside your home" in p.what
+                   for p in preflight.check_home_storage())
+
+
+def test_conda_env_report_includes_a_file_count(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    envs = home / ".conda" / "envs" / "e" / "lib"
+    envs.mkdir(parents=True)
+    for i in range(50):
+        (envs / f"f{i}.so").write_bytes(b"x")
+    what = next(p.what for p in preflight.check_home_storage() if ".conda/envs" in p.what)
+    import re
+    m = re.search(r"([\d,]+)\+? files", what)
+    assert m, what
+    # 50 files plus the two directories that hold them.
+    assert int(m.group(1).replace(",", "")) >= 50
+
+
 def test_real_conda_envs_dir_is_flagged(tmp_path, monkeypatch):
     """On Bouchet the miniconda module symlinks this into project space."""
     from binderforge import preflight
@@ -323,3 +400,172 @@ def test_setup_warns_about_unsymlinked_conda_envs():
     t = (Path(__file__).resolve().parent.parent / "env"
          / "design_bouchet.sh").read_text()
     assert 'HOME/.conda/envs" && ! -L' in t
+
+
+# --------------------------------------------------- code vs data separation
+# The default data root is $HOME/project/binderforge and the repo is also
+# called binderforge, so "clone it into project space" puts one on top of the
+# other. .gitignore lists runs/, models/ and cache/, and `git clean -fdx`
+# deletes ignored files -- so that collision can destroy the AF3 weights and
+# every run at once.
+
+
+def test_checkout_inside_data_root_is_fatal(tmp_path):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    root = tmp_path / "project" / "binderforge"
+    (root / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    problems = preflight.check_layout(s, root / "jobs")
+    assert problems and problems[0].fatal
+    assert "overlap" in problems[0].what
+    assert "git clean -fdx" in problems[0].fix
+
+
+def test_data_root_inside_checkout_is_also_caught(tmp_path):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    repo = tmp_path / "code" / "binderforge"
+    (repo / "jobs").mkdir(parents=True)
+    inner = repo / "runs_root"
+    inner.mkdir()
+    s = Settings.load().with_overrides(paths={"root": inner})
+    assert preflight.check_layout(s, repo / "jobs")
+
+
+def test_separated_layout_is_clean(tmp_path):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    data = tmp_path / "project" / "binderforge"
+    data.mkdir(parents=True)
+    repo = tmp_path / "project" / "code" / "binderforge"
+    (repo / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": data})
+    assert preflight.check_layout(s, repo / "jobs") == []
+
+
+def test_layout_check_is_wired_into_doctor():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "preflight.py").read_text()
+    assert "check_layout(s, jobs_dir)" in src[src.index("def run("):]
+
+
+def test_gitignore_would_make_a_collision_destructive():
+    """The premise of the check: these are ignored, so `git clean -fdx` eats them."""
+    from pathlib import Path
+
+    gi = (Path(__file__).resolve().parent.parent / ".gitignore").read_text()
+    for entry in ("runs/", "models/", "cache/"):
+        assert entry in gi, entry
+
+
+# ------------------------------------------------- run root on the wrong fileset
+# The portal showed home at 131.28/125 GiB (105%) while `du` attributed 101 GiB
+# to ~/project. Those reconcile only if ~/project is a real directory inside
+# home rather than the symlink the cluster expects -- meaning every run, every
+# checkpoint and the AF3 weights were charged against the smallest quota on the
+# machine. BINDERFORGE_PATHS_ROOT defaults to $HOME/project/binderforge and had
+# been trusting that symlink silently.
+
+
+def test_root_on_the_home_fileset_is_fatal(tmp_path, monkeypatch):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "project" / "binderforge"
+    (root / "runs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    problems = preflight.check_root_fileset(s)
+    assert problems and problems[0].fatal
+    assert "SAME fileset" in problems[0].what
+    assert "readlink -f ~/project" in problems[0].fix
+
+
+def test_root_on_another_fileset_is_clean(tmp_path, monkeypatch):
+    from pathlib import Path as P
+
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    s = Settings.load().with_overrides(paths={"root": P("/proc")})
+    assert preflight.check_root_fileset(s) == []
+
+
+def test_symlinked_root_is_resolved_before_comparing(tmp_path):
+    """A symlink pointing off-fileset must not be flagged just for its name."""
+    from binderforge.preflight import _same_fileset
+
+    home = tmp_path / "home"
+    home.mkdir()
+    link = home / "project"
+    link.symlink_to("/proc")
+    assert not _same_fileset(link, home), "st_dev must be read through the symlink"
+
+
+def test_missing_root_is_not_flagged(tmp_path, monkeypatch):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    s = Settings.load().with_overrides(paths={"root": tmp_path / "nope"})
+    assert preflight.check_root_fileset(s) == []
+
+
+def test_all_three_storage_paths_are_checked(tmp_path, monkeypatch):
+    """root, hf_home and af3_model_dir all default under $HOME/project, so all
+    three inherit the same assumption about that symlink."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    base = tmp_path / "project" / "binderforge"
+    for sub in ("runs", "models/hf", "models/af3"):
+        (base / sub).mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={
+        "root": base, "hf_home": base / "models" / "hf",
+        "af3_model_dir": base / "models" / "af3"})
+    what = " ".join(p.what for p in preflight.check_root_fileset(s))
+    for label in ("run root", "HuggingFace cache", "AF3 weights"):
+        assert label in what, label
+
+
+def test_fix_shows_the_device_number_test(tmp_path, monkeypatch):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "project" / "binderforge"
+    root.mkdir(parents=True)
+    fix = preflight.check_root_fileset(
+        Settings.load().with_overrides(paths={"root": root}))[0].fix
+    assert "stat -c" in fix, "device numbers are the reliable test"
+    assert "SYMLINK" in fix
+
+
+def test_root_check_reports_how_much_is_already_there(tmp_path, monkeypatch):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "project" / "binderforge" / "runs"
+    root.mkdir(parents=True)
+    for i in range(20):
+        (root / f"f{i}").write_bytes(b"x" * 100)
+    s = Settings.load().with_overrides(paths={"root": root.parent})
+    what = preflight.check_root_fileset(s)[0].what
+    assert "files" in what
+
+
+def test_root_fileset_check_is_wired_into_doctor():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "preflight.py").read_text()
+    assert "check_root_fileset(s)" in src[src.index("def check_paths("):]

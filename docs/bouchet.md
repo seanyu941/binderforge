@@ -192,6 +192,142 @@ export BINDERFORGE_PATHS_AF3_DB_DIR=/apps/data/alphafold-3   # into ~/.bashrc
 The job scripts `module load` AlphaFold themselves, inside the job, which is
 where it belongs. The login node only needs the recorded path.
 
+## Check that ~/project really is a symlink
+
+`BINDERFORGE_PATHS_ROOT` defaults to `$HOME/project/binderforge`, which relies
+on the cluster convention that `~/project` is a **symlink** into project space:
+
+```
+lrwxrwxrwx  project -> /nfs/roberts/project/<group>/<netid>
+```
+
+If it is a real directory instead, that path is *inside home* — and every run,
+every downloaded checkpoint and the AF3 weights get charged against the
+smallest quota on the machine. The symptom is confusing, because the OOD portal
+shows home over 100% while `du` seems to attribute most of it to "project".
+
+```bash
+ls -ld ~/project
+readlink -f ~/project
+stat -c '%d %n' ~ ~/project     # identical device numbers = same quota pool
+```
+
+`binderforge doctor` compares device numbers (which resolve symlinks, so the
+path's appearance does not matter) and treats a run root on the home fileset as
+a blocker.
+
+Either fix the symlink, or point binderforge straight at project space:
+
+```bash
+export BINDERFORGE_PATHS_ROOT=/nfs/roberts/project/<group>/<netid>/binderforge
+```
+
+### Migrating out of home when ~/project is a real directory
+
+`env/migrate_home_to_project.sh` does this in gated steps. There is no
+do-everything mode: the last step deletes ~100 GiB, and each command stops so
+you can look.
+
+**Where to put the script.** Home is full, which is the whole problem — so put
+the checkout in project space and run it from there. The script is standalone
+bash: no Python, no imports, nothing sourced from the rest of the repo. A
+single copied file works if that is easier.
+
+```bash
+P=/nfs/roberts/project/<grp>/<netid>
+mkdir -p "$P/code" && cd "$P/code"
+git clone <repo> && cd binderforge
+```
+
+Cloning into the destination is fine: `verify` checks that every *source* file
+arrived, and tolerates a destination that holds more.
+
+```bash
+bash env/migrate_home_to_project.sh status   --dest "$P"   # what, how big, which device
+bash env/migrate_home_to_project.sh rescue   --dest "$P"   # AF3 weights + runs, checksummed
+bash env/migrate_home_to_project.sh copy     --dest "$P"   # the rest, resumable
+bash env/migrate_home_to_project.sh verify   --dest "$P"   # file-by-file, writes a receipt
+bash env/migrate_home_to_project.sh finalize --dest "$P"   # delete, then symlink
+```
+
+What it refuses to do:
+
+* copy to a destination on the same device as `$HOME` (that frees nothing)
+* copy to anywhere inside `$HOME`
+* `finalize` without a verification receipt
+* `finalize` if the source changed since verification — a job writing a new
+  run after you verified would otherwise be deleted silently
+* substitute `cp` for `rsync` — a 100 GiB copy has to be resumable
+
+`finalize` also asks you to type `DELETE`, and warns if you have jobs queued or
+running.
+
+The manual equivalent, if you would rather drive it yourself. Order matters:
+rescue what cannot be recreated, free enough bytes to get under quota, copy the
+rest, then replace the directory with the symlink.
+
+```bash
+salloc --partition devel --cpus-per-task 4 --time 4:00:00   # not the login node
+P=/nfs/roberts/project/<grp>/<netid>
+
+# 1. irreplaceable first. rsync only writes to project, so this works while
+#    still over quota.
+rsync -aH --info=progress2 ~/project/binderforge/models/af3/ "$P/binderforge/models/af3/"
+rsync -aH --info=progress2 ~/project/binderforge/runs/       "$P/binderforge/runs/"
+md5sum ~/project/binderforge/models/af3/af3.bin "$P/binderforge/models/af3/af3.bin"
+
+# 2. free bytes by deleting what is cheaper to rebuild than to copy
+rm -rf ~/project/conda_envs_moved
+touch ~/probe && rm ~/probe        # writable again?
+
+# 3. the rest, then verify before deleting anything
+rsync -aH --info=progress2 ~/project/ "$P/"
+diff <(cd ~/project && find . | sort) <(cd "$P" && find . | sort)
+
+# 4. delete BEFORE linking -- a symlink needs bytes you do not have yet
+rm -rf ~/project
+ln -s "$P" ~/project
+stat -c '%d %n' ~ ~/project        # device numbers must now DIFFER
+```
+
+Use `rsync`, not `mv`: across filesets `mv` is a copy-then-delete, and an
+interrupted one can leave you with neither copy whole. `rsync` is resumable and
+verifiable.
+
+**Do not migrate conda environments.** YCRC advise rebuilding them, and
+`env/design_bouchet.sh` takes ~35 minutes and is guaranteed correct. The
+HuggingFace cache and the MSA cache are likewise cheaper to regenerate than to
+move — only `af3.bin` and `runs/` genuinely have to survive the trip.
+
+## Keep the checkout and the data apart
+
+```
+~/project/code/binderforge/     the git checkout          (small, replaceable)
+~/project/binderforge/          BINDERFORGE_PATHS_ROOT    (large, irreplaceable)
+  runs/                           every run, ledger, log, result
+  models/af3/af3.bin              the licensed AF3 weights
+  models/hf/                      ESMC and critic checkpoints
+  cache/msa/                      the content-addressed MSA cache
+```
+
+They are easy to conflate, because the default data root and the repository
+have the same name. Do not clone one onto the other: `.gitignore` lists
+`runs/`, `models/` and `cache/`, and **`git clean -fdx` deletes ignored
+files** — a single clean would remove weights you had to request by name and
+every run you have done.
+
+`binderforge doctor` treats an overlap as a blocker.
+
+If a checkout is already sitting on top of a data root, move the *code*, never
+the data:
+
+```bash
+cd ~/project
+mv binderforge/.git /tmp/bf-git-backup      # only if a checkout is really there
+git clone <repo> ~/project/code/binderforge
+export BINDERFORGE_PATHS_ROOT=~/project/binderforge
+```
+
 ## Home quota: this workload will fill it
 
 The first symptom is usually something unrelated:
@@ -206,8 +342,45 @@ bytes**, and this workload is unusually good at exhausting both.
 ```bash
 getquota            # bytes AND file count, for home / project / scratch
 ls -l ~/.conda      # envs and pkgs should be SYMLINKS, not directories
-du -sh ~/.cache/* | sort -h | tail
+du -shx ~/.[!.]* ~/* 2>/dev/null | sort -h | tail -20
+find ~ -xdev -type f | wc -l                 # against the 500,000 file limit
 ```
+
+Two traps in reading this:
+
+**`getquota` is a snapshot, not live.** It prints "oldest data as of
+&lt;date&gt; 00:00". If you built an environment this morning, it is not in
+there — you can be over quota while `getquota` shows plenty of room.
+
+**`du -x` does not exclude a directory you named explicitly.** Each
+command-line argument is its own starting point, so `du -shx ~/*` still reports
+all of `~/project` even though project is a separate fileset with its own
+quota. Sum the lines *excluding* `project` and `scratch` to get your real home
+usage, or use `find ~ -xdev` — which does stop at the boundary — for the file
+count.
+
+**Watch the file count, not just the bytes.** A single conda environment is
+~150,000 files against a 500,000 limit. You can hit the file quota at a third
+of your byte quota.
+
+### When the numbers say you are fine but writes still fail
+
+If home totals well under both limits and `touch ~/probe` still reports
+"Disk quota exceeded", the filesystem's accounting has not caught up with a
+large deletion or move, or something is wrong server-side. Neither is
+something you can fix from your account:
+
+```bash
+touch ~/probe && rm ~/probe     # does a one-inode write work at all?
+getquota                        # may have refreshed since the last check
+```
+
+If a trivial write still fails, mail ycrc@yale.edu with the `getquota` output
+and your `du`/`find` totals — YCRC ask to be contacted for exactly this.
+
+Meanwhile you do not need home for anything here: put the checkout in
+`~/project/code/`, point conda at your moved environments with
+`conda config --prepend envs_dirs`, and keep `PIP_CACHE_DIR` in scratch.
 
 Three things to keep out of home:
 
@@ -223,6 +396,32 @@ export PIP_CACHE_DIR="${TMPDIR:-/tmp}/pip-cache-$USER"    # into ~/.bashrc
 
 `env/design_bouchet.sh` sets this itself, and it also fixes flash-attn's
 cross-device rename as a side effect.
+
+### When the symlink itself cannot be created
+
+```
+ln: failed to create symbolic link '/home/you/.conda/envs': Disk quota exceeded
+```
+
+A symlink costs one inode. If even that fails, home is still at its limit and
+whatever you just moved was not the only thing filling it. Two options:
+
+```bash
+# find the rest
+du -shx ~/.[!.]* ~/* 2>/dev/null | sort -h | tail -20
+find ~ -xdev -type f | wc -l
+
+# or skip the symlink entirely and point conda at the moved directory
+# NOTE: verify the target is NOT on the home fileset first --
+#   stat -c '%d %n' ~ <target>   must show different device numbers.
+# Moving from ~/foo to ~/project/foo frees nothing if ~/project is a real
+# directory inside home.
+conda config --prepend envs_dirs /nfs/roberts/project/<grp>/<netid>/conda_envs
+conda config --show envs_dirs
+```
+
+The `envs_dirs` route works regardless of whether the symlink exists, and
+survives a home directory that is still tight.
 
 **Conda environments.** On Bouchet the miniconda module symlinks
 `~/.conda/envs` and `~/.conda/pkgs` into your project and scratch directories,

@@ -179,23 +179,37 @@ def check_python_env() -> list[Problem]:
 HOME_CACHE_WARN_GB = 2.0
 
 
-def _dir_size_gb(path: Path, cap_files: int = 200_000) -> float:
-    """Approximate size in GB. Bounded so it cannot hang on a huge tree."""
+def _dir_usage(path: Path, cap_files: int = 400_000) -> tuple[float, int, bool]:
+    """(GB, file count, capped). Bounded so it cannot hang on a huge tree.
+
+    File count matters as much as bytes: cluster home quotas limit both, and a
+    single conda environment is on the order of 150,000 files against a typical
+    500,000 limit. Byte-only accounting misses that entirely.
+
+    Does not follow symlinks, so a ~/.conda/envs symlinked into project space
+    is correctly reported as costing home nothing.
+    """
     total = 0
     seen = 0
     try:
         for p in path.rglob("*"):
+            if p.is_symlink():
+                continue
             seen += 1
             if seen > cap_files:
-                break
+                return total / 1e9, seen, True
             try:
-                if p.is_file() and not p.is_symlink():
+                if p.is_file():
                     total += p.stat().st_size
             except OSError:
                 continue
     except OSError:
-        return 0.0
-    return total / 1e9
+        return 0.0, 0, False
+    return total / 1e9, seen, False
+
+
+#: A conda env is ~150k files; typical cluster home limits are 500k.
+HOME_FILES_WARN = 40_000
 
 
 def check_home_storage() -> list[Problem]:
@@ -215,11 +229,11 @@ def check_home_storage() -> list[Problem]:
 
     pip_cache = Path(os.environ.get("PIP_CACHE_DIR") or (home / ".cache" / "pip"))
     if pip_cache.is_dir() and home in pip_cache.parents:
-        gb = _dir_size_gb(pip_cache)
-        if gb >= HOME_CACHE_WARN_GB:
+        gb, files, _ = _dir_usage(pip_cache)
+        if gb >= HOME_CACHE_WARN_GB or files >= HOME_FILES_WARN:
             out.append(Problem(
-                f"pip's wheel cache is {gb:.1f} GB inside your home directory "
-                f"({pip_cache}). The CUDA wheels are never reused.",
+                f"pip's wheel cache is {gb:.1f} GB / {files:,} files inside your "
+                f"home directory ({pip_cache}). The CUDA wheels are never reused.",
                 "pip cache purge   # then keep it out of home:\n"
                 '             export PIP_CACHE_DIR="${TMPDIR:-/tmp}/pip-cache-$USER"',
                 fatal=False,
@@ -227,11 +241,12 @@ def check_home_storage() -> list[Problem]:
 
     hf = Path(os.environ.get("HF_HOME") or (home / ".cache" / "huggingface"))
     if hf.is_dir() and home in hf.parents:
-        gb = _dir_size_gb(hf)
-        if gb >= HOME_CACHE_WARN_GB:
+        gb, files, _ = _dir_usage(hf)
+        if gb >= HOME_CACHE_WARN_GB or files >= HOME_FILES_WARN:
             out.append(Problem(
-                f"the HuggingFace cache is {gb:.1f} GB inside your home directory "
-                f"({hf}). ESMC and the critics are billions of parameters each.",
+                f"the HuggingFace cache is {gb:.1f} GB / {files:,} files inside your "
+                f"home directory ({hf}). ESMC and the critics are billions of "
+                "parameters each.",
                 "set BINDERFORGE_PATHS_HF_HOME to project space and move it:\n"
                 "             mv ~/.cache/huggingface $PROJECT/models/hf",
                 fatal=False,
@@ -239,20 +254,88 @@ def check_home_storage() -> list[Problem]:
 
     envs = home / ".conda" / "envs"
     if envs.is_dir() and not envs.is_symlink():
+        gb, files, capped = _dir_usage(envs)
+        size = f"{gb:.0f} GB / {files:,}{'+' if capped else ''} files"
         out.append(Problem(
-            f"{envs} is a real directory, not a symlink. Conda environments are "
-            "tens of GB and hundreds of thousands of files.",
+            f"{envs} is a real directory, not a symlink, and holds {size}. "
+            "Conda environments are large in BOTH bytes and file count, and "
+            "cluster home quotas limit both.",
             "on Bouchet the miniconda module symlinks this into project space. "
             "Check with `ls -l ~/.conda`; if it is not a symlink:\n"
             "             mv ~/.conda/envs ~/project/conda_envs_moved\n"
             "             module purge && module load miniconda && ls -l ~/.conda",
             fatal=False,
         ))
+
+    # The checkout itself is small, but keeping work out of home is the habit
+    # that prevents this, and run directories default to project already.
+    here = Path.cwd()
+    if home == here or home in here.parents:
+        out.append(Problem(
+            f"you are working inside your home directory ({here}).",
+            "home has the tightest quota on the cluster, in bytes and in file "
+            "count. Clone into project space instead:\n"
+            "             cd ~/project && git clone <repo>",
+            fatal=False,
+        ))
+    return out
+
+
+def _same_fileset(a: Path, b: Path) -> bool:
+    """Same st_dev means the same quota pool, symlinks resolved."""
+    try:
+        return a.resolve().stat().st_dev == b.resolve().stat().st_dev
+    except OSError:
+        return False
+
+
+def check_root_fileset(s: Settings) -> list[Problem]:
+    """The run root must not land on the home fileset.
+
+    ``BINDERFORGE_PATHS_ROOT`` defaults to ``$HOME/project/binderforge``, which
+    relies on ``~/project`` being a symlink into project space -- the cluster
+    convention. If it is a real directory instead, that path is *inside home*,
+    and every run, every downloaded checkpoint and the AF3 weights are charged
+    against the home quota. Home is the smallest fileset on the machine, so it
+    fills, and the first symptom is usually an unrelated `git clone` failing.
+
+    Comparing device numbers is the reliable test: it resolves symlinks and
+    does not care what the path looks like.
+    """
+    home = Path.home()
+    out: list[Problem] = []
+
+    # All three default under $HOME/project, so all three inherit the same
+    # assumption. Checking only the run root would leave the two largest
+    # consumers -- model weights -- unexamined.
+    for label, path, var in (
+        ("run root", s.paths.root, "BINDERFORGE_PATHS_ROOT"),
+        ("HuggingFace cache", s.paths.hf_home, "BINDERFORGE_PATHS_HF_HOME"),
+        ("AF3 weights", s.paths.af3_model_dir, "BINDERFORGE_PATHS_AF3_MODEL_DIR"),
+    ):
+        d = Path(path).expanduser()
+        if not d.exists() or d == home or not _same_fileset(d, home):
+            continue
+        gb, files, capped = _dir_usage(d)
+        size = f"{gb:.0f} GB / {files:,}{'+' if capped else ''} files"
+        out.append(Problem(
+            f"the {label} ({d}) is on the SAME fileset as your home directory "
+            f"and holds {size}. It is being charged against your home quota, "
+            "which is the smallest on the cluster.",
+            "on YCRC clusters ~/project should be a SYMLINK into project space. "
+            "Check it -- device numbers are the reliable test, since they "
+            "resolve symlinks:\n"
+            "             ls -ld ~/project && readlink -f ~/project\n"
+            "             stat -c '%d %n' ~ ~/project\n"
+            "           If identical, ~/project is a real directory inside home. "
+            "Move its contents to real project space, then:\n"
+            f"             export {var}=/nfs/roberts/project/<grp>/<netid>/binderforge",
+        ))
     return out
 
 
 def check_paths(s: Settings) -> list[Problem]:
-    out: list[Problem] = []
+    out: list[Problem] = check_root_fileset(s)
     for label, p in (("run root", s.paths.root), ("HF cache", s.paths.hf_home)):
         try:
             Path(p).mkdir(parents=True, exist_ok=True)
@@ -342,6 +425,42 @@ def fix_job_script_modes(jobs_dir: Path) -> list[str]:
             path.chmod(mode | 0o111)
             changed.append(f"chmod +x {path}")
     return changed
+
+
+def check_layout(s: Settings, jobs_dir: Path | None) -> list[Problem]:
+    """The code checkout and the data root must not be the same directory.
+
+    They are easy to conflate: the default data root is ``$HOME/project/
+    binderforge`` and the repository is also called ``binderforge``, so
+    "clone it into project space" lands one on top of the other.
+
+    That is not merely untidy. ``.gitignore`` lists ``runs/``, ``models/`` and
+    ``cache/``, and ``git clean -fdx`` removes *ignored* files -- so a single
+    routine clean would delete the AF3 weights and every run in place.
+    """
+    out: list[Problem] = []
+    if jobs_dir is None:
+        return out
+    repo = Path(jobs_dir).resolve().parent
+    root = Path(s.paths.root).expanduser()
+    try:
+        root = root.resolve()
+    except OSError:
+        return out
+
+    collision = repo == root or root in repo.parents or repo in root.parents
+    if not collision:
+        return out
+
+    out.append(Problem(
+        f"the code checkout ({repo}) and the run data root ({root}) overlap.",
+        "keep them apart -- `git clean -fdx` deletes ignored files, and "
+        "runs/, models/ and cache/ are ignored:\n"
+        "             git clone <repo> ~/project/code/binderforge\n"
+        "           and leave BINDERFORGE_PATHS_ROOT pointing at the data:\n"
+        f"             export BINDERFORGE_PATHS_ROOT={root}",
+    ))
+    return out
 
 
 def check_scheduler(s: Settings, scheduler) -> list[Problem]:
@@ -453,6 +572,7 @@ def run(s: Settings, plan: Plan, scheduler=None,
     problems = check_python_env() + check_home_storage() + check_paths(s)
     if jobs_dir is not None:
         problems += check_job_scripts(jobs_dir, plan)
+        problems += check_layout(s, jobs_dir)
     if scheduler is not None:
         problems += check_scheduler(s, scheduler)
     if plan.includes(Stage.DESIGN):

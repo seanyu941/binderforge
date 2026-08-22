@@ -16,7 +16,7 @@ required=(
   jobs/_common.sh jobs/01_msa.sbatch jobs/02_apo_predict.sbatch
   jobs/03_design_array.sbatch jobs/03_design_modal.sbatch jobs/04_triage.sbatch
   jobs/05_prepare_screen.sbatch jobs/06_fold_array.sbatch jobs/07_score.sbatch
-  env/design_bouchet.sh env/design_apptainer.def
+  env/design_bouchet.sh env/design_apptainer.def env/migrate_home_to_project.sh
   docs/porting.md docs/bouchet.md docs/modal.md
   src/binderforge/__init__.py src/binderforge/errors.py src/binderforge/ids.py
   src/binderforge/settings.py src/binderforge/runs.py src/binderforge/ledger.py

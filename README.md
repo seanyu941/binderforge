@@ -94,6 +94,20 @@ compiled flash-attn) **cannot share a conda environment**. So they don't:
 
 ### 1. Core package
 
+**Clone the code somewhere separate from the data.** The default data root is
+`$HOME/project/binderforge` and this repository is also called `binderforge`,
+so cloning "into project space" lands the checkout on top of your runs. That is
+dangerous, not just untidy: `.gitignore` lists `runs/`, `models/` and `cache/`,
+and `git clean -fdx` deletes *ignored* files — one routine clean would take the
+AF3 weights and every run with it.
+
+```bash
+git clone <repo> ~/project/code/binderforge     # code
+# data stays at ~/project/binderforge           # runs, models, cache
+```
+
+`binderforge doctor` refuses to proceed if the two overlap.
+
 ```bash
 module purge                          # see below — this line matters
 module load miniconda
