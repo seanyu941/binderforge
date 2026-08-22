@@ -239,7 +239,7 @@ cycle before you commit a full run's GPU hours.
 
 ```bash
 binderforge runs                  # recent runs
-binderforge status <run_id>
+binderforge status <run_id>       # includes WHY a stage failed
 binderforge results <run_id>
 binderforge cancel <run_id>
 ```
@@ -346,7 +346,9 @@ shallow MSAs make weak predictions. If scores are uniformly mediocre, that is
 the first suspect.
 
 **Failed array tasks are normal.** At 128 tasks a couple will die to node
-issues. `status` shows the count and `failures.csv` names them.
+issues. `status` prints the recorded reason and the exact log path for any
+failed stage, so you should not have to go hunting; `failures.csv` names the
+individual candidates that produced nothing.
 
 **`No module named 'binderforge'` from a `/apps/...` interpreter** means a
 login-node module followed the job and shadowed your environment. Slurm
