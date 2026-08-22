@@ -6,11 +6,12 @@
 # tuning selection.
 source "$(dirname "$0")/_common.sh"
 bf_load design.env
+bf_core_python
 bf_trap triage
 bf_mark triage running
 
 bf_log "triage: selecting up to ${SCREEN_TOP} candidates"
-python -m binderforge.design.triage_cli --run-dir "$RUN_DIR"
+bf_py -m binderforge.design.triage_cli --run-dir "$RUN_DIR"
 
 bf_mark triage ok
 trap - EXIT

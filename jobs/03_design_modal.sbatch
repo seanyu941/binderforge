@@ -10,6 +10,7 @@
 #        https://api.modal.com
 source "$(dirname "$0")/_common.sh"
 bf_load design.env
+bf_core_python
 bf_trap design
 bf_mark design running
 
@@ -19,7 +20,7 @@ if [[ "${DESIGN_BACKEND}" != "modal" ]]; then
 fi
 
 bf_log "modal proxy: spawning design work for run ${BINDERFORGE_RUN_ID}"
-python -m binderforge.design.modal_proxy --run-dir "$RUN_DIR"
+bf_py -m binderforge.design.modal_proxy --run-dir "$RUN_DIR"
 
 bf_mark design ok
 trap - EXIT

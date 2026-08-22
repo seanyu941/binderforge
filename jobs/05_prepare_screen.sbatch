@@ -7,10 +7,11 @@
 # CONTENTS are blocked.
 source "$(dirname "$0")/_common.sh"
 bf_load screen.env
+bf_core_python
 bf_trap prepare
 bf_mark prepare running
 
-python -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"
+bf_py -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"
 
 bf_mark prepare ok
 trap - EXIT

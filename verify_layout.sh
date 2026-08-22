@@ -80,6 +80,16 @@ for f in jobs/*.sbatch jobs/_common.sh env/*.sh; do
   bash -n "$f" 2>/dev/null || { echo "SHELL SYNTAX ERROR: $f"; fail=1; }
 done
 
+# The executable bit is not required -- binderforge invokes job scripts through
+# `bash` precisely so that a stripped bit cannot cause a Permission denied
+# hours into a queue. But it is lost by downloading files one at a time, and
+# you want to be able to run them by hand, so restore it here.
+restored=0
+for f in jobs/*.sbatch env/*.sh verify_layout.sh; do
+  [[ -f "$f" && ! -x "$f" ]] && { chmod +x "$f" 2>/dev/null && restored=$((restored+1)); }
+done
+[[ $restored -gt 0 ]] && echo "note: restored the executable bit on $restored file(s)"
+
 # Only one module may import torch.
 torchy=$(grep -rl '^\s*import torch\|^\s*from torch' src/binderforge \
           --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)

@@ -84,7 +84,7 @@ class Service:
             wanted = {parse_stage(x) for x in stages}
             plan = build_plan(stop_after=max(wanted, key=lambda s: s.number))
         sched = self._scheduler()
-        problems = preflight.run(self.settings, plan, sched)
+        problems = preflight.run(self.settings, plan, sched, jobs_dir=self.jobs_dir)
         w = weights.locate(self.settings.paths.af3_model_dir)
         db, how = lmod.find_db_dir(self.settings.paths.af3_db_dir,
                                    self.settings.fold.af3_module)
@@ -127,7 +127,7 @@ class Service:
 
             plan = build_plan(design=sc is not None, apo=apo, validate=validate,
                               stop_after=req.stop_after)
-            problems = preflight.run(s, plan, sched)
+            problems = preflight.run(s, plan, sched, jobs_dir=self.jobs_dir)
         return submit(req, s, sched, jobs_dir=self.jobs_dir, problems=problems)
 
     def list_runs(self, limit: int = 25) -> list[dict]:

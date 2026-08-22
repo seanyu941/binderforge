@@ -338,6 +338,19 @@ the first suspect.
 **Failed array tasks are normal.** At 128 tasks a couple will die to node
 issues. `status` shows the count and `failures.csv` names them.
 
+**`No module named 'binderforge'` from a `/apps/...` interpreter** means a
+login-node module followed the job and shadowed your environment. Slurm
+exports the submitting environment by default. binderforge records the
+submitting interpreter in each contract and `module purge`s before activating
+the design env, so this should not happen — see
+[docs/bouchet.md](docs/bouchet.md) if it does.
+
+**`Permission denied` on a job script** means the executable bit was lost in
+transfer — it does not survive downloading files one at a time. binderforge
+invokes job scripts through `bash` so this should not happen, but if you are
+running them by hand: `./verify_layout.sh` restores the bit, or
+`chmod +x jobs/*.sbatch env/*.sh`.
+
 **Modal can only run stage 3.** AF3's weights are licensed and its databases
 are staged on the cluster; neither goes to a cloud GPU. `--design-on modal`
 wraps Modal in a Slurm proxy job so the dependency graph is unchanged — see

@@ -55,7 +55,9 @@ class LocalScheduler:
                 env["SLURM_ARRAY_JOB_ID"] = job_id
             env["SLURM_JOB_ID"] = job_id
             self._echo(f"[local] {spec.name}" + (f" task {idx}" if idx is not None else ""))
-            proc = self._run([str(spec.script), *spec.args], env=env,
+            # Through bash for the same reason as the Slurm backend: the
+            # executable bit is not a dependency worth having.
+            proc = self._run(["bash", str(spec.script), *spec.args], env=env,
                              capture_output=True, text=True)
             state = State.SUCCESS if proc.returncode == 0 else State.FAILED
             task_states[idx if idx is not None else 0] = state

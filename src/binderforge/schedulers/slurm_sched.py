@@ -117,7 +117,13 @@ def build_script(spec: JobSpec, *, account: str | None = None,
         'echo "[binderforge] host=$(hostname) job=${SLURM_JOB_ID:-none} '
         'task=${SLURM_ARRAY_TASK_ID:-none} started=$(date -Is)"',
         "",
-        " ".join(['exec', _q(str(spec.script))] + [_q(a) for a in spec.args]),
+        # Invoked through `bash`, deliberately, rather than executed directly.
+        # Relying on the executable bit is fragile in ways that only surface
+        # once the job is already queued: the bit does not survive downloading
+        # files one at a time, some copy and archive paths drop it, and a
+        # filesystem mounted noexec ignores it entirely. The failure is
+        # `Permission denied` from inside the Slurm wrapper, hours later.
+        " ".join(["exec", "bash", _q(str(spec.script))] + [_q(a) for a in spec.args]),
         "",
     ]
     return "\n".join(lines)

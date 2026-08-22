@@ -3,12 +3,13 @@
 # This stage dominates the cost of the whole pipeline.
 source "$(dirname "$0")/_common.sh"
 bf_load screen.env
+bf_core_python
 bf_trap fold
 bf_mark fold running
 bf_load_af3
 
 TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
-JOB_JSON="$(python -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "$TASK_ID")"
+JOB_JSON="$(bf_py -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "$TASK_ID")"
 bf_log "folding task ${TASK_ID}: ${JOB_JSON}"
 
 run_alphafold.py \

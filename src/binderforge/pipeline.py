@@ -12,6 +12,7 @@ printing. The CLI does the printing; a future web service would not have to.
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -220,6 +221,15 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "BINDERFORGE_RUN_ID": rd.run_id,
         "BINDERFORGE_RUN_DIR": str(rd.path),
         "BINDERFORGE_TARGET_JSON": str(rd.target_path),
+        # The interpreter that queued this run, recorded absolutely.
+        #
+        # Job scripts must not resolve `python` from PATH: Slurm exports the
+        # submitting environment by default, so modules loaded on the login
+        # node follow the job to the compute node, and an EasyBuild Python
+        # module will shadow the intended one -- giving a bare
+        # ModuleNotFoundError from an interpreter nobody chose. "Python
+        # decides, Bash obeys" applies to *which* Python too.
+        "BINDERFORGE_PYTHON": sys.executable,
     }
     runs.write_env_file(rd.run_env, {
         **common,

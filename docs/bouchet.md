@@ -74,6 +74,49 @@ export PYTHONNOUSERSITE=1
 Put these in `~/.bashrc`. `binderforge settings` shows what is actually in
 effect.
 
+## If a job dies with "No module named 'binderforge'"
+
+```
+/apps/software/2024a/.../Python/3.12.3-GCCcore-13.3.0/bin/python:
+    Error while finding module specification for 'binderforge.design.worker'
+    (ModuleNotFoundError: No module named 'binderforge')
+```
+
+Read the interpreter path: that is an **EasyBuild module Python**, not your
+conda environment. Slurm exports the submitting environment by default
+(`--export=ALL`), so every module loaded on your login node follows the job to
+the compute node and can win on `PATH`.
+
+binderforge no longer resolves `python` from `PATH` — the submitting
+interpreter is recorded as `BINDERFORGE_PYTHON` in each contract, the design
+stage uses `$CONDA_PREFIX/bin/python` after activation, and
+`bf_activate_design_env` runs `module purge` first. If you are on an older
+copy, either update or:
+
+```bash
+module purge          # before submitting
+```
+
+The job now verifies `import binderforge` before doing any work and fails with
+the interpreter path, the `PYTHONPATH`, and the two likely causes.
+
+## If a job dies with "Permission denied"
+
+```
+/var/spool/slurmd/jobNNNNN/slurm_script: line 16:
+    /home/you/binderforge/jobs/03_design_array.sbatch: Permission denied
+```
+
+The executable bit was lost in transfer. Job scripts are invoked through
+`bash` so this should not occur, but if you are on an older copy:
+
+```bash
+./verify_layout.sh                 # restores it
+chmod +x jobs/*.sbatch env/*.sh    # or do it directly
+```
+
+`binderforge doctor` also reports it before you queue anything.
+
 ## First run
 
 ```bash

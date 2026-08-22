@@ -89,6 +89,60 @@ def check_paths(s: Settings) -> list[Problem]:
     return out
 
 
+def check_job_scripts(jobs_dir: Path, plan: Plan) -> list[Problem]:
+    """The job scripts must exist and be readable before anything is queued.
+
+    Checked here because the alternative is finding out from inside a Slurm
+    wrapper, after the queue wait, with a one-line `Permission denied` and no
+    indication of which file. Scripts are invoked through `bash`, so the
+    executable bit is not required -- but a missing or unreadable file is
+    still fatal, and a stripped bit is worth mentioning since it also breaks
+    running them by hand.
+    """
+    from binderforge.stages import MODAL_DESIGN_SCRIPT, SCRIPTS
+
+    jobs_dir = Path(jobs_dir)
+    out: list[Problem] = []
+    if not jobs_dir.is_dir():
+        return [Problem(
+            f"job script directory not found: {jobs_dir}",
+            "run binderforge from a checkout, or set the jobs directory explicitly",
+        )]
+
+    needed = {SCRIPTS[s] for s in plan.stages}
+    needed.add("_common.sh")
+    if MODAL_DESIGN_SCRIPT in {p.name for p in jobs_dir.iterdir()}:
+        needed.add(MODAL_DESIGN_SCRIPT)
+
+    not_executable = []
+    for name in sorted(needed):
+        path = jobs_dir / name
+        if not path.is_file():
+            out.append(Problem(
+                f"missing job script: {path}",
+                "re-extract the release archive; downloading files one at a time "
+                "loses both files and permissions",
+            ))
+            continue
+        if not os.access(path, os.R_OK):
+            out.append(Problem(f"job script not readable: {path}",
+                               f"chmod u+r {path}"))
+        elif not os.access(path, os.X_OK) and name != "_common.sh":
+            not_executable.append(name)
+
+    if not_executable:
+        out.append(Problem(
+            f"{len(not_executable)} job scripts are not executable "
+            f"({', '.join(not_executable[:3])}"
+            f"{'...' if len(not_executable) > 3 else ''}).",
+            f"chmod +x {jobs_dir}/*.sbatch   "
+            "(binderforge invokes them through bash so this will still run, but "
+            "you cannot execute them by hand)",
+            fatal=False,
+        ))
+    return out
+
+
 def check_scheduler(s: Settings, scheduler) -> list[Problem]:
     return [Problem(p, "see the message above", fatal="not found" in p or "account" in p)
             for p in scheduler.preflight()]
@@ -142,9 +196,12 @@ def check_design_env(s: Settings) -> list[Problem]:
     return out
 
 
-def run(s: Settings, plan: Plan, scheduler=None) -> list[Problem]:
+def run(s: Settings, plan: Plan, scheduler=None,
+        jobs_dir: Path | None = None) -> list[Problem]:
     """All checks relevant to the stages that will actually run."""
     problems = check_python_env() + check_paths(s)
+    if jobs_dir is not None:
+        problems += check_job_scripts(jobs_dir, plan)
     if scheduler is not None:
         problems += check_scheduler(s, scheduler)
     if plan.includes(Stage.DESIGN) and s.design.backend != "modal":
