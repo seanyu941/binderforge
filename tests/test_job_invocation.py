@@ -283,3 +283,80 @@ def test_core_stages_call_bf_core_python_before_using_it():
         body = (JOBS / name).read_text()
         assert "bf_core_python" in body, name
         assert body.index("bf_core_python") < body.index("bf_py "), name
+
+
+# ------------------------------------------------- module tree contamination
+# Third real Bouchet failure, same root cause as the other two: the ambient
+# environment leaking in.
+#
+#   Requirement already satisfied: pandas ... /apps/software/2024a/...
+#   ERROR: Could not install packages due to an OSError: [Errno 13]
+#   Permission denied: '/apps/.../rich-13.7.1.dist-info/'
+#
+# Loading an EasyBuild Python module sets PYTHONPATH; conda activate does not
+# clear it; the read-only tree stays on sys.path inside the env.
+
+
+def test_preflight_detects_pythonpath_into_a_module_tree(monkeypatch):
+    from binderforge import preflight
+
+    monkeypatch.setenv(
+        "PYTHONPATH",
+        "/apps/software/2024a/software/SciPy-bundle/lib/python3.12/site-packages")
+    problems = preflight.check_module_contamination()
+    assert problems and problems[0].fatal
+    assert "read-only software tree" in problems[0].what
+    assert "unset PYTHONPATH" in problems[0].fix
+
+
+def test_preflight_quiet_on_a_clean_pythonpath(monkeypatch, tmp_path):
+    from binderforge import preflight
+
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    assert not any("read-only" in p.what
+                   for p in preflight.check_module_contamination())
+
+
+def test_preflight_quiet_when_pythonpath_unset(monkeypatch):
+    from binderforge import preflight
+
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    assert not any("read-only" in p.what
+                   for p in preflight.check_module_contamination())
+
+
+def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
+    """An inherited PYTHONPATH must not survive into the job."""
+    run_dir = tmp_path / "run"
+    (run_dir / "status").mkdir(parents=True)
+    (run_dir / "test.env").write_text(f'BINDERFORGE_PYTHON="{_sys.executable}"\n')
+    script = tmp_path / "t.sh"
+    script.write_text(
+        'export PYTHONPATH=/apps/software/2024a/lib/python3.12/site-packages\n'
+        f'source {JOBS / "_common.sh"} "$1"\nbf_load test.env\n'
+        'bf_core_python\necho "FINAL=$PYTHONPATH"\n'
+    )
+    out = subprocess.run(["bash", str(script), str(run_dir)],
+                         capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    assert "/apps/" not in out.stdout.split("FINAL=")[1], \
+        "the inherited module tree survived into the job"
+    assert str(JOBS.parent / "src") in out.stdout
+    assert "dropping inherited PYTHONPATH" in out.stdout, "should say what it dropped"
+
+
+def test_design_env_also_replaces_pythonpath():
+    text = (JOBS / "_common.sh").read_text()
+    activate = text[text.index("bf_activate_design_env()"):]
+    assert 'export PYTHONPATH="${BF_REPO}/src"' in activate
+    assert "${PYTHONPATH:+:$PYTHONPATH}" not in activate, \
+        "must not append an inherited PYTHONPATH"
+
+
+def test_setup_script_starts_from_a_clean_module_environment():
+    setup = (JOBS.parent / "env" / "design_bouchet.sh").read_text()
+    purge = setup.index("module purge")
+    load = setup.index("module load miniconda")
+    assert purge < load, "purge must precede the first module load"
+    assert "unset PYTHONPATH" in setup
+    assert setup.index("unset PYTHONPATH") < load

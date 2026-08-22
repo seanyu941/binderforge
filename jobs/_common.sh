@@ -89,9 +89,16 @@ bf_core_python() {
         [[ -n "$py" ]] || { echo "[binderforge] no python found" >&2; exit 78; }
         bf_log "BINDERFORGE_PYTHON unset or missing; falling back to $py"
     fi
-    # Belt and braces: make the checkout importable even where `pip install -e .`
-    # was never run.
-    export PYTHONPATH="${BF_REPO}/src${PYTHONPATH:+:$PYTHONPATH}"
+    # REPLACE PYTHONPATH, do not extend it. An inherited PYTHONPATH from a
+    # cluster module splices a read-only /apps site-packages onto sys.path, so
+    # imports silently resolve to whatever version that tree happens to hold
+    # instead of the environment we chose. The core stages need only
+    # binderforge and its own dependencies, all of which live in the
+    # interpreter's own prefix.
+    if [[ -n "${PYTHONPATH:-}" ]]; then
+        bf_log "dropping inherited PYTHONPATH: ${PYTHONPATH}"
+    fi
+    export PYTHONPATH="${BF_REPO}/src"
     export PYTHONNOUSERSITE=1
     bf_verify_import "$py" "core"
     BF_PY="$py"
@@ -145,7 +152,10 @@ bf_activate_design_env() {
     esac
 
     export PYTHONNOUSERSITE=1
-    export PYTHONPATH="${BF_REPO}/src${PYTHONPATH:+:$PYTHONPATH}"
+    # Same reasoning as bf_core_python: replace, never extend. `module purge`
+    # above already cleared most of it, but conda activate does not touch
+    # PYTHONPATH and an inherited one would outrank the design environment.
+    export PYTHONPATH="${BF_REPO}/src"
     if [[ -n "$BF_PY" ]]; then
         bf_log "design interpreter: $BF_PY"
         bf_verify_import "$BF_PY" "design"

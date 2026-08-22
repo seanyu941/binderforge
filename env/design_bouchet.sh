@@ -18,6 +18,15 @@ ENV_NAME="${1:-binderforge-design}"
 PROJECT="${PROJECT:-$HOME/project/binderforge}"
 
 echo "==> building conda env '$ENV_NAME'"
+
+# Start from a clean module environment. Loading an EasyBuild Python module
+# sets PYTHONPATH, and `conda activate` does not clear it -- so a site-wide
+# read-only site-packages stays on sys.path inside the env. pip then resolves
+# dependencies from /apps and dies trying to uninstall one of them:
+#   Requirement already satisfied: pandas ... /apps/software/2024a/...
+#   ERROR: [Errno 13] Permission denied: '/apps/.../rich-13.7.1.dist-info/'
+module purge 2>/dev/null || true
+unset PYTHONPATH
 module load miniconda
 
 # `conda activate` inside a non-interactive `bash script.sh` often fails with
@@ -146,6 +155,31 @@ if torch.cuda.is_available():
 "
 python -c "import binderforge; print('binderforge', binderforge.__version__)"
 python -c "import pyarrow; print('pyarrow', pyarrow.__version__, pyarrow.__file__)"
+
+# Confirm nothing was borrowed from a read-only module tree. Packages that
+# resolve outside $CONDA_PREFIX look installed but vanish on `module purge`.
+python - <<'CHECK'
+import sys
+from pathlib import Path
+prefix = Path(sys.prefix)
+bad = []
+for name in ("torch", "pandas", "pyarrow", "Bio", "binderforge"):
+    try:
+        mod = __import__(name)
+    except ImportError:
+        bad.append(f"{name}: NOT INSTALLED")
+        continue
+    loc = Path(getattr(mod, "__file__", "") or "")
+    if loc and prefix not in loc.parents:
+        bad.append(f"{name}: {loc.parent}  (outside {prefix})")
+if bad:
+    print("\nWARNING -- these do not live in the environment:")
+    for b in bad:
+        print("   ", b)
+    print("Rerun with a clean module environment: module purge && unset PYTHONPATH")
+    sys.exit(1)
+print("all imports resolve inside", prefix)
+CHECK
 
 cat <<MSG
 

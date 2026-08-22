@@ -95,16 +95,26 @@ compiled flash-attn) **cannot share a conda environment**. So they don't:
 ### 1. Core package
 
 ```bash
+module purge                          # see below — this line matters
 module load miniconda
 conda create -y -n binderforge python=3.12
 conda activate binderforge            # NOT the module's base env
+unset PYTHONPATH
 export PYTHONNOUSERSITE=1
 conda install -y -c conda-forge pyarrow    # conda, never pip — see below
 git clone <this repo> && cd binderforge
 ./verify_layout.sh && pip install -e .
 ```
 
-Two cluster-specific traps, both of which `binderforge doctor` detects:
+Three cluster-specific traps, all of which `binderforge doctor` detects:
+
+*Skipping `module purge`* leaves an EasyBuild Python module's `PYTHONPATH` in
+place. `conda activate` does not clear it, so a read-only `/apps`
+site-packages stays on `sys.path` inside your env — pip resolves dependencies
+there and then dies trying to replace one:
+`Permission denied: '/apps/.../rich-13.7.1.dist-info/'`. Packages that do
+install this way are borrowed, and vanish on the next `module purge`.
+
 
 *Installing into the shared module environment* resolves every dependency and
 then dies with `Permission denied: '/apps/.../site-packages/...'`. Do **not**

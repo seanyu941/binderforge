@@ -32,9 +32,72 @@ class Problem:
         return f"{self.what}\n      fix: {self.fix}"
 
 
+#: Directory prefixes that indicate a site-wide, read-only software tree.
+#: EasyBuild on Yale clusters installs under /apps; others vary, so writability
+#: is the real test and these are only used to word the message.
+MODULE_TREE_HINTS = ("/apps/", "/software/", "/opt/software/", "/usr/local/software/")
+
+
+def _is_module_tree(path: Path) -> bool:
+    s = str(path)
+    return any(h in s for h in MODULE_TREE_HINTS) or (
+        s.startswith("/") and not os.access(path, os.W_OK) and "site-packages" in s
+    )
+
+
+def check_module_contamination() -> list[Problem]:
+    """Detect a site-wide module tree leaking into the active environment.
+
+    The symptom on Bouchet is an install that resolves dependencies out of
+    /apps and then dies trying to uninstall one of them::
+
+        Requirement already satisfied: pandas ... /apps/software/2024a/...
+        ERROR: Could not install packages due to an OSError: [Errno 13]
+        Permission denied: '/apps/.../rich-13.7.1.dist-info/'
+
+    Loading an EasyBuild Python module sets PYTHONPATH, and `conda activate`
+    does not clear it -- so the module's site-packages stay on sys.path inside
+    your environment. Packages appear installed but live somewhere you cannot
+    write, and vanish the moment you `module purge`.
+    """
+    out: list[Problem] = []
+    prefix = Path(sys.prefix)
+
+    raw = os.environ.get("PYTHONPATH", "")
+    leaked = [Path(p) for p in raw.split(os.pathsep) if p and _is_module_tree(Path(p))]
+    if leaked:
+        out.append(Problem(
+            f"PYTHONPATH points into a read-only software tree: {leaked[0]}"
+            + (f" (and {len(leaked) - 1} more)" if len(leaked) > 1 else ""),
+            "module purge && module load miniconda && conda activate <env> && "
+            "unset PYTHONPATH   -- then reinstall so packages land in the env",
+        ))
+
+    # Even without PYTHONPATH, a stray .pth can splice a module tree onto
+    # sys.path. Check where the things we actually import come from.
+    borrowed = []
+    for name in ("pandas", "Bio", "typer"):
+        try:
+            mod = __import__(name)
+        except ImportError:
+            continue
+        loc = Path(getattr(mod, "__file__", "") or "")
+        if loc and _is_module_tree(loc) and prefix not in loc.parents:
+            borrowed.append(f"{name} <- {loc.parent}")
+    if borrowed:
+        out.append(Problem(
+            "these imports resolve outside your environment: " + "; ".join(borrowed),
+            "they are borrowed from a cluster module and will disappear on "
+            "`module purge`. Reinstall them into the environment: "
+            "unset PYTHONPATH && pip install --force-reinstall pandas biopython typer",
+            fatal=False,
+        ))
+    return out
+
+
 def check_python_env() -> list[Problem]:
     """Catch the environment mistakes that break installs on shared clusters."""
-    out: list[Problem] = []
+    out: list[Problem] = check_module_contamination()
     prefix = Path(sys.prefix)
     if not os.access(prefix / "lib", os.W_OK) and not os.access(prefix, os.W_OK):
         out.append(Problem(

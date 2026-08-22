@@ -74,6 +74,58 @@ export PYTHONNOUSERSITE=1
 Put these in `~/.bashrc`. `binderforge settings` shows what is actually in
 effect.
 
+## Always start from a clean module environment
+
+This is the single most useful habit on Bouchet, and three separate failures
+in this project traced back to skipping it:
+
+```bash
+module purge
+module load miniconda
+conda activate binderforge
+unset PYTHONPATH
+```
+
+EasyBuild Python modules (`SciPy-bundle`, `Python-bundle-PyPI`) set
+`PYTHONPATH`, and `conda activate` does not clear it. The module's read-only
+site-packages then stay on `sys.path` *inside* your environment. Two things go
+wrong:
+
+**Installs fail.** pip resolves a dependency to `/apps/...`, decides it needs
+to replace it, and cannot:
+
+```
+Requirement already satisfied: pandas ... /apps/software/2024a/software/SciPy-bundle/...
+ERROR: Could not install packages due to an OSError: [Errno 13]
+Permission denied: '/apps/.../rich-13.7.1.dist-info/'
+```
+
+Do **not** reach for `--user` here. `~/.local` is visible to every Python of
+the same minor version, including every future conda env, and shadowing is far
+harder to debug than a clean failure.
+
+**Packages appear installed but are borrowed.** They vanish the moment you
+`module purge`, or when a job runs somewhere the module is not loaded.
+
+Check with:
+
+```bash
+python -c "import pandas, rich; print(pandas.__file__, rich.__file__, sep='\n')"
+```
+
+Both should be under `~/.conda/envs/<env>/`. `binderforge doctor` reports it
+too, and `env/design_bouchet.sh` verifies every dependency lands inside
+`$CONDA_PREFIX` before it declares success.
+
+Job scripts *replace* `PYTHONPATH` rather than extending it, so a contaminated
+login-node environment cannot follow a job to a compute node.
+
+Worth adding to `~/.bashrc`:
+
+```bash
+export PYTHONNOUSERSITE=1
+```
+
 ## If a job dies with "No module named 'binderforge'"
 
 ```
