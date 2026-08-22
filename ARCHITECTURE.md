@@ -101,6 +101,24 @@ directory.
 `EDGES`), a job script, and a branch in `build_job_specs`. The graph is data,
 so `--dry-run` and `status` pick it up without changes.
 
+## Shell hazards this codebase has already been bitten by
+
+Job scripts run under `set -euo pipefail`, which makes a function's *return
+status* load-bearing. Two rules follow:
+
+1. **No helper may end in `[[ test ]] && command`.** When the test is false the
+   compound returns 1, the function returns 1, and `set -e` kills the caller --
+   printing nothing, so the log is empty. This took out every stage of a real
+   run via `bf_mark <stage> running`. Use an explicit `if`, and end helpers
+   with `return 0`. `tests/test_job_preamble.py` asserts the shape.
+2. **Every directory a job redirects into must be created at allocation.** A
+   shell redirect opens its target before the command runs, so a `mkdir` inside
+   the Python that writes the file is too late.
+
+More generally: test the scripts, not only the helpers. The helper tests passed
+throughout, because they always supplied the optional argument whose absence
+was the bug.
+
 ## Constraints that are not negotiable
 
 1. Only `design/worker.py` may import torch. `verify_layout.sh` enforces it.

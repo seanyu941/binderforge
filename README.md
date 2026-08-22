@@ -162,8 +162,11 @@ Only set `BINDERFORGE_PATHS_AF3_DB_DIR` if auto-detection fails.
 ### 4. Check
 
 ```bash
-binderforge doctor
+binderforge doctor          # --fix applies the safe local fixes (file modes)
 ```
+
+It ends with a copy-pasteable block of the exact commands to run, rather than
+several fixes to reassemble by hand.
 
 Graded: a design-only run is not blocked for lacking AF3 weights it will never
 load. A check that blocks work it needn't block is one people learn to bypass.

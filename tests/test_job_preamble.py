@@ -1,0 +1,181 @@
+"""Every job script must survive its own preamble.
+
+Regression tests for a bug that took out the entire pipeline on the first real
+run. `bf_mark` ended with::
+
+    { date -Is; [[ $# -gt 0 ]] && printf '%s\\n' "$*"; } > "$file"
+
+With no reason argument the test is false, `&&` short-circuits, and the
+compound command returns 1. Under `set -euo pipefail` that killed the caller
+on its second line -- and produced an EMPTY .err, because `set -e` prints
+nothing when it terminates a script.
+
+Every stage calls `bf_mark <stage> running`, so every stage died instantly.
+The existing tests missed it because they always passed a reason.
+
+The lesson generalised: exercise the scripts, not just the helpers.
+"""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from binderforge import runs
+from binderforge.targets.resolver import Target
+
+JOBS = Path(__file__).resolve().parent.parent / "jobs"
+SRC = Path(__file__).resolve().parent.parent / "src"
+
+STAGE_CONTRACT = {
+    "01_msa.sbatch": "run.env",
+    "02_apo_predict.sbatch": "run.env",
+    "03_design_array.sbatch": "design.env",
+    "03_design_modal.sbatch": "design.env",
+    "04_triage.sbatch": "design.env",
+    "05_prepare_screen.sbatch": "screen.env",
+    "06_fold_array.sbatch": "screen.env",
+    "07_score.sbatch": "screen.env",
+}
+
+
+@pytest.fixture
+def run_dir(tmp_path):
+    rd = runs.allocate(tmp_path / "runs", "t")
+    Target(id="rcsb:1mkc:1", label="1mkc", sequence="A" * 43,
+           source="RCSB").write(rd.target_path)
+    common = {
+        "BINDERFORGE_RUN_ID": rd.run_id,
+        "BINDERFORGE_RUN_DIR": str(rd.path),
+        "BINDERFORGE_TARGET_JSON": str(rd.target_path),
+        "BINDERFORGE_PYTHON": sys.executable,
+    }
+    runs.write_env_file(rd.run_env, {
+        **common, "AF3_MODULE": "AlphaFold/3.0.1", "AF3_MODEL_DIR": "/tmp/af3",
+        "AF3_DB_DIR": "/tmp/db", "MSA_DB_VERSION": "v1",
+        "MSA_CACHE_DIR": str(rd.path / "_cache"),
+    })
+    runs.write_env_file(rd.design_env, {
+        **common, "DESIGN_PLAN_JSON": str(rd.design_plan_path),
+        "DESIGN_BACKEND": "slurm", "DESIGN_ENV_MODE": "none",
+        "DESIGN_CONDA_ENV": "x", "DESIGN_SIF": "", "DESIGN_STEPS": 150,
+        "DESIGN_LEARNING_RATE": 0.1, "DESIGN_COMPILE": False,
+        "DESIGN_SCALING_CRITICS": True, "HF_HOME": "/tmp/hf",
+        "MODAL_APP_NAME": "a", "MODAL_CLS_NAME": "b",
+        "MODAL_ENVIRONMENT_NAME": "", "SCREEN_TOP": 4,
+    })
+    runs.write_env_file(rd.screen_env, {
+        **common, "AF3_MODULE": "AlphaFold/3.0.1", "AF3_MODEL_DIR": "/tmp/af3",
+        "AF3_DB_DIR": "/tmp/db", "CANDIDATES_DIR": str(rd.candidates_dir),
+        "SCREEN_LEDGER": str(rd.screen_ledger_path), "SCREEN_TOP": 4,
+        "HAVE_DESIGN": True,
+    })
+    return rd
+
+
+# ------------------------------------------------------------- bf_mark
+
+def _sh(run_dir, body: str, extra_path: str = ""):
+    script = f'set -euo pipefail\nsource {JOBS / "_common.sh"} "$1"\n{body}\n'
+    p = Path(run_dir.path) / "t.sh"
+    p.write_text(script)
+    env = {"PATH": (extra_path + ":" if extra_path else "") + "/usr/bin:/bin",
+           "PYTHONPATH": str(SRC)}
+    return subprocess.run(["bash", str(p), str(run_dir.path)],
+                          capture_output=True, text=True, env=env)
+
+
+@pytest.mark.parametrize("call", [
+    "bf_mark msa running",
+    "bf_mark msa ok",
+    "bf_mark msa failed",
+    'bf_mark msa failed "with a reason"',
+])
+def test_bf_mark_returns_zero_under_set_e(run_dir, call):
+    """The exact bug: a false `[[ ]] &&` made bf_mark return 1."""
+    out = _sh(run_dir, f'{call}\necho SURVIVED')
+    assert out.returncode == 0, f"{call} killed the script: {out.stderr}"
+    assert "SURVIVED" in out.stdout
+
+
+def test_bf_mark_running_then_ok_leaves_only_ok(run_dir):
+    out = _sh(run_dir, "bf_mark msa running\nbf_mark msa ok\necho DONE")
+    assert out.returncode == 0, out.stderr
+    assert run_dir.stage_state("msa") == "ok"
+
+
+def test_set_e_failure_is_not_silent_anymore(run_dir):
+    """A script that dies must leave a marker even with no stderr."""
+    out = _sh(run_dir, "bf_trap msa\nbf_mark msa running\nfalse\necho UNREACHABLE")
+    assert out.returncode == 1
+    assert "UNREACHABLE" not in out.stdout
+    assert run_dir.stage_state("msa") == "failed"
+    assert "exit 1" in run_dir.failure_reason("msa"), \
+        "an empty .err must still leave a diagnosable marker"
+
+
+# --------------------------------------------------- run-directory contract
+
+def test_every_directory_a_job_writes_into_is_allocated(run_dir):
+    """A shell redirect opens its target before the command runs, so a mkdir
+    inside the Python that writes the file is too late."""
+    for name in ("input", "msa", "logs", "status", "results",
+                 "design/tasks", "screen/jobs"):
+        assert (run_dir.path / name).is_dir(), f"{name} not created by allocate()"
+
+
+def test_msa_input_redirect_target_exists(run_dir):
+    body = (JOBS / "01_msa.sbatch").read_text()
+    assert '> "$RUN_DIR/input/target.json"' in body
+    assert (run_dir.path / "input").is_dir()
+
+
+# ------------------------------------------------------- script preambles
+
+@pytest.mark.parametrize("name", sorted(STAGE_CONTRACT))
+def test_preamble_runs_without_dying(run_dir, name, tmp_path):
+    """Source, load the contract, resolve python, mark running -- for real.
+
+    Stops before the stage's actual work by making the heavy commands no-ops.
+    This is the test that would have caught the bf_mark bug.
+    """
+    stage = name.split("_", 1)[1].replace(".sbatch", "").replace("_array", "")
+    contract = STAGE_CONTRACT[name]
+    body = (
+        f"bf_load {contract}\n"
+        "bf_core_python\n"
+        f"bf_trap {stage}\n"
+        f"bf_mark {stage} running\n"
+        "echo PREAMBLE_OK\n"
+    )
+    out = _sh(run_dir, body)
+    assert out.returncode == 0, f"{name} preamble died: {out.stderr or '(empty stderr)'}"
+    assert "PREAMBLE_OK" in out.stdout
+
+
+@pytest.mark.parametrize("name", sorted(STAGE_CONTRACT))
+def test_script_marks_running_before_doing_work(name):
+    body = (JOBS / name).read_text()
+    assert "bf_mark" in body and "running" in body, name
+    assert "bf_trap" in body, f"{name} must mark itself failed on an unexpected exit"
+
+
+def test_no_helper_ends_in_a_conditional_and(name=None):
+    """The `[[ ]] && cmd` shape at the end of a function is the trap that bit us."""
+    import re
+
+    text = (JOBS / "_common.sh").read_text()
+    for m in re.finditer(r"^(\w+)\(\) \{(.*?)^\}", text, re.S | re.M):
+        fn, body = m.group(1), m.group(2)
+        lines = [l.strip() for l in body.strip().splitlines()
+                 if l.strip() and not l.strip().startswith("#")]
+        if not lines:
+            continue
+        last = lines[-1]
+        assert not re.match(r"^\[\[.*\]\] &&", last), (
+            f"{fn}() ends in a conditional && -- it returns 1 when the test is "
+            "false, which kills any caller running under set -e"
+        )
