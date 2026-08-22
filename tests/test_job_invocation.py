@@ -245,7 +245,7 @@ def test_missing_binderforge_gives_an_actionable_error(tmp_path):
     fake.write_text("#!/bin/bash\nexit 1\n")   # import always fails
     fake.chmod(0o755)
     out = _harness(tmp_path, "bf_core_python", {"BINDERFORGE_PYTHON": str(fake)})
-    assert out.returncode == 78
+    assert out.returncode == 69, "EX_UNAVAILABLE: an environment could not be loaded"
     assert "cannot import binderforge" in out.stderr
     assert "pip install -e" in out.stderr
     assert "module purge" in out.stderr or "--export=NONE" in out.stderr

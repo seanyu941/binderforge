@@ -192,6 +192,72 @@ export BINDERFORGE_PATHS_AF3_DB_DIR=/apps/data/alphafold-3   # into ~/.bashrc
 The job scripts `module load` AlphaFold themselves, inside the job, which is
 where it belongs. The login node only needs the recorded path.
 
+## Memory: host RAM is not VRAM
+
+The design stage has two very different memory footprints, and confusing them
+cost a run here.
+
+**VRAM** is the design loop, and scales with batch size (H200, compilation off):
+
+| batch_size | peak VRAM |
+|---|---|
+| 1 | ~22 GiB |
+| 2 | ~23 GiB |
+| 6 | ~36 GiB |
+
+**Host RAM** is the critics, and does not depend on batch size at all.
+Upstream's own config asks for 80 GB, with the note *"memory usage is quite
+high... In an update coming soon, scaling critics will be loaded on demand to
+avoid needing this large amount of RAM."* Until that lands, budget for every
+critic being resident.
+
+`BINDERFORGE_DESIGN_MEM` defaults to `96G` for this reason. If you need to fit
+in less, the lever is fewer models, not less memory:
+
+```bash
+export BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0
+```
+
+### How an out-of-memory kill looks
+
+The log stops mid-line with no traceback, and the stage stays marked
+`running` — SIGKILL cannot be trapped, so the job never gets to report itself.
+`binderforge status` asks Slurm instead:
+
+```
+  design was killed before it could report:
+    slurm state: OUT_OF_MEMORY
+    memory: used 51203204K of 96G requested
+    raise BINDERFORGE_DESIGN_MEM, or set
+    BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0 to load fewer models
+```
+
+By hand, the same information is:
+
+```bash
+sacct -j <jobid> --format=JobID,State,MaxRSS,ReqMem,Elapsed,ExitCode
+```
+
+### Reading ExitCode
+
+`sacct`'s `ExitCode` is `<code>:<signal>`. binderforge follows `sysexits.h`, so
+the code alone identifies the kind of failure without opening a log:
+
+| code | meaning |
+|---|---|
+| 64 | bad arguments to the job script |
+| 65 | a contract file was missing from the run directory |
+| 69 | an environment could not be loaded (conda env, cluster module, interpreter) |
+| 70 | the stage's own program failed — the traceback is in *this stage's* log |
+| 78 | the run is configured inconsistently |
+| 137 | killed (SIGKILL) — usually out of memory, or `scancel` |
+| 143 | terminated (SIGTERM) — usually the time limit |
+
+**70 means look in the log; 137 means look at `MaxRSS`.** Confusing the two
+wastes a diagnosis: an earlier version collapsed everything non-obvious onto
+78, and a Python traceback was indistinguishable from a missing conda
+environment in the job table.
+
 ## Always start from a clean module environment
 
 This is the single most useful habit on Bouchet, and three separate failures

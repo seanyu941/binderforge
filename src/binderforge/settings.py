@@ -170,8 +170,23 @@ class Cluster:
 class DesignStage:
     """Stage 3-4: ESMFold2/ESMC generation and cheap triage.
 
-    Peak VRAM measured at 22 GiB (batch_size=1, compilation off), so the
-    default memory request is modest. H200 has 141GB and is comfortable.
+    **``mem`` is HOST RAM, not VRAM.** Getting these confused cost a run: an
+    earlier version cut this to 48G on the strength of a 22 GiB *VRAM*
+    measurement, and the job was killed while loading critics.
+
+    VRAM, measured on an H200 with compilation off, scales with batch size:
+
+        batch_size=1   ~22 GiB
+        batch_size=2   ~23 GiB
+        batch_size=6   ~36 GiB
+
+    Host RAM is driven by the critics, not the design loop. Upstream's own
+    Modal config asks for 80 GB with the note "memory usage is quite high...
+    In an update coming soon, scaling critics will be loaded on demand to
+    avoid needing this large amount of RAM." Until that lands, budget for all
+    of them being resident at once.
+
+    ``use_scaling_critics=False`` is the lever if you need to fit in less.
     """
 
     backend: str = "slurm"  # slurm | modal | local
@@ -179,7 +194,7 @@ class DesignStage:
     gpus: str = "h200:1"
     time: str = "06:00:00"
     cpus: int = 8
-    mem: str = "48G"
+    mem: str = "96G"  # HOST RAM. See the class docstring before lowering this.
     constraint: str = ""
     max_concurrent: int = 8
     # Designs generated per array task. Higher amortises model loading, which
@@ -216,7 +231,9 @@ class ModalBackend:
     environment_name: str | None = None  # namespaces; do NOT rely on MODAL_ENVIRONMENT
     gpu: str = "H100"
     cpu: int = 8
-    memory_mb: int = 32768
+    # Host RAM, matching upstream's own Modal request. The critics need it even
+    # though the design loop itself fits in far less VRAM.
+    memory_mb: int = 80 * 1024
     timeout_s: int = 3600
     max_containers: int | None = 8
 

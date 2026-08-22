@@ -179,6 +179,8 @@ class Service:
                 out["scheduler_states"] = {
                     k: v.value for k, v in sched.states(job_ids).items()
                 }
+                if hasattr(sched, "details"):
+                    out["scheduler_detail"] = sched.details(job_ids)
             except Exception as e:
                 out["scheduler_states_error"] = f"{type(e).__name__}: {e}"
 

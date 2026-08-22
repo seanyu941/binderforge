@@ -227,6 +227,47 @@ class SlurmScheduler:
                 out[int(m.group(2))] = v
         return out
 
+    def details(self, job_ids: list[str]) -> dict[str, dict[str, str]]:
+        """Raw sacct fields, for failures a job script cannot report itself.
+
+        SIGKILL cannot be trapped, so an out-of-memory kill leaves the stage
+        marked "running" forever and the log simply stops mid-line. Slurm is
+        the only witness: it records OUT_OF_MEMORY, plus MaxRSS against ReqMem,
+        which answers "by how much" as well as "what".
+        """
+        if not job_ids:
+            return {}
+        proc = self._run(
+            ["sacct", "-j", ",".join(job_ids),
+             "--format=JobID,State,MaxRSS,ReqMem,Elapsed,ExitCode",
+             "--noheader", "--parsable2"],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            return {}
+        out: dict[str, dict[str, str]] = {}
+        for line in (proc.stdout or "").splitlines():
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) < 6:
+                continue
+            jid, state, maxrss, reqmem, elapsed, exitcode = parts[:6]
+            base = jid.split(".")[0].split("_")[0]
+            # .batch rows carry MaxRSS; the parent row carries State.
+            row = out.setdefault(base, {})
+            if state and not jid.endswith((".extern",)):
+                row.setdefault("state", state.split()[0])
+            if maxrss and maxrss not in ("", "0"):
+                prev = row.get("max_rss", "")
+                if _rss_bytes(maxrss) > _rss_bytes(prev):
+                    row["max_rss"] = maxrss
+            if reqmem:
+                row.setdefault("req_mem", reqmem)
+            if elapsed:
+                row.setdefault("elapsed", elapsed)
+            if exitcode:
+                row.setdefault("exit_code", exitcode)
+        return out
+
     def cancel(self, job_id: str) -> None:
         proc = self._run(["scancel", job_id], capture_output=True, text=True)
         if proc.returncode != 0:
@@ -249,6 +290,18 @@ class SlurmScheduler:
                 "set BINDERFORGE_CLUSTER_ACCOUNT."
             )
         return problems
+
+
+def _rss_bytes(text: str) -> float:
+    """Parse sacct's MaxRSS ('12345K', '3.5G'). Returns 0 for anything odd."""
+    if not text:
+        return 0.0
+    units = {"K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
+    mult = units.get(text[-1].upper(), 1.0)
+    try:
+        return float(text[:-1] if text[-1].upper() in units else text) * mult
+    except ValueError:
+        return 0.0
 
 
 def _rollup(tasks: list[State]) -> State:

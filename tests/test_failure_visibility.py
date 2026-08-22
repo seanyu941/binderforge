@@ -147,7 +147,10 @@ def test_bf_fail_records_prints_and_exits(tmp_path):
     )
     out = subprocess.run(["bash", str(script), str(rd.path)],
                          capture_output=True, text=True)
-    assert out.returncode == 78
+    # 70 = EX_SOFTWARE: the stage's own program failed. Distinct from 69
+    # (environment unavailable) and 78 (misconfigured), so `sacct ExitCode`
+    # alone tells you which.
+    assert out.returncode == 70
     assert "design engine missing" in out.stderr
     assert "design engine missing" in rd.failure_reason("design"), \
         "the reason must survive into the marker, not only the log"

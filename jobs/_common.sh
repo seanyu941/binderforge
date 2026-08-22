@@ -31,13 +31,22 @@ BF_JOBS_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BF_REPO="$(cd "$BF_JOBS_DIR/.." && pwd)"
 BF_PY=""
 
+# Exit codes, following sysexits.h so `sacct ... ExitCode` alone is
+# informative. Previously everything non-obvious was 78, which made an
+# xformers crash and a missing conda env indistinguishable from a job table.
+readonly BF_EX_USAGE=64        # wrong arguments to the job script
+readonly BF_EX_DATAERR=65      # a contract file is missing or unreadable
+readonly BF_EX_UNAVAILABLE=69  # a module, env or interpreter could not be loaded
+readonly BF_EX_SOFTWARE=70     # the stage's own program failed (see the log)
+readonly BF_EX_CONFIG=78       # the run is configured inconsistently
+
 bf_log() { echo "[binderforge $(date -Is)] $*"; }
 
 bf_load() {
     # Load one contract file. `set -u` is safe: write_env_file always emits a
     # value, using '' for None.
     local f="$RUN_DIR/$1"
-    [[ -f "$f" ]] || { echo "missing contract: $f" >&2; exit 65; }
+    [[ -f "$f" ]] || { echo "missing contract: $f" >&2; exit "$BF_EX_DATAERR"; }
     # shellcheck disable=SC1090
     source "$f"
 }
@@ -70,7 +79,33 @@ bf_fail() {
     local stage="$1"; shift
     bf_mark "$stage" failed "$*"
     echo "[binderforge] $*" >&2
-    exit 78
+    # Always EX_SOFTWARE: bf_fail means the stage's own program failed. ($2 is
+    # the second WORD of the message, not a code -- do not read it as one.)
+    exit "$BF_EX_SOFTWARE"
+}
+
+bf_explain_exit() {
+    # Turn an exit code into a cause. A job killed by the OOM killer or by
+    # Slurm leaves no traceback at all -- the log simply stops mid-line -- so
+    # "exit 137" on its own sends you looking for a bug that is not there.
+    case "$1" in
+        0)   echo "" ;;
+        69)  echo "an environment could not be loaded (conda env, cluster \
+module, or interpreter) -- see the message above in the log" ;;
+        70)  echo "the stage's own program failed -- the traceback is above in \
+this log, not in Slurm's accounting" ;;
+        137) echo "killed (SIGKILL) -- almost always out of MEMORY, or scancel. \
+Check 'sacct -j \$SLURM_JOB_ID --format=JobID,State,MaxRSS,ReqMem'. Raise \
+BINDERFORGE_DESIGN_MEM, or set BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0." ;;
+        143) echo "terminated (SIGTERM) -- usually the Slurm time limit. Raise \
+BINDERFORGE_DESIGN_TIME." ;;
+        124) echo "timed out" ;;
+        64)  echo "bad arguments to the job script" ;;
+        65)  echo "a contract file was missing from the run directory" ;;
+        78)  echo "the run is configured inconsistently -- see the message \
+above in the log" ;;
+        *)   echo "" ;;
+    esac
 }
 
 bf_logfile() {
@@ -116,7 +151,7 @@ Usually one of:
     Slurm exports the submitting environment by default; try 'module purge'
     before submitting, or sbatch --export=NONE.
 MSG
-        exit 78
+        exit "$BF_EX_UNAVAILABLE"
     fi
 }
 
@@ -126,7 +161,7 @@ bf_core_python() {
     local py="${BINDERFORGE_PYTHON:-}"
     if [[ -z "$py" || ! -x "$py" ]]; then
         py="$(command -v python3 || command -v python || true)"
-        [[ -n "$py" ]] || { echo "[binderforge] no python found" >&2; exit 78; }
+        [[ -n "$py" ]] || { echo "[binderforge] no python found" >&2; exit "$BF_EX_UNAVAILABLE"; }
         bf_log "BINDERFORGE_PYTHON unset or missing; falling back to $py"
     fi
     # REPLACE PYTHONPATH, do not extend it. An inherited PYTHONPATH from a
@@ -159,7 +194,7 @@ bf_activate_design_env() {
             command -v conda >/dev/null 2>&1 || {
                 echo "[binderforge] conda not found after 'module load miniconda'." >&2
                 echo "  Set BINDERFORGE_DESIGN_ENV_MODE=apptainer, or fix the module." >&2
-                exit 78
+                exit "$BF_EX_UNAVAILABLE"
             }
             eval "$(conda shell.bash hook)"
             # activate.d hooks are not written with `set -u` in mind: the
@@ -171,24 +206,28 @@ bf_activate_design_env() {
             conda activate "${DESIGN_CONDA_ENV}" || {
                 echo "[binderforge] could not activate '${DESIGN_CONDA_ENV}'." >&2
                 echo "  Build it first:  bash ${BF_REPO}/env/design_bouchet.sh" >&2
-                exit 78
+                exit "$BF_EX_UNAVAILABLE"
             }
             set -u
             [[ -n "${CONDA_PREFIX:-}" ]] || {
-                echo "[binderforge] conda activate left CONDA_PREFIX unset" >&2; exit 78; }
+                echo "[binderforge] conda activate left CONDA_PREFIX unset" >&2
+                exit "$BF_EX_UNAVAILABLE"; }
             BF_PY="${CONDA_PREFIX}/bin/python"
-            [[ -x "$BF_PY" ]] || { echo "[binderforge] no interpreter at $BF_PY" >&2; exit 78; }
+            [[ -x "$BF_PY" ]] || { echo "[binderforge] no interpreter at $BF_PY" >&2
+                exit "$BF_EX_UNAVAILABLE"; }
             ;;
         apptainer)
             module load Apptainer 2>/dev/null || true
             [[ -f "${DESIGN_SIF}" ]] || {
-                echo "[binderforge] container image not found: ${DESIGN_SIF}" >&2; exit 78; }
+                echo "[binderforge] container image not found: ${DESIGN_SIF}" >&2
+                exit "$BF_EX_UNAVAILABLE"; }
             BF_PY=""   # bf_python dispatches through apptainer instead
             ;;
         none)
             BF_PY="$(command -v python3 || command -v python)"
             ;;
-        *) echo "unknown DESIGN_ENV_MODE: ${DESIGN_ENV_MODE}" >&2; exit 78 ;;
+        *) echo "unknown DESIGN_ENV_MODE: ${DESIGN_ENV_MODE}" >&2
+           exit "$BF_EX_CONFIG" ;;
     esac
 
     export PYTHONNOUSERSITE=1
@@ -220,11 +259,12 @@ bf_py() {
 bf_load_af3() {
     module load "${AF3_MODULE}" || {
         echo "could not load ${AF3_MODULE}; check 'module avail AlphaFold'" >&2
-        exit 78
+        exit "$BF_EX_UNAVAILABLE"
     }
     if [[ -z "${AF3_DB_DIR}" ]]; then
         AF3_DB_DIR="${DB_DIR:-}"
     fi
-    [[ -n "${AF3_DB_DIR}" ]] || { echo "no AF3 database directory" >&2; exit 78; }
+    [[ -n "${AF3_DB_DIR}" ]] || { echo "no AF3 database directory" >&2
+        exit "$BF_EX_CONFIG"; }
     export AF3_DB_DIR
 }

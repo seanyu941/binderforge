@@ -9,6 +9,18 @@ from binderforge.errors import BinderforgeError
 
 _GLYPH = {"ok": "OK", "failed": "FAIL", "running": "..", None: "--"}
 
+#: Mirrors jobs/_common.sh. Kept in sync by tests/test_resource_limits.py so that
+#: `sacct ... ExitCode` is readable without opening a log.
+_EXIT_HINTS = {
+    "64": "bad arguments to the job script",
+    "65": "a contract file was missing from the run directory",
+    "69": "an environment could not be loaded (conda env, cluster module, interpreter)",
+    "70": "the stage's own program failed -- the traceback is in this stage's log",
+    "78": "the run is configured inconsistently",
+    "137": "killed (SIGKILL) -- usually out of memory, or scancel",
+    "143": "terminated (SIGTERM) -- usually the Slurm time limit",
+}
+
 
 def status(
     run_id: str = typer.Argument(..., help="Run id from `binderforge run`."),
@@ -41,6 +53,31 @@ def status(
     for stage, why in (out.get("skipped") or {}).items():
         typer.echo(f"  --    {stage:<9} skipped: {why}")
 
+    # A stage still marked "running" whose job has ended was killed by
+    # something it could not trap -- SIGKILL from the OOM killer, or scancel.
+    # The job script cannot report this, so Slurm is the only witness.
+    detail = out.get("scheduler_detail") or {}
+    for stage in out.get("stages", []):
+        if states.get(stage) != "running":
+            continue
+        jid = next((v for k, v in jobs.items() if f"-{stage}-" in k), None)
+        info = detail.get(jid) if jid else None
+        if not info:
+            continue
+        raw = info.get("state", "")
+        if raw in ("RUNNING", "PENDING", ""):
+            continue
+        typer.echo("")
+        typer.secho(f"  {stage} was killed before it could report:", fg=typer.colors.RED)
+        typer.echo(f"    slurm state: {raw}")
+        if info.get("max_rss") and info.get("req_mem"):
+            typer.echo(f"    memory: used {info['max_rss']} of {info['req_mem']} requested")
+        if raw == "OUT_OF_MEMORY":
+            typer.echo("    raise BINDERFORGE_DESIGN_MEM, or set")
+            typer.echo("    BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0 to load fewer models")
+        elif raw == "TIMEOUT":
+            typer.echo("    raise BINDERFORGE_DESIGN_TIME")
+
     failures = out.get("failures") or {}
     if failures:
         typer.echo("")
@@ -48,6 +85,12 @@ def status(
             typer.secho(f"  {stage} failed:", fg=typer.colors.RED)
             for line in (reason or "no reason recorded").splitlines():
                 typer.echo(f"    {line}")
+            jid = next((v for k, v in jobs.items() if f"-{stage}-" in k), None)
+            info = detail.get(jid) if jid else None
+            code = (info or {}).get("exit_code", "")
+            hint = _EXIT_HINTS.get(code.split(":")[0])
+            if hint:
+                typer.echo(f"    exit {code.split(':')[0]}: {hint}")
 
     if "design" in out:
         typer.echo(f"\ndesign: {out['design']['n_designs']} designs "
