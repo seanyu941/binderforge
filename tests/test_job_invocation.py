@@ -97,7 +97,8 @@ def test_preflight_warns_but_does_not_block_on_lost_exec_bit(tmp_path):
     problems = preflight.check_job_scripts(tmp_path, build_plan())
     assert problems, "should mention it"
     assert not any(p.fatal for p in problems), "must not block submission"
-    assert any("chmod +x" in p.fix for p in problems)
+    assert any("doctor --fix" in p.fix for p in problems), \
+        "the warning must be actionable in one command"
 
 
 def test_preflight_clean_when_everything_is_present(tmp_path):

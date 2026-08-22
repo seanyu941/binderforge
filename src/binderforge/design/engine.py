@@ -66,6 +66,14 @@ class DesignEngine:
             if hasattr(esmfold2, name):
                 setattr(esmfold2, name, value)
 
+        # Before any model runs: if xformers is installed but its CUDA
+        # operators cannot dispatch on this torch, route attention through
+        # torch SDPA. ESMC calls memory_efficient_attention unconditionally, so
+        # leaving it would raise mid-design after minutes of model loading.
+        from binderforge.design.attention import ensure_attention_backend
+
+        ensure_attention_backend(log=lambda m: print(m, flush=True))
+
         self._impl = esmfold2.ESMFold2Design()
         self._impl.load(self.use_scaling_critics)
         self._report_backend(esmfold2)
@@ -108,6 +116,8 @@ class DesignEngine:
                 print(f"[engine] {name}=ok", flush=True)
             except ImportError as e:
                 print(f"[engine] {name}=unavailable ({str(e)[:80]})", flush=True)
+        # Both of these have pure-PyTorch fallbacks inside ESMC and only cost
+        # speed; they are reported so a slow run is explicable, not alarming.
 
     # ---------------------------------------------------------------- design
     def design(self, *, target_sequence: str, binder_prompt: str, is_antibody: bool,

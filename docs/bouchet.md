@@ -135,13 +135,39 @@ WARNING[XFORMERS]: xFormers can't load C++/CUDA extensions. xFormers was built f
     PyTorch 2.10.0+cu128 with CUDA 1208 (you have 2.11.0+cu130)
 ```
 
-This is a **slow path, not a broken one** — attention falls back to a
-non-fused implementation. The build script reports it as a problem rather than
-"imports OK", because a silently degraded install is worse than a loud one.
+**This is fatal, not slow.** ESMC calls `xops.memory_efficient_attention`
+unconditionally — unlike its LayerNorm and RoPE paths, which do fall back to
+pure PyTorch and merely print a notice. A kernel-less xformers therefore
+raises in the middle of the design loop, after model loading has already
+completed:
 
-If it matters for your throughput, look for an xformers build matching your
-torch, or pin torch to whatever the available xformers was built against. Both
-are upstream packaging questions rather than binderforge ones.
+```
+NotImplementedError: No operator found for `memory_efficient_attention_forward`
+     query : shape=(24, 92, 40, 64) (torch.bfloat16)
+`cutlassF-pt` is not supported because: xFormers wasn't build with CUDA support
+```
+
+There is no version of xformers that fixes this. 0.0.35 is the newest release
+on PyPI and ships a single wheel built for PyTorch 2.10+cu128, while `esm`
+requires torch >=2.11. The two constraints cannot both be satisfied.
+
+So binderforge substitutes `torch.nn.functional.scaled_dot_product_attention`,
+which is built into torch, needs no compiled extension, and dispatches to a
+fused kernel on an H200 anyway. The substitution happens at model-load time and
+only when xformers' CUDA operators are *proven* unusable by an actual probe, so
+a correctly built xformers is never touched. You will see:
+
+```
+[engine] xformers has no usable CUDA operators on this torch; routing
+         attention through torch SDPA instead.
+[engine]   patched xformers.ops.memory_efficient_attention
+```
+
+The shim is tested numerically against a longhand reference implementation,
+including the exact tensor shape from the traceback above — a silently wrong
+attention would be far worse than a crash. See
+`src/binderforge/design/attention.py` and
+`tests/test_attention_fallback.py`.
 
 ## Do not load the AlphaFold module on the login node
 

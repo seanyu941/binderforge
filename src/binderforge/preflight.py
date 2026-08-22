@@ -13,6 +13,7 @@ from __future__ import annotations
 import os
 import shutil
 import site
+import stat
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -238,12 +239,33 @@ def check_job_scripts(jobs_dir: Path, plan: Plan) -> list[Problem]:
             f"{len(not_executable)} job scripts are not executable "
             f"({', '.join(not_executable[:3])}"
             f"{'...' if len(not_executable) > 3 else ''}).",
-            f"chmod +x {jobs_dir}/*.sbatch   "
-            "(binderforge invokes them through bash so this will still run, but "
-            "you cannot execute them by hand)",
+            "binderforge run `bash <script>` so this is cosmetic, but you cannot "
+            "run them by hand. Fix now:  binderforge doctor --fix\n"
+            "           Fix permanently (otherwise it returns on every clone):\n"
+            f"             cd {jobs_dir.parent} && git update-index --chmod=+x "
+            "jobs/*.sbatch env/*.sh verify_layout.sh && git commit -m 'exec bit'",
             fatal=False,
         ))
     return out
+
+
+def fix_job_script_modes(jobs_dir: Path) -> list[str]:
+    """Restore the executable bit. Returns what changed.
+
+    Not required -- job scripts are invoked through ``bash`` precisely so a
+    stripped bit cannot cause a Permission denied hours into a queue -- but you
+    want to be able to run them by hand while debugging.
+    """
+    jobs_dir = Path(jobs_dir)
+    changed: list[str] = []
+    if not jobs_dir.is_dir():
+        return changed
+    for path in sorted(jobs_dir.glob("*.sbatch")):
+        mode = path.stat().st_mode & 0o777
+        if not mode & stat.S_IXUSR:
+            path.chmod(mode | 0o111)
+            changed.append(f"chmod +x {path}")
+    return changed
 
 
 def check_scheduler(s: Settings, scheduler) -> list[Problem]:

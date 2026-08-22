@@ -306,9 +306,21 @@ for name in ("flash_attn", "transformer_engine", "xformers"):
     warned = buf.getvalue()
     if "can't load" in warned or "was built for" in warned:
         first = next((l for l in warned.splitlines() if l.strip()), "")
-        problems.append(
-            f"{name}: imports but its compiled kernels are DISABLED -- built "
-            f"against a different torch. {first[:140]}")
+        if name == "xformers":
+            # Not a slow path: ESMC calls memory_efficient_attention
+            # unconditionally, and a kernel-less xformers raises
+            # NotImplementedError there. binderforge substitutes torch SDPA at
+            # model-load time, so this is a notice rather than a blocker.
+            notes.append(
+                "xformers has no usable CUDA kernels on this torch "
+                f"({first[:90]}). No published wheel fits (0.0.35 is the "
+                "newest and targets torch 2.10+cu128, while esm needs >=2.11), "
+                "so binderforge routes attention through torch SDPA instead. "
+                "See src/binderforge/design/attention.py.")
+        else:
+            problems.append(
+                f"{name}: imports but its compiled kernels are DISABLED -- built "
+                f"against a different torch. {first[:140]}")
     else:
         print(f"{name}: imports OK")
 

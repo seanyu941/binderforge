@@ -179,3 +179,68 @@ def test_no_helper_ends_in_a_conditional_and(name=None):
             f"{fn}() ends in a conditional && -- it returns 1 when the test is "
             "false, which kills any caller running under set -e"
         )
+
+
+# ------------------------------------------------------- doctor --fix scope
+
+
+def test_fix_job_script_modes_restores_and_is_idempotent(tmp_path):
+    from binderforge import preflight
+
+    d = tmp_path / "jobs"
+    d.mkdir()
+    for name in ("01_msa.sbatch", "07_score.sbatch"):
+        p = d / name
+        p.write_text("#!/bin/bash\ntrue\n")
+        p.chmod(0o644)
+    (d / "_common.sh").write_text("# sourced, not executed\n")
+
+    changed = preflight.fix_job_script_modes(d)
+    assert len(changed) == 2
+    for name in ("01_msa.sbatch", "07_score.sbatch"):
+        assert (d / name).stat().st_mode & 0o100
+    assert preflight.fix_job_script_modes(d) == [], "must be a no-op the second time"
+
+
+def test_fix_leaves_common_sh_alone(tmp_path):
+    """_common.sh is sourced, never executed."""
+    from binderforge import preflight
+
+    d = tmp_path / "jobs"
+    d.mkdir()
+    (d / "_common.sh").write_text("# x\n")
+    (d / "_common.sh").chmod(0o644)
+    preflight.fix_job_script_modes(d)
+    assert not (d / "_common.sh").stat().st_mode & 0o100
+
+
+def test_fix_handles_a_missing_directory(tmp_path):
+    from binderforge import preflight
+
+    assert preflight.fix_job_script_modes(tmp_path / "nope") == []
+
+
+def test_exec_bit_warning_offers_both_a_now_and_a_permanent_fix(tmp_path):
+    """Restoring the mode locally does not survive the next clone."""
+    from binderforge import preflight
+    from binderforge.stages import build_plan
+
+    d = tmp_path / "jobs"
+    d.mkdir()
+    for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
+                 "05_prepare_screen.sbatch", "06_fold_array.sbatch",
+                 "07_score.sbatch", "_common.sh"):
+        p = d / name
+        p.write_text("#!/bin/bash\ntrue\n")
+        p.chmod(0o644)
+    problems = preflight.check_job_scripts(d, build_plan())
+    fix = next(p for p in problems if "not executable" in p.what).fix
+    assert "doctor --fix" in fix
+    assert "git update-index --chmod=+x" in fix, "otherwise it returns on every clone"
+
+
+def test_doctor_fix_covers_weights_and_scripts():
+    src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "cli" / "cmd_doctor.py").read_text()
+    assert "weights.secure" in src
+    assert "fix_job_script_modes" in src

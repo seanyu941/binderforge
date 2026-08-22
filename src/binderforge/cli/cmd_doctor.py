@@ -24,9 +24,11 @@ def doctor(
 
     svc = Service()
     if fix:
+        from binderforge import preflight
         from binderforge.fold import weights
 
         changed = weights.secure(svc.settings.paths.af3_model_dir)
+        changed += preflight.fix_job_script_modes(svc.jobs_dir)
         for c in changed:
             typer.secho(f"fixed: {c}", fg=typer.colors.GREEN)
         if not changed:

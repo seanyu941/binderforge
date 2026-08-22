@@ -91,7 +91,10 @@ done
 [[ $restored -gt 0 ]] && echo "note: restored the executable bit on $restored file(s)"
 
 # Only one module may import torch.
-torchy=$(grep -rl '^\s*import torch\|^\s*from torch' src/binderforge \
+# Only a TOP-LEVEL import counts. Importing torch inside a function is fine --
+# the module stays importable on a login node, which is the property this rule
+# actually protects. design/attention.py does exactly that.
+torchy=$(grep -rl '^import torch\|^from torch' src/binderforge \
           --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)
 allowed='^src/binderforge/design/(engine|esmfold2|worker)\.py$'
 while IFS= read -r f; do
