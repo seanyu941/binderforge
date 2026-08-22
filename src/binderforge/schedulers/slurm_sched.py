@@ -1,0 +1,258 @@
+"""Slurm scheduler.
+
+Two details here are load-bearing and easy to get wrong.
+
+**Arrays, never submit loops.** YCRC rate-limits job submission (roughly 190
+per hour) and explicitly asks users to use job arrays or Dead Simple Queue
+instead of looping over ``sbatch``. Every fan-out stage is one array job, so a
+whole 7-stage pipeline costs about 7 submissions regardless of how many
+designs or complexes it covers.
+
+**Pending array tasks are reported as a collapsed range.** ``sacct`` prints
+``12345_[3-31%8]`` for tasks that have not started, not one row per task, and
+also emits ``.batch``/``.extern`` sub-steps that must be filtered out.
+Expanding that range is the difference between "5 of 32 done" and "5 done, 27
+missing".
+"""
+
+from __future__ import annotations
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+from binderforge.errors import ExternalError
+from binderforge.schedulers.protocol import (
+    Dependency,
+    DependencyType,
+    JobSpec,
+    State,
+    SubmittedJob,
+)
+
+STATE_MAP = {
+    "PENDING": State.PENDING,
+    "CONFIGURING": State.PENDING,
+    "REQUEUED": State.PENDING,
+    "RESIZING": State.PENDING,
+    "SUSPENDED": State.PENDING,
+    "RUNNING": State.RUNNING,
+    "COMPLETING": State.RUNNING,
+    "COMPLETED": State.SUCCESS,
+    "FAILED": State.FAILED,
+    "TIMEOUT": State.FAILED,
+    "OUT_OF_MEMORY": State.FAILED,
+    "NODE_FAIL": State.FAILED,
+    "BOOT_FAIL": State.FAILED,
+    "DEADLINE": State.FAILED,
+    "CANCELLED": State.CANCELLED,
+    "PREEMPTED": State.CANCELLED,
+}
+
+_ARRAY_RANGE_RE = re.compile(r"^(\d+)_\[(.+?)\]$")
+_ARRAY_TASK_RE = re.compile(r"^(\d+)_(\d+)$")
+
+
+def parse_sacct(text: str) -> dict[str, State]:
+    """Parse ``sacct --parsable2 --noheader --format=JobID,State``.
+
+    Expands collapsed pending ranges and drops ``.batch``/``.extern`` steps.
+    """
+    out: dict[str, State] = {}
+    for line in (text or "").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        job_id, _, raw_state = line.partition("|")
+        job_id = job_id.strip()
+        if "." in job_id:  # .batch / .extern / .0 sub-steps
+            continue
+        # "CANCELLED by 12345" -> "CANCELLED"
+        state = STATE_MAP.get(raw_state.strip().split()[0] if raw_state.strip() else "",
+                              State.UNKNOWN)
+        m = _ARRAY_RANGE_RE.match(job_id)
+        if m:
+            base, spec = m.groups()
+            for part in spec.split(","):
+                part = part.split("%")[0]  # 3-31%8 -> 3-31
+                if "-" in part:
+                    lo, _, hi = part.partition("-")
+                    try:
+                        for i in range(int(lo), int(hi) + 1):
+                            out[f"{base}_{i}"] = state
+                    except ValueError:
+                        continue
+                elif part.isdigit():
+                    out[f"{base}_{part}"] = state
+        else:
+            out[job_id] = state
+    return out
+
+
+def build_script(spec: JobSpec, *, account: str | None = None,
+                 mail_user: str | None = None, mail_type: str | None = None) -> str:
+    """Render the sbatch wrapper. Returned as text so it can be inspected."""
+    lines = ["#!/bin/bash", f"#SBATCH --job-name={spec.name}"]
+    for d in spec.directives:
+        lines.append(f"#SBATCH {d}")
+    arr = spec.array_spec()
+    if arr:
+        lines.append(f"#SBATCH --array={arr}")
+    acct = spec.account or account
+    if acct:
+        lines.append(f"#SBATCH --account={acct}")
+    mu = spec.mail_user or mail_user
+    if mu:
+        lines.append(f"#SBATCH --mail-user={mu}")
+        lines.append(f"#SBATCH --mail-type={spec.mail_type or mail_type or 'END,FAIL'}")
+    log_dir = Path(spec.log_dir) if spec.log_dir else None
+    if log_dir:
+        pattern = "%A_%a" if arr else "%j"
+        lines.append(f"#SBATCH --output={log_dir}/{spec.name}_{pattern}.out")
+        lines.append(f"#SBATCH --error={log_dir}/{spec.name}_{pattern}.err")
+    lines += [
+        "",
+        "set -euo pipefail",
+        'echo "[binderforge] host=$(hostname) job=${SLURM_JOB_ID:-none} '
+        'task=${SLURM_ARRAY_TASK_ID:-none} started=$(date -Is)"',
+        "",
+        " ".join(['exec', _q(str(spec.script))] + [_q(a) for a in spec.args]),
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def _q(s: str) -> str:
+    import shlex
+
+    return shlex.quote(s)
+
+
+def _dependency_flag(deps: list[Dependency]) -> str | None:
+    if not deps:
+        return None
+    by_kind: dict[str, list[str]] = {}
+    for d in deps:
+        by_kind.setdefault(d.kind.value, []).append(d.job_id)
+    return ",".join(f"{kind}:{':'.join(jids)}" for kind, jids in by_kind.items())
+
+
+class SlurmScheduler:
+    name = "slurm"
+
+    def __init__(self, *, account: str | None = None, mail_user: str | None = None,
+                 mail_type: str | None = None, script_dir: Path | None = None,
+                 runner=subprocess.run):
+        self.account = account
+        self.mail_user = mail_user
+        self.mail_type = mail_type
+        self.script_dir = Path(script_dir) if script_dir else None
+        self._run = runner
+
+    # -------------------------------------------------------------- submit
+    def submit(self, spec: JobSpec) -> SubmittedJob:
+        script_text = build_script(
+            spec, account=self.account, mail_user=self.mail_user, mail_type=self.mail_type
+        )
+        cmd = ["sbatch", "--parsable"]
+        dep = _dependency_flag(spec.depends_on)
+        if dep:
+            cmd.append(f"--dependency={dep}")
+            # Without this a dependency that can never be satisfied leaves the
+            # job pending forever with reason DependencyNeverSatisfied.
+            cmd.append("--kill-on-invalid-dep=yes")
+
+        if self.script_dir:
+            self.script_dir.mkdir(parents=True, exist_ok=True)
+            path = self.script_dir / f"{spec.name}.sbatch"
+            path.write_text(script_text)
+            path.chmod(0o755)
+            cmd.append(str(path))
+            proc = self._run(cmd, capture_output=True, text=True)
+        else:
+            proc = self._run(cmd, input=script_text, capture_output=True, text=True)
+
+        if proc.returncode != 0:
+            raise ExternalError(
+                f"sbatch failed for {spec.name}: {(proc.stderr or '').strip()}\n"
+                "If this mentions a rate limit, you are submitting too many jobs; "
+                "fan-out should be an array, not a loop."
+            )
+        job_id = (proc.stdout or "").strip().split(";")[0].strip()
+        if not job_id:
+            raise ExternalError(f"sbatch returned no job id for {spec.name}")
+        n = 1
+        if spec.array:
+            n = spec.array[1] - spec.array[0] + 1
+        return SubmittedJob(job_id=job_id, name=spec.name, n_tasks=n)
+
+    # -------------------------------------------------------------- status
+    def _sacct(self, job_ids: list[str]) -> dict[str, State]:
+        if not job_ids:
+            return {}
+        proc = self._run(
+            ["sacct", "-j", ",".join(job_ids), "--format=JobID,State",
+             "--noheader", "--parsable2"],
+            capture_output=True, text=True,
+        )
+        if proc.returncode != 0:
+            raise ExternalError(f"sacct failed: {(proc.stderr or '').strip()}")
+        return parse_sacct(proc.stdout or "")
+
+    def states(self, job_ids: list[str]) -> dict[str, State]:
+        raw = self._sacct(job_ids)
+        out: dict[str, State] = {}
+        for jid in job_ids:
+            if jid in raw:
+                out[jid] = raw[jid]
+                continue
+            # An array job has no bare row; roll its tasks up.
+            tasks = [s for k, s in raw.items() if k.startswith(f"{jid}_")]
+            out[jid] = _rollup(tasks) if tasks else State.UNKNOWN
+        return out
+
+    def task_states(self, job_id: str) -> dict[int, State]:
+        raw = self._sacct([job_id])
+        out: dict[int, State] = {}
+        for k, v in raw.items():
+            m = _ARRAY_TASK_RE.match(k)
+            if m and m.group(1) == job_id:
+                out[int(m.group(2))] = v
+        return out
+
+    def cancel(self, job_id: str) -> None:
+        proc = self._run(["scancel", job_id], capture_output=True, text=True)
+        if proc.returncode != 0:
+            raise ExternalError(f"scancel failed: {(proc.stderr or '').strip()}")
+
+    # ----------------------------------------------------------- preflight
+    def preflight(self) -> list[str]:
+        problems = []
+        if not shutil.which("sbatch"):
+            problems.append(
+                "sbatch not found -- you are not on a cluster login node. "
+                "ssh netid@bouchet.ycrc.yale.edu first (Yale VPN off campus)."
+            )
+        if not shutil.which("sacct"):
+            problems.append("sacct not found; job status will be unavailable.")
+        if not self.account:
+            problems.append(
+                "no Slurm account set. Run `slurm_checkup.sh` on Bouchet to list "
+                "your groups (they look like pi_<netid>) and pass --account, or "
+                "set BINDERFORGE_CLUSTER_ACCOUNT."
+            )
+        return problems
+
+
+def _rollup(tasks: list[State]) -> State:
+    """One state for a whole array: worst-but-not-yet-finished wins."""
+    if not tasks:
+        return State.UNKNOWN
+    if any(t in (State.PENDING, State.RUNNING) for t in tasks):
+        return State.RUNNING if State.RUNNING in tasks else State.PENDING
+    if any(t == State.FAILED for t in tasks):
+        return State.FAILED
+    if any(t == State.CANCELLED for t in tasks):
+        return State.CANCELLED
+    return State.SUCCESS
