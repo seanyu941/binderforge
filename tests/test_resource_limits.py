@@ -203,3 +203,123 @@ def test_status_explains_the_exit_code_of_a_failed_stage():
     assert "_EXIT_HINTS" in src
     assert '.get("exit_code"' in src
     assert "_EXIT_HINTS.get(" in src
+
+
+# ------------------------------------------------------------- home quota
+# "fatal: could not create work tree dir: Disk quota exceeded" on a git clone,
+# caused by this workload filling a quota-limited home with pip's CUDA wheel
+# cache and conda environments. The symptom points nowhere near the cause.
+
+import os as _os
+from pathlib import Path as _Path
+
+
+def _fake_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.delenv("PIP_CACHE_DIR", raising=False)
+    monkeypatch.delenv("HF_HOME", raising=False)
+    return tmp_path
+
+
+def _sparse(path: _Path, size: int):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        f.truncate(size)
+
+
+def test_large_pip_cache_in_home_is_flagged(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    _sparse(home / ".cache" / "pip" / "big.whl", 3_000_000_000)
+    problems = preflight.check_home_storage()
+    assert any("wheel cache" in p.what for p in problems)
+    fix = next(p.fix for p in problems if "wheel cache" in p.what)
+    assert "pip cache purge" in fix and "PIP_CACHE_DIR" in fix
+
+
+def test_small_pip_cache_is_ignored(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    _sparse(home / ".cache" / "pip" / "small.whl", 1_000_000)
+    assert not any("wheel cache" in p.what for p in preflight.check_home_storage())
+
+
+def test_pip_cache_outside_home_is_ignored(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    elsewhere = tmp_path.parent / "scratch-cache"
+    _sparse(elsewhere / "big.whl", 3_000_000_000)
+    monkeypatch.setenv("PIP_CACHE_DIR", str(elsewhere))
+    assert not any("wheel cache" in p.what for p in preflight.check_home_storage())
+    elsewhere.joinpath("big.whl").unlink()
+
+
+def test_large_hf_cache_in_home_is_flagged(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    _sparse(home / ".cache" / "huggingface" / "model.safetensors", 5_000_000_000)
+    problems = preflight.check_home_storage()
+    assert any("HuggingFace" in p.what for p in problems)
+
+
+def test_real_conda_envs_dir_is_flagged(tmp_path, monkeypatch):
+    """On Bouchet the miniconda module symlinks this into project space."""
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    (home / ".conda" / "envs").mkdir(parents=True)
+    problems = preflight.check_home_storage()
+    p = next(x for x in problems if ".conda/envs" in x.what)
+    assert not p.fatal, "a warning: the env may still work, it is just in the wrong place"
+    assert "symlink" in p.what
+    assert "module load miniconda" in p.fix
+
+
+def test_symlinked_conda_envs_is_fine(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    target = tmp_path.parent / "project-envs"
+    target.mkdir(exist_ok=True)
+    (home / ".conda").mkdir(parents=True)
+    (home / ".conda" / "envs").symlink_to(target)
+    assert not any(".conda/envs" in p.what for p in preflight.check_home_storage())
+
+
+def test_clean_home_produces_nothing(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    _fake_home(tmp_path, monkeypatch)
+    assert preflight.check_home_storage() == []
+
+
+def test_home_storage_is_part_of_doctor():
+    from pathlib import Path
+
+    src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "preflight.py").read_text()
+    assert "check_home_storage()" in src[src.index("def run("):]
+
+
+def test_setup_keeps_pip_cache_out_of_home():
+    from pathlib import Path
+
+    t = (Path(__file__).resolve().parent.parent / "env"
+         / "design_bouchet.sh").read_text()
+    assert "PIP_CACHE_DIR" in t
+    assert 'TMPDIR:-/tmp' in t
+    # and it must be set before anything pip-installs
+    assert t.index("PIP_CACHE_DIR") < t.index("pip install"), \
+        "the cache location must be chosen before the first download"
+
+
+def test_setup_warns_about_unsymlinked_conda_envs():
+    from pathlib import Path
+
+    t = (Path(__file__).resolve().parent.parent / "env"
+         / "design_bouchet.sh").read_text()
+    assert 'HOME/.conda/envs" && ! -L' in t

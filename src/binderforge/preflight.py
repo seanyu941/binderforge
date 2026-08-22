@@ -175,6 +175,82 @@ def check_python_env() -> list[Problem]:
     return out
 
 
+#: Caches that grow without bound and belong outside a quota-limited home.
+HOME_CACHE_WARN_GB = 2.0
+
+
+def _dir_size_gb(path: Path, cap_files: int = 200_000) -> float:
+    """Approximate size in GB. Bounded so it cannot hang on a huge tree."""
+    total = 0
+    seen = 0
+    try:
+        for p in path.rglob("*"):
+            seen += 1
+            if seen > cap_files:
+                break
+            try:
+                if p.is_file() and not p.is_symlink():
+                    total += p.stat().st_size
+            except OSError:
+                continue
+    except OSError:
+        return 0.0
+    return total / 1e9
+
+
+def check_home_storage() -> list[Problem]:
+    """Caches and environments that quietly fill a quota-limited home.
+
+    Clusters give home a small quota that counts *files* as well as bytes, and
+    this workload is unusually good at exhausting both: the CUDA wheel set is
+    several GB per build, and a conda environment is hundreds of thousands of
+    files. The first symptom is usually something unrelated failing --
+
+        fatal: could not create work tree dir 'binderforge': Disk quota exceeded
+
+    -- which does not point at the cause at all.
+    """
+    out: list[Problem] = []
+    home = Path.home()
+
+    pip_cache = Path(os.environ.get("PIP_CACHE_DIR") or (home / ".cache" / "pip"))
+    if pip_cache.is_dir() and home in pip_cache.parents:
+        gb = _dir_size_gb(pip_cache)
+        if gb >= HOME_CACHE_WARN_GB:
+            out.append(Problem(
+                f"pip's wheel cache is {gb:.1f} GB inside your home directory "
+                f"({pip_cache}). The CUDA wheels are never reused.",
+                "pip cache purge   # then keep it out of home:\n"
+                '             export PIP_CACHE_DIR="${TMPDIR:-/tmp}/pip-cache-$USER"',
+                fatal=False,
+            ))
+
+    hf = Path(os.environ.get("HF_HOME") or (home / ".cache" / "huggingface"))
+    if hf.is_dir() and home in hf.parents:
+        gb = _dir_size_gb(hf)
+        if gb >= HOME_CACHE_WARN_GB:
+            out.append(Problem(
+                f"the HuggingFace cache is {gb:.1f} GB inside your home directory "
+                f"({hf}). ESMC and the critics are billions of parameters each.",
+                "set BINDERFORGE_PATHS_HF_HOME to project space and move it:\n"
+                "             mv ~/.cache/huggingface $PROJECT/models/hf",
+                fatal=False,
+            ))
+
+    envs = home / ".conda" / "envs"
+    if envs.is_dir() and not envs.is_symlink():
+        out.append(Problem(
+            f"{envs} is a real directory, not a symlink. Conda environments are "
+            "tens of GB and hundreds of thousands of files.",
+            "on Bouchet the miniconda module symlinks this into project space. "
+            "Check with `ls -l ~/.conda`; if it is not a symlink:\n"
+            "             mv ~/.conda/envs ~/project/conda_envs_moved\n"
+            "             module purge && module load miniconda && ls -l ~/.conda",
+            fatal=False,
+        ))
+    return out
+
+
 def check_paths(s: Settings) -> list[Problem]:
     out: list[Problem] = []
     for label, p in (("run root", s.paths.root), ("HF cache", s.paths.hf_home)):
@@ -374,7 +450,7 @@ def check_design_env(s: Settings) -> list[Problem]:
 def run(s: Settings, plan: Plan, scheduler=None,
         jobs_dir: Path | None = None) -> list[Problem]:
     """All checks relevant to the stages that will actually run."""
-    problems = check_python_env() + check_paths(s)
+    problems = check_python_env() + check_home_storage() + check_paths(s)
     if jobs_dir is not None:
         problems += check_job_scripts(jobs_dir, plan)
     if scheduler is not None:

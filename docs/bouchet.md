@@ -192,6 +192,55 @@ export BINDERFORGE_PATHS_AF3_DB_DIR=/apps/data/alphafold-3   # into ~/.bashrc
 The job scripts `module load` AlphaFold themselves, inside the job, which is
 where it belongs. The login node only needs the recorded path.
 
+## Home quota: this workload will fill it
+
+The first symptom is usually something unrelated:
+
+```
+fatal: could not create work tree dir 'binderforge': Disk quota exceeded
+```
+
+Home on YCRC clusters has a modest quota that counts **files as well as
+bytes**, and this workload is unusually good at exhausting both.
+
+```bash
+getquota            # bytes AND file count, for home / project / scratch
+ls -l ~/.conda      # envs and pkgs should be SYMLINKS, not directories
+du -sh ~/.cache/* | sort -h | tail
+```
+
+Three things to keep out of home:
+
+**pip's wheel cache.** One design-environment build downloads several GB of
+CUDA wheels — torch ~890 MB, cuBLAS ~423 MB, cuDNN ~366 MB, cuFFT ~214 MB, and
+a dozen more — and pip caches every one. They are never reused. Two builds is
+enough to hit the quota.
+
+```bash
+pip cache purge
+export PIP_CACHE_DIR="${TMPDIR:-/tmp}/pip-cache-$USER"    # into ~/.bashrc
+```
+
+`env/design_bouchet.sh` sets this itself, and it also fixes flash-attn's
+cross-device rename as a side effect.
+
+**Conda environments.** On Bouchet the miniconda module symlinks
+`~/.conda/envs` and `~/.conda/pkgs` into your project and scratch directories,
+precisely because environments are tens of GB and hundreds of thousands of
+files. If `ls -l ~/.conda` shows real directories, everything landed in home:
+
+```bash
+mv ~/.conda/envs ~/project/conda_envs_moved
+module purge && module load miniconda && ls -l ~/.conda
+conda clean -a -y
+```
+
+**Model weights.** `BINDERFORGE_PATHS_HF_HOME` defaults to project space, but
+anything fetched before you set it is in `~/.cache/huggingface` — and ESMC is
+a 6-billion-parameter model.
+
+`binderforge doctor` warns about all three before they become a failed clone.
+
 ## Memory: host RAM is not VRAM
 
 The design stage has two very different memory footprints, and confusing them

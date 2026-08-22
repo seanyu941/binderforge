@@ -45,6 +45,43 @@ fi
 # Never let ~/.local shadow the env we are about to build.
 export PYTHONNOUSERSITE=1
 
+# Keep pip's wheel cache OUT of home. This build pulls several GB of CUDA
+# wheels (torch ~890MB, cublas ~423MB, cudnn ~366MB, cufft ~214MB, and more),
+# and pip caches every one. On a cluster where home has a modest quota -- and
+# counts files as well as bytes -- two builds are enough to hit
+# "Disk quota exceeded" on the next git clone.
+#
+# Pointing it at node-local scratch also fixes flash-attn's cross-device
+# rename: its setup.py os.rename()s a downloaded wheel into this cache, which
+# fails with EXDEV when the build dir and the cache are different filesystems.
+export PIP_CACHE_DIR="${PIP_CACHE_DIR:-${TMPDIR:-/tmp}/pip-cache-$USER}"
+mkdir -p "$PIP_CACHE_DIR"
+echo "==> pip cache: $PIP_CACHE_DIR (kept out of \$HOME)"
+
+# On Bouchet the miniconda module symlinks ~/.conda/envs and ~/.conda/pkgs into
+# project and scratch, because conda environments are large and contain
+# hundreds of thousands of files. If those are real directories instead, this
+# build will fill your home quota.
+if [[ -d "$HOME/.conda/envs" && ! -L "$HOME/.conda/envs" ]]; then
+    cat >&2 <<'WARN'
+WARNING: ~/.conda/envs is a real directory, not a symlink.
+
+On Bouchet the miniconda module points it at your project space precisely
+because environments are huge. A real directory there means this build lands
+in your home quota (~25 GB, and a very large number of files).
+
+  ls -l ~/.conda            # confirm
+  getquota                  # see how much room is left
+
+To fix, move it aside and let the module recreate the symlink:
+  mv ~/.conda/envs ~/project/conda_envs_moved
+  module purge && module load miniconda && ls -l ~/.conda
+
+Continuing in 10 seconds; Ctrl-C to stop.
+WARN
+    sleep 10
+fi
+
 # conda-forge's cuda-nvcc ships etc/conda/activate.d/~cuda-nvcc_activate.sh,
 # which appends to NVCC_PREPEND_FLAGS/NVCC_APPEND_FLAGS without defaulting them.
 # Under `set -u` that is fatal, and it fires at the END of the cuda `conda
