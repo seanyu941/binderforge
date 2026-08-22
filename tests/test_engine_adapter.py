@@ -216,3 +216,83 @@ def test_design_before_load_is_an_error():
     with pytest.raises(RuntimeError, match="call load"):
         DesignEngine().design(target_sequence="T", binder_prompt="#",
                               is_antibody=False, seed=0, batch_size=1)
+
+
+# ------------------------------------------------------- vendored file checks
+# These assert properties of design/esmfold2.py without importing it (it needs
+# torch and a GPU). Text-level checks, but they cover the things that silently
+# break: a lost attribution, a lost patch, a preset-name collision.
+
+VENDORED = __import__("pathlib").Path(__file__).resolve().parent.parent / \
+    "src" / "binderforge" / "design" / "esmfold2.py"
+
+
+def vendored_code() -> str:
+    """The file below its module docstring.
+
+    The docstring legitimately names everything that was removed, so a naive
+    substring search over the whole file would flag its own changelog.
+    """
+    text = VENDORED.read_text()
+    return text[text.index("import logging"):]
+
+
+def test_vendored_file_keeps_upstream_attribution():
+    """MIT requires the copyright notice to survive redistribution."""
+    text = VENDORED.read_text()
+    assert "Chan Zuckerberg Biohub" in text
+    assert "MIT License" in text
+    assert "biorxiv.org" in text
+
+
+def test_all_four_patches_are_present():
+    text = VENDORED.read_text()
+    for n in (1, 2, 3, 4):
+        assert f"BINDERFORGE PATCH {n}" in text, f"patch {n} missing"
+
+
+def test_patch_3_wraps_the_fold_call_in_autocast():
+    """The one without which the run dies in confidence_head."""
+    code = vendored_code()
+    assert 'torch.autocast(device_type="cuda", dtype=torch.bfloat16)' in code
+    assert "with seed_context(seed):\n        output = model(" not in code, \
+        "the bare call is still there"
+
+
+def test_compilation_defaults_off():
+    code = vendored_code()
+    assert "\nCOMPILE = False\n" in code
+    assert "\nCOMPILE = True\n" not in code
+
+
+def test_bf16_conversions_are_floated():
+    code = vendored_code()
+    assert code.count(".float().cpu().numpy()") == 2
+    assert "plddt_per_atom[0].cpu().numpy()" not in code
+
+
+def test_modal_section_removed():
+    code = vendored_code()
+    for gone in ("ESMFold2DesignModal", "modal.App(", "@app.local_entrypoint",
+                 "get_base_image", "import modal"):
+        assert gone not in code, f"{gone} should have been removed"
+
+
+def test_adapter_names_cannot_collide_with_preset_tables():
+    """design_binder() RAISES if a preset name is passed with an explicit
+    sequence, so the adapter's placeholder names must not be preset keys."""
+    code = vendored_code()
+    # crude but dependency-free: the keys are quoted at the head of a line
+    import re
+    targets = set(re.findall(r'^\s{4}"([a-z0-9-]+)":',
+                             code[code.index("TARGET_SEQUENCES = {"):
+                                  code.index("# fmt: on")], re.M))
+    assert targets, "could not find the preset target keys"
+    assert "target" not in targets
+    assert "binder" not in targets
+
+
+def test_preset_tables_are_retained_because_design_binder_reads_them():
+    code = vendored_code()
+    assert "TARGET_SEQUENCES = {" in code
+    assert "if target_name in TARGET_SEQUENCES:" in code

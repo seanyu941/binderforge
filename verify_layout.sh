@@ -12,7 +12,7 @@ cd "$(dirname "$0")"
 fail=0
 
 required=(
-  pyproject.toml README.md ARCHITECTURE.md verify_layout.sh
+  pyproject.toml README.md ARCHITECTURE.md verify_layout.sh LICENSE NOTICE
   jobs/_common.sh jobs/01_msa.sbatch jobs/02_apo_predict.sbatch
   jobs/03_design_array.sbatch jobs/03_design_modal.sbatch jobs/04_triage.sbatch
   jobs/05_prepare_screen.sbatch jobs/06_fold_array.sbatch jobs/07_score.sbatch
@@ -29,7 +29,7 @@ required=(
   src/binderforge/design/__init__.py src/binderforge/design/scaffold.py
   src/binderforge/design/planner.py src/binderforge/design/triage.py
   src/binderforge/design/emit.py src/binderforge/design/worker.py
-  src/binderforge/design/engine.py
+  src/binderforge/design/engine.py src/binderforge/design/esmfold2.py
   src/binderforge/design/triage_cli.py src/binderforge/design/modal_proxy.py
   src/binderforge/fold/__init__.py src/binderforge/fold/weights.py
   src/binderforge/fold/lmod.py src/binderforge/fold/msa_cache.py
@@ -56,6 +56,19 @@ fi
 # Each __init__.py must be the right one.
 head -1 src/binderforge/__init__.py 2>/dev/null | grep -q "de novo binder generation" \
   || { echo "WRONG CONTENT: src/binderforge/__init__.py"; fail=1; }
+
+# The vendored file must keep its upstream copyright notice (MIT requires it)
+# and all four patches.
+grep -q "Chan Zuckerberg Biohub" src/binderforge/design/esmfold2.py \
+  || { echo "MISSING ATTRIBUTION in design/esmfold2.py -- the MIT licence requires it"; fail=1; }
+n_patches=$(grep -c "BINDERFORGE PATCH [0-9]" src/binderforge/design/esmfold2.py || echo 0)
+[[ "$n_patches" -eq 4 ]] \
+  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/porting.md)"; fail=1; }
+grep -q "^COMPILE = False" src/binderforge/design/esmfold2.py \
+  || { echo "design/esmfold2.py: COMPILE must default to False"; fail=1; }
+# ^import at line start only: the docstring legitimately mentions the removal.
+grep -qE "^(import|from) modal" src/binderforge/design/esmfold2.py \
+  && { echo "design/esmfold2.py still imports modal; the Modal section must be removed"; fail=1; }
 
 while IFS= read -r f; do
   python -c "import ast,sys;ast.parse(open(sys.argv[1]).read())" "$f" 2>/dev/null \

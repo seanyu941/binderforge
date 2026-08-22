@@ -126,16 +126,10 @@ bash env/design_bouchet.sh
 Must be an interactive job: flash-attn and transformer-engine compile from
 source, and YCRC forbids that on login nodes. Takes 30–40 minutes.
 
-Then copy in your ESMFold2 code — the `binder_design.py` with
-`ESMFold2Design` and `design_binder` in it:
-
-```bash
-cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
-```
-
-`design/engine.py` is an adapter that already wraps that class, so you do not
-restructure it. You do need to delete its Modal section and apply four fixes —
-see [docs/porting.md](docs/porting.md).
+The design engine ships with binderforge — `design/esmfold2.py` is the
+reference ESMFold2/ESMC implementation from Chan Zuckerberg Biohub, used under
+MIT with four fixes applied (see [docs/porting.md](docs/porting.md) and
+`NOTICE`). Nothing to copy in.
 
 ### 3. AF3 weights
 
@@ -365,6 +359,18 @@ export BINDERFORGE_CLUSTER_ACCOUNT=pi_netid
 export BINDERFORGE_DESIGN_PARTITION=gpu_devel
 export BINDERFORGE_TRIAGE_SCREEN_TOP=64
 ```
+
+## Licence
+
+MIT. This repository vendors MIT-licensed code from Chan Zuckerberg Biohub in
+`src/binderforge/design/esmfold2.py`, with the copyright notice preserved in
+the file and in [NOTICE](NOTICE).
+
+**Model weights are a separate question.** A permissive code licence says
+nothing about them. AF3's parameters are licensed to you personally and are
+not redistributable. The ESMFold2/ESMC checkpoints download from HuggingFace
+at runtime — check each model card before using outputs commercially or
+exposing this as a service.
 
 ## Tests
 

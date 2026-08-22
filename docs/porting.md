@@ -1,77 +1,50 @@
-# Porting your ESMFold2 code in
+# The vendored design engine
 
-## One command, then four edits
+`src/binderforge/design/esmfold2.py` **ships with binderforge.** It is the
+reference implementation accompanying "Language Modeling Materializes a World
+Model of Protein Biology" (Chan Zuckerberg Biohub), used under the MIT licence
+with the copyright notice preserved in the file and in `NOTICE`.
 
-The file binderforge does not ship is **your `binder_design.py`** — the
-1,500-line ESMFold2/ESMC optimisation loop with `ESMFold2Design`,
-`design_binder`, the loss functions and the critics.
+You do not have to copy anything in. `binderforge run` works out of the box
+once the design conda environment exists.
 
-```bash
-cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
-```
+## What was changed, and why the diff is small
 
-Then apply the four fixes below. **You do not restructure it.**
-`design/engine.py` is an adapter, already written, that translates between
-your class and what the worker wants:
+Five edited lines and one deleted block, out of ~1,490. Deliberately minimal,
+because the smaller the diff the cheaper it is to take an upstream update.
 
-| your code | adapter handles it |
+| change | why |
 |---|---|
-| `ESMFold2Design.load(use_scaling_critics)` | called for you |
-| `design(target_name=…, binder_name=…, …)` | argument mapping |
-| returns `(sequences, trajectory, critic_results)` | regrouped |
-| `critic_results` is one row per (design × critic) | nested per design |
-| rows carry `complex` objects and `logits` tensors | converted to PDB text, tensors dropped |
-| module constants `STEPS`, `LEARNING_RATE`, `COMPILE` | set from `design.env` |
+| `import torch._inductor.config` explicitly, `shape_padding = False` | the attribute access fails depending on import order |
+| `COMPILE = False` | see below; this is a workaround, not a preference |
+| `torch.autocast` around `model(**inputs)` | **the root cause**; without it the run dies |
+| `.float()` before two `.cpu().numpy()` calls | NumPy has no bfloat16 |
+| deleted the `# ---- Modal ----` section | binderforge owns deployment |
 
-`esmfold2.py` and `engine.py` are the only modules allowed to import torch —
-`verify_layout.sh` fails the build if that leaks anywhere else.
+Each is marked `BINDERFORGE PATCH n` in place. `verify_layout.sh` fails the
+build if any of them goes missing, if `COMPILE` flips back to `True`, or if
+the Biohub copyright notice is removed.
 
-## What you must delete from your copy
+`TARGET_SEQUENCES` and `BINDER_PROMPT_FACTORIES` are **kept but unreachable**.
+`design_binder()` looks them up at runtime, so deleting them would be a
+`NameError`. binderforge never enters those branches: the adapter passes
+`target_name="target"` with an explicit sequence, and neither placeholder is a
+preset key — a test asserts that, because `design_binder()` *raises* if a
+preset name arrives alongside an explicit sequence.
 
-Two blocks, because binderforge owns these now:
+## The patches in detail
 
-**The `# ---- Modal ----` section** (roughly lines 1354–1504): `get_base_image`,
-`app`, `ESMFold2DesignModal`, `main`, and the `__main__` block. Modal is
-handled by `design/modal_proxy.py` and `jobs/03_design_modal.sbatch`.
+### 1. Inductor shape padding
 
-**`TARGET_SEQUENCES`** — the hardcoded target table. Targets now come from
-`targets/resolver.py`, which fetches from RCSB and records provenance.
-
-You may keep `PromptFactory` and `BINDER_PROMPT_FACTORIES`; nothing calls them
-any more, because prompts are sampled on the login node by
-`design/scaffold.py` so the exact string lands in the ledger. Deleting them is
-tidier.
-
-## What the adapter passes you
-
-`binder_prompt` arrives as a concrete string with `#` at each designable
-position, already sampled for this seed. It is handed to your `design()` as
-the `binder_sequence` argument, exactly as your notebook did. You do not
-sample lengths yourself.
-
-## The four fixes your code needs
-
-These took a debugging session to find. Apply them when you copy the file in.
-
-### 1. Import `torch._inductor.config` explicitly
-
-```python
-import torch._inductor.config as inductor_config
-inductor_config.shape_padding = False
-```
-
-`torch._inductor` is not always pulled in by `import torch`, so the attribute
-access fails depending on import order. Inductor's shape-padding pass
-re-executes `op(input, mat1, mat2)` outside the autocast context to decide
-whether padding a matmul is worthwhile — no autocast, no cast, dtype mismatch.
+Inductor's shape-padding pass re-executes `op(input, mat1, mat2)` directly to
+decide whether padding a matmul is worthwhile, and it does so *outside* the
+autocast context. No autocast, no cast, dtype mismatch — which is why it blew
+up at compile time rather than on any real forward pass.
 
 `jobs/03_design_array.sbatch` also exports `TORCHINDUCTOR_SHAPE_PADDING=0`, so
-this holds even if the source edit does not land.
+this holds even if the source edit is ever lost.
 
 ### 2. Compilation off
-
-`DesignConfig.compile_model` defaults to `False` and `design.env` carries
-`DESIGN_COMPILE=0`.
 
 Turning off shape padding only moved the same dtype mismatch from compile-time
 benchmarking into the generated kernel. The trace showed why:
@@ -79,71 +52,77 @@ benchmarking into the generated kernel. The trace showed why:
 `_fused_trimul_with_residual` and split the forward into resume frames, and
 autocast state does not reliably propagate into resumed graphs.
 
-Measured cost of leaving it off: peak VRAM 22 GiB at `batch_size=1` — not the
-~51 GB the original comment predicted — and step time drifting from 1.67 s to
+Measured cost of leaving it off: peak VRAM **22 GiB** at `batch_size=1` — not
+the ~51 GB the original comment predicts — and step time drifting from 1.67 to
 2.5 s past step 130. Both acceptable.
 
-### 3. Autocast around the fold call — **the actual root cause**
+Override per run with `BINDERFORGE_DESIGN_COMPILE_MODEL=1` if you want to
+retest it after fixing the kernel backend (below).
 
-In `fold_and_get_distogram`, the model is called bare. It keeps fp32 weights
-and relies on autocast to downcast at each matmul; with no autocast context,
-`addmm` gets a bf16 activation and an fp32 weight and raises.
+### 3. Autocast around the fold call — the actual root cause
 
-```python
-with seed_context(seed), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
-    output = model(**inputs, ...)
-```
-
-Without this the run dies in `confidence_head` → `folding_trunk` →
-`pair_transition` → `_addmm_residual`. The main trunk runs fine; only this
-fallback path trips.
+The model keeps fp32 weights and relies on autocast to downcast at each
+matmul. Called bare, `addmm` gets a bf16 activation and an fp32 weight and
+raises, in `confidence_head` → `folding_trunk` → `pair_transition` →
+`_addmm_residual`. The main trunk runs fine; only this fallback path trips.
 
 **Why that path is live at all:** `_load_hf_model` picks `BACKEND_FUSED` only
 if `TRITON_KERNELS_AVAILABLE`, else `BACKEND_CUEQ` if `CUE_AVAILABLE`, else
 `None`. `TRITON_KERNELS_AVAILABLE` refers to the separate `triton_kernels`
 package — *not* the `triton==3.4.0` the environment pins — and
 `cuequivariance` is not installed either. So you are on `kernel_backend=None`,
-the pure-PyTorch fallback where `_addmm_residual` lives. Adding the missing
-kernel package would be the cleaner long-term fix and would recover the step
-time lost to fix 2.
+the pure-PyTorch fallback where `_addmm_residual` lives.
 
-Print the resolved backend in `load()` so this is visible:
+`engine.py` prints both flags at load time so this is visible rather than
+silent. Installing one of those packages is the cleaner long-term fix and
+would let you turn compilation back on, recovering the step time lost to
+patch 2.
 
-```python
-print(f"kernel_backend={kernel_backend}", flush=True)
-```
-
-### 4. `.float()` before `.cpu().numpy()`
+### 4. bf16 to NumPy
 
 NumPy has no bfloat16, so `.numpy()` on a bf16 tensor raises
-`Got unsupported ScalarType BFloat16`.
+`Got unsupported ScalarType BFloat16`. Only two of the nine nearby conversions
+need it — the rest are integer index and mask tensors, which autocast does not
+touch.
 
-```python
-plddt_per_atom = plddt_per_atom[0].float().cpu().numpy() * PLDDT_B_FACTOR_SCALE
-coords = output["sample_atom_coords"][0].float().cpu().numpy()
-```
+`worker._to_python()` also coerces at the parquet write step, so one missed
+conversion elsewhere cannot lose a finished GPU job.
 
-Nearby integer index/mask tensors are untouched by autocast — leave them
-alone. `worker._to_python()` catches stragglers at the parquet write step so
-one missed conversion cannot lose a finished GPU job, but fix the source
-anyway.
-
-## Checking it
+## Taking an upstream update
 
 ```bash
-# no model loading; resolves the task from the ledger and prints it
-python -m binderforge.design.worker --run-dir <run_dir> --task-id 0 --dry-run
-
-# one real task, on a GPU node
-binderforge run 1mkc --pilot --stop-after design
+cp /path/to/new/binder_design.py src/binderforge/design/esmfold2.py
+# re-apply the four patches and delete the Modal section
+./verify_layout.sh          # tells you which patch is missing
+pytest tests/test_engine_adapter.py -q
 ```
 
-If `esmfold2.py` is missing, the worker exits with instructions rather than a
-bare `ModuleNotFoundError`.
+The file's own module docstring lists all six changes, so it is
+self-documenting for whoever does this next.
 
-## If you would rather not use the adapter
+Upstream's own comment says *"In an update coming soon, scaling critics will be
+loaded on demand to avoid needing this large amount of RAM."* When that lands,
+`ComputeConfig.memory_mb` and `DesignStage.mem` can both come down.
 
-Write your own `design/engine.py` exposing:
+## The adapter
+
+`design/engine.py` sits between the vendored file and the worker:
+
+| esmfold2.py | adapter handles |
+|---|---|
+| `ESMFold2Design.load(use_scaling_critics)` | called for you |
+| `design(target_name=…, binder_name=…, …)` | argument mapping |
+| returns `(sequences, trajectory, critic_results)` | unpacked |
+| one row per design × critic | regrouped to one dict per design |
+| rows carry `complex` objects and `logits` tensors | PDB text extracted, tensors dropped |
+| module globals `STEPS`, `LEARNING_RATE`, `COMPILE` | set from `design.env` |
+
+That last row is how configuration reaches code that was written with
+module-level constants, without editing the file per run.
+
+## Swapping in a different engine
+
+Replace `design/engine.py` with anything exposing:
 
 ```python
 class DesignEngine:
@@ -164,5 +143,17 @@ class DesignEngine:
         """
 ```
 
-That is the whole contract. `tests/test_engine_adapter.py` shows what the
-worker does with the result.
+`binder_prompt` arrives as a concrete string with `#` at each designable
+position, already sampled for this seed on the login node. You do not sample
+lengths. `tests/test_engine_adapter.py` shows exactly what the worker does
+with the result.
+
+## Checking it
+
+```bash
+# no model loading; resolves the task from the ledger and prints it
+python -m binderforge.design.worker --run-dir <run_dir> --task-id 0 --dry-run
+
+# one real task, on a GPU node
+binderforge run 1mkc --pilot --stop-after design
+```

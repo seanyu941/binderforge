@@ -3,8 +3,9 @@ name = "binderforge"
 version = "0.1.0"
 description = "Type a target. Get ranked de novo binders. Design, triage, fold, score."
 requires-python = ">=3.11,<3.14"
-license = { text = "MIT" }
+license = { file = "LICENSE" }
 readme = "README.md"
+# Vendors MIT-licensed code from Chan Zuckerberg Biohub; see NOTICE.
 
 # CORE dependencies only -- what a login node needs to decide and queue work.
 # The heavy design stack (torch, flash-attn, transformer-engine, esm) lives in
