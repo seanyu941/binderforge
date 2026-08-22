@@ -264,3 +264,69 @@ def test_script_is_standalone(tmp_path):
     body = SCRIPT.read_text()
     assert "python" not in body.lower().replace("python3", ""), "no python needed"
     assert "\nsource " not in body, "must not source other repo files"
+
+
+# ------------------------------------------------------ recovering from lag
+# Real failure: `finalize` deleted 101 GiB, then `ln -s` was refused with
+# "Disk quota exceeded" -- the delete had landed but GPFS/VAST had not
+# reconciled the quota yet. The user was left with the source gone, no
+# symlink, and no guidance. The data was safe; the script did not say so.
+
+
+def test_link_completes_a_half_finished_migration(fixture):
+    home, src, dest = fixture
+    run(home, "copy", "--dest", str(dest), "--yes")
+    run(home, "verify", "--dest", str(dest))
+    shutil.rmtree(src)                    # as if finalize deleted but could not link
+
+    p = run(home, "link", "--dest", str(dest))
+    assert src.is_symlink() and src.resolve() == dest.resolve()
+    assert "different devices" in p.stdout
+
+
+def test_link_is_idempotent(fixture):
+    home, src, dest = fixture
+    shutil.rmtree(src)
+    run(home, "link", "--dest", str(dest))
+    p = run(home, "link", "--dest", str(dest))
+    assert "already a symlink" in p.stdout
+
+
+def test_link_refuses_while_the_source_still_exists(fixture):
+    """Otherwise it would silently do nothing while the data is still in home."""
+    home, src, dest = fixture
+    p = run(home, "link", "--dest", str(dest), expect_ok=False)
+    assert "still exists" in p.stderr
+    assert src.is_dir() and not src.is_symlink()
+
+
+def test_link_refuses_a_destination_that_does_not_exist(fixture, tmp_path):
+    home, src, _ = fixture
+    shutil.rmtree(src)
+    p = run(home, "link", "--dest", str(tmp_path / "nope"), expect_ok=False)
+    assert "does not exist" in p.stderr
+
+
+def test_failure_advice_says_the_data_is_safe():
+    """The message a user sees at the worst moment must lead with that."""
+    t = SCRIPT.read_text()
+    seg = t[t.index("link_failed_advice()"):t.index("listing()")]
+    assert "DELETE SUCCEEDED" in seg
+    assert "data is safe" in seg
+    assert "not data loss" in seg
+    assert "link --dest" in seg, "name the single command that finishes the job"
+    assert "BINDERFORGE_PATHS_ROOT" in seg, "and the way to proceed without it"
+
+
+def test_symlink_creation_retries_with_backoff():
+    t = SCRIPT.read_text()
+    seg = t[t.index("try_link()"):t.index("link_failed_advice()")]
+    assert "sleep" in seg and "wait * 2" in seg
+    assert "quota" in seg, "explain why a retry is the right response"
+
+
+def test_finalize_exits_tempfail_when_only_the_link_failed():
+    """75 = EX_TEMPFAIL: retry later, nothing is actually wrong."""
+    t = SCRIPT.read_text()
+    seg = t[t.index("rm -rf \"$SRC\""):]
+    assert "exit 75" in seg[:400]

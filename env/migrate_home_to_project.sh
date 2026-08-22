@@ -18,6 +18,8 @@
 #   copy      copy everything else. Resumable; rerun after an interruption.
 #   verify    compare source and destination; writes a receipt on success
 #   finalize  delete the source and create the symlink. Needs --yes.
+#   link      create just the symlink. Safe to rerun; use this if finalize
+#             deleted the source but the symlink was refused by quota lag.
 #
 # Nothing before `finalize` deletes anything.
 
@@ -110,6 +112,42 @@ warn_if_jobs_running() {
         read -r -p "  Continue anyway? [y/N] " a
         [[ "$a" == "y" || "$a" == "Y" ]] || exit 1
     fi
+}
+
+try_link() {
+    # Quota enforcement lags a large delete on GPFS/VAST: the bytes are gone
+    # but the daemon has not reconciled, so even a one-inode symlink is
+    # refused. Retrying with backoff is usually all it takes.
+    local attempts="${1:-6}" i=0 wait=5
+    while (( i < attempts )); do
+        if ln -s "$DEST" "$SRC" 2>/dev/null; then
+            return 0
+        fi
+        i=$(( i + 1 ))
+        if (( i < attempts )); then
+            note "symlink refused (quota not yet reconciled); retrying in ${wait}s  [$i/$attempts]"
+            sleep "$wait"
+            wait=$(( wait * 2 ))
+        fi
+    done
+    return 1
+}
+
+link_failed_advice() {
+    cat >&2 <<MSG
+
+  The DELETE SUCCEEDED and your data is safe at:
+      $DEST
+  It was verified file-by-file before anything was removed.
+
+  Only the final symlink is missing. This is quota lag, not data loss.
+
+  Finish it later, any time, with:
+      $0 link --dest $DEST
+
+  Or skip the symlink entirely -- nothing requires it:
+      export BINDERFORGE_PATHS_ROOT=$DEST/binderforge
+MSG
 }
 
 listing() {
@@ -292,7 +330,10 @@ cmd_finalize() {
     # Delete BEFORE linking: creating a symlink needs bytes, and you are over
     # quota until the delete lands.
     rm -rf "$SRC"
-    ln -s "$DEST" "$SRC"
+    if ! try_link; then
+        link_failed_advice
+        exit 75          # EX_TEMPFAIL: retry later, nothing is wrong
+    fi
 
     head2 "result"
     note "$(ls -ld "$SRC")"
@@ -308,6 +349,30 @@ cmd_finalize() {
     note "  binderforge doctor"
 }
 
+cmd_link() {
+    [[ -n "$DEST" ]] || die "no destination. Pass --dest <path>"
+    [[ -d "$DEST" ]] || die "$DEST does not exist -- is that the right path?"
+
+    if [[ -L "$SRC" ]]; then
+        note "$SRC is already a symlink -> $(readlink -f "$SRC")"
+        return 0
+    fi
+    [[ ! -e "$SRC" ]] || die "$SRC still exists and is not a symlink.
+       Run the migration properly: $0 status --dest $DEST"
+
+    head2 "creating $SRC -> $DEST"
+    if ! try_link 8; then
+        link_failed_advice
+        exit 75
+    fi
+    note "$(ls -ld "$SRC")"
+    if [[ "$(device "$HOME")" == "$(device "$SRC")" ]]; then
+        note "!! still the same device -- check manually"
+    else
+        note "different devices: $SRC no longer costs your home quota."
+    fi
+}
+
 cmd_help() { sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; }
 
 case "$COMMAND" in
@@ -316,6 +381,7 @@ case "$COMMAND" in
     copy)     cmd_copy ;;
     verify)   cmd_verify ;;
     finalize) cmd_finalize ;;
+    link)     cmd_link ;;
     help)     cmd_help ;;
-    *) echo "unknown command: $COMMAND (try: status rescue copy verify finalize)" >&2; exit 64 ;;
+    *) echo "unknown command: $COMMAND (try: status rescue copy verify finalize link)" >&2; exit 64 ;;
 esac

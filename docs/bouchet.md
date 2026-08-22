@@ -262,6 +262,27 @@ What it refuses to do:
 `finalize` also asks you to type `DELETE`, and warns if you have jobs queued or
 running.
 
+**If the symlink is refused after the delete succeeds:**
+
+```
+ln: failed to create symbolic link '/home/you/project': Disk quota exceeded
+```
+
+This is quota lag, not data loss. The bytes are gone but GPFS/VAST has not
+reconciled, so even a one-inode write is still refused. `finalize` retries with
+backoff and then exits 75 (`EX_TEMPFAIL`). Your data is at the destination and
+was verified file-by-file before anything was deleted. Finish it whenever:
+
+```bash
+bash env/migrate_home_to_project.sh link --dest "$P"     # safe to rerun
+```
+
+Or skip the symlink — nothing requires it:
+
+```bash
+export BINDERFORGE_PATHS_ROOT="$P/binderforge"
+```
+
 The manual equivalent, if you would rather drive it yourself. Order matters:
 rescue what cannot be recreated, free enough bytes to get under quota, copy the
 rest, then replace the directory with the symlink.
