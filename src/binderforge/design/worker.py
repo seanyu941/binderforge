@@ -78,21 +78,17 @@ def main(argv: list[str] | None = None) -> int:
 
 def _load_engine(env: dict[str, str]):
     """Import and construct the design engine. Torch enters here and nowhere else."""
-    try:
-        from binderforge.design.engine import DesignEngine
-    except ImportError as e:
-        raise SystemExit(
-            f"could not import the design engine ({e}).\n"
-            "binderforge/design/engine.py is where your ESMFold2 code goes -- see "
-            "docs/porting.md. It is not shipped because it is your code, not ours."
-        ) from e
+    from binderforge.design.engine import DesignEngine, DesignEngineNotInstalled
 
-    return DesignEngine(
-        steps=int(env.get("DESIGN_STEPS", "150") or 150),
-        learning_rate=float(env.get("DESIGN_LEARNING_RATE", "0.1") or 0.1),
-        compile_model=env.get("DESIGN_COMPILE", "0") == "1",
-        use_scaling_critics=env.get("DESIGN_SCALING_CRITICS", "1") == "1",
-    ).load()
+    try:
+        return DesignEngine(
+            steps=int(env.get("DESIGN_STEPS", "150") or 150),
+            learning_rate=float(env.get("DESIGN_LEARNING_RATE", "0.1") or 0.1),
+            compile_model=env.get("DESIGN_COMPILE", "0") == "1",
+            use_scaling_critics=env.get("DESIGN_SCALING_CRITICS", "1") == "1",
+        ).load()
+    except DesignEngineNotInstalled as e:
+        raise SystemExit(str(e)) from e
 
 
 def write_task_output(rd: runs.RunDir, run_id: str, task, results) -> tuple[int, int]:

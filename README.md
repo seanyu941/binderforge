@@ -126,9 +126,16 @@ bash env/design_bouchet.sh
 Must be an interactive job: flash-attn and transformer-engine compile from
 source, and YCRC forbids that on login nodes. Takes 30–40 minutes.
 
-Then drop your ESMFold2 code in as `src/binderforge/design/engine.py` — see
-[docs/porting.md](docs/porting.md). It is not shipped because it is your code,
-and it needs four specific fixes to run.
+Then copy in your ESMFold2 code — the `binder_design.py` with
+`ESMFold2Design` and `design_binder` in it:
+
+```bash
+cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
+```
+
+`design/engine.py` is an adapter that already wraps that class, so you do not
+restructure it. You do need to delete its Modal section and apply four fixes —
+see [docs/porting.md](docs/porting.md).
 
 ### 3. AF3 weights
 

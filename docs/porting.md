@@ -1,46 +1,53 @@
 # Porting your ESMFold2 code in
 
-`src/binderforge/design/engine.py` is the one file binderforge does not ship.
-It is your optimisation loop, and it is the **only module allowed to import
-torch** — `verify_layout.sh` fails the build if that leaks anywhere else.
+## One command, then four edits
 
-## The interface
+The file binderforge does not ship is **your `binder_design.py`** — the
+1,500-line ESMFold2/ESMC optimisation loop with `ESMFold2Design`,
+`design_binder`, the loss functions and the critics.
 
-`design/worker.py` expects exactly this:
-
-```python
-class DesignEngine:
-    def __init__(self, *, steps: int = 150, learning_rate: float = 0.1,
-                 compile_model: bool = False, use_scaling_critics: bool = True): ...
-
-    def load(self) -> "DesignEngine":
-        """Load models. Slow (minutes). Returns self."""
-
-    def design(self, *, target_sequence: str, binder_prompt: str,
-               is_antibody: bool, seed: int, batch_size: int,
-               hotspots: list[str] | None) -> list[dict]:
-        """Return one dict per designed binder:
-
-            {
-              "binder_sequence": "MKT...",
-              "target_sequence": "...",
-              "pdb": "<PDB text>",          # optional
-              "critics": [                   # one entry per critic
-                 {"critic_name": "...", "iptm": 0.83,
-                  "distogram_iptm_proxy": 0.71,
-                  "cdr_distogram_iptm_proxy": 0.68},
-              ],
-            }
-        """
+```bash
+cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
 ```
 
-`binder_prompt` is a concrete string with `#` at each designable position,
-already sampled on the login node so the exact prompt is in the ledger. You do
-not sample lengths yourself.
+Then apply the four fixes below. **You do not restructure it.**
+`design/engine.py` is an adapter, already written, that translates between
+your class and what the worker wants:
 
-The worker owns everything around this: reading contracts, picking the task,
-aggregating output into one parquet and one tarball per array task. You only
-have to design.
+| your code | adapter handles it |
+|---|---|
+| `ESMFold2Design.load(use_scaling_critics)` | called for you |
+| `design(target_name=…, binder_name=…, …)` | argument mapping |
+| returns `(sequences, trajectory, critic_results)` | regrouped |
+| `critic_results` is one row per (design × critic) | nested per design |
+| rows carry `complex` objects and `logits` tensors | converted to PDB text, tensors dropped |
+| module constants `STEPS`, `LEARNING_RATE`, `COMPILE` | set from `design.env` |
+
+`esmfold2.py` and `engine.py` are the only modules allowed to import torch —
+`verify_layout.sh` fails the build if that leaks anywhere else.
+
+## What you must delete from your copy
+
+Two blocks, because binderforge owns these now:
+
+**The `# ---- Modal ----` section** (roughly lines 1354–1504): `get_base_image`,
+`app`, `ESMFold2DesignModal`, `main`, and the `__main__` block. Modal is
+handled by `design/modal_proxy.py` and `jobs/03_design_modal.sbatch`.
+
+**`TARGET_SEQUENCES`** — the hardcoded target table. Targets now come from
+`targets/resolver.py`, which fetches from RCSB and records provenance.
+
+You may keep `PromptFactory` and `BINDER_PROMPT_FACTORIES`; nothing calls them
+any more, because prompts are sampled on the login node by
+`design/scaffold.py` so the exact string lands in the ledger. Deleting them is
+tidier.
+
+## What the adapter passes you
+
+`binder_prompt` arrives as a concrete string with `#` at each designable
+position, already sampled for this seed. It is handed to your `design()` as
+the `binder_sequence` argument, exactly as your notebook did. You do not
+sample lengths yourself.
 
 ## The four fixes your code needs
 
@@ -124,9 +131,38 @@ anyway.
 ## Checking it
 
 ```bash
-# no model loading; resolves the task and prints it
+# no model loading; resolves the task from the ledger and prints it
 python -m binderforge.design.worker --run-dir <run_dir> --task-id 0 --dry-run
 
-# one real task
+# one real task, on a GPU node
 binderforge run 1mkc --pilot --stop-after design
 ```
+
+If `esmfold2.py` is missing, the worker exits with instructions rather than a
+bare `ModuleNotFoundError`.
+
+## If you would rather not use the adapter
+
+Write your own `design/engine.py` exposing:
+
+```python
+class DesignEngine:
+    def __init__(self, *, steps=150, learning_rate=0.1,
+                 compile_model=False, use_scaling_critics=True): ...
+    def load(self) -> "DesignEngine": ...
+    def design(self, *, target_sequence: str, binder_prompt: str,
+               is_antibody: bool, seed: int, batch_size: int,
+               hotspots: list[str] | None) -> list[dict]:
+        """One dict per designed binder:
+
+            {"binder_sequence": "MKT...",
+             "target_sequence": "...",
+             "pdb": "<PDB text>",        # optional
+             "critics": [{"critic_name": ..., "iptm": ...,
+                          "distogram_iptm_proxy": ...,
+                          "cdr_distogram_iptm_proxy": ...}]}
+        """
+```
+
+That is the whole contract. `tests/test_engine_adapter.py` shows what the
+worker does with the result.

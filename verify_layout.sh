@@ -29,6 +29,7 @@ required=(
   src/binderforge/design/__init__.py src/binderforge/design/scaffold.py
   src/binderforge/design/planner.py src/binderforge/design/triage.py
   src/binderforge/design/emit.py src/binderforge/design/worker.py
+  src/binderforge/design/engine.py
   src/binderforge/design/triage_cli.py src/binderforge/design/modal_proxy.py
   src/binderforge/fold/__init__.py src/binderforge/fold/weights.py
   src/binderforge/fold/lmod.py src/binderforge/fold/msa_cache.py
@@ -69,9 +70,11 @@ done
 # Only one module may import torch.
 torchy=$(grep -rl '^\s*import torch\|^\s*from torch' src/binderforge \
           --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)
-if [[ -n "$torchy" && "$torchy" != "src/binderforge/design/worker.py" ]]; then
-  echo "TORCH LEAKED into: $torchy (only design/worker.py may import it)"; fail=1
-fi
+allowed='^src/binderforge/design/(engine|esmfold2|worker)\.py$'
+while IFS= read -r f; do
+  [[ -z "$f" ]] && continue
+  [[ "$f" =~ $allowed ]] || { echo "TORCH LEAKED into: $f"; fail=1; }
+done <<< "$torchy"
 
 if [[ $fail -eq 0 ]]; then echo "layout OK -- safe to pip install -e ."
 else echo; echo "Fix the above, then rerun."; exit 1; fi
