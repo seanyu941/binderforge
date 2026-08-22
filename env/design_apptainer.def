@@ -1,0 +1,61 @@
+Bootstrap: docker
+From: nvidia/cuda:12.8.0-cudnn-devel-ubuntu24.04
+
+# Apptainer recipe for the binderforge DESIGN environment.
+#
+# Build ON A COMPUTE NODE -- Apptainer is not installed on Bouchet login nodes:
+#     salloc --partition gpu_devel --gpus h200:1 --cpus-per-gpu 8 --time 2:00:00
+#     module load Apptainer
+#     apptainer build --fakeroot binderforge-design.sif env/design_apptainer.def
+#
+# Then:  export BINDERFORGE_DESIGN_ENV_MODE=apptainer
+#        export BINDERFORGE_DESIGN_SIF_PATH=$HOME/project/binderforge-design.sif
+#
+# This is the more portable alternative to env/design_bouchet.sh: one immutable
+# image that behaves identically wherever it runs.
+
+%post
+    apt-get update && apt-get install -y git build-essential cmake ninja-build wget
+    wget -qO /tmp/mf.sh https://github.com/conda-forge/miniforge/releases/latest/download/Miniforge3-Linux-x86_64.sh
+    bash /tmp/mf.sh -b -p /opt/conda && rm /tmp/mf.sh
+    export PATH=/opt/conda/bin:$PATH
+
+    conda install -y -c conda-forge -c bioconda python=3.12 \
+        "anarci>=2020.04.03" "hmmer=3.4" cmake ninja pyarrow
+
+    pip install torch==2.8.0 triton==3.4.0 \
+        --index-url https://download.pytorch.org/whl/cu128
+
+    SITE=$(python -c "import site; print(site.getsitepackages()[0])")
+    export CPATH="$SITE/nvidia/cudnn/include:$SITE/nvidia/nccl/include:$SITE/nvidia/nvtx/include"
+    export LIBRARY_PATH="$SITE/nvidia/cudnn/lib:$SITE/nvidia/nccl/lib:$SITE/nvidia/nvtx/lib"
+    export MAX_JOBS=8
+    export NVTE_FRAMEWORK=pytorch
+
+    # Install the prebuilt flash-attn wheel rather than letting setup.py fetch
+    # and os.rename() it: the build dir and pip's cache are different
+    # filesystems on many clusters and rename(2) cannot cross devices.
+    FA=2.8.3
+    read -r MM ABI PY < <(python - <<'PYEOF'
+import sys, torch
+print('.'.join(torch.__version__.split('+')[0].split('.')[:2]),
+      'TRUE' if torch._C._GLIBCXX_USE_CXX11_ABI else 'FALSE',
+      f"cp{sys.version_info.major}{sys.version_info.minor}")
+PYEOF
+)
+    pip install "https://github.com/Dao-AILab/flash-attention/releases/download/v${FA}/flash_attn-${FA}+cu12torch${MM}cxx11abi${ABI}-${PY}-${PY}-linux_x86_64.whl"
+
+    pip install --no-build-isolation \
+        "transformer-engine[core-cu12,pytorch]==2.13.0" xformers==0.0.32.post1
+    pip install abnumber biopython "esm@git+https://github.com/Biohub/esm.git@main"
+    pip install pandas typer
+
+%environment
+    export PATH=/opt/conda/bin:$PATH
+    export CUBLAS_WORKSPACE_CONFIG=:4096:8
+    export XFORMERS_IGNORE_FLASH_VERSION_CHECK=1
+    export TORCHINDUCTOR_SHAPE_PADDING=0
+    export PYTHONNOUSERSITE=1
+
+%runscript
+    exec python "$@"
