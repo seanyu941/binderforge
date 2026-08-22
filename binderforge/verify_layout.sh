@@ -1,0 +1,77 @@
+#!/bin/bash
+# Confirm the repo layout is intact before installing.
+#
+# Two things this catches that a human review misses:
+#   1. A file saved to the wrong directory. Several files are named
+#      __init__.py and downloading them one at a time can overwrite one with
+#      another.
+#   2. Two files sharing a basename. That is banned here: copying a file into
+#      the wrong package would silently shadow the other, and the resulting
+#      AttributeError points at the importing file rather than the broken one.
+cd "$(dirname "$0")"
+fail=0
+
+required=(
+  pyproject.toml README.md ARCHITECTURE.md verify_layout.sh
+  jobs/_common.sh jobs/01_msa.sbatch jobs/02_apo_predict.sbatch
+  jobs/03_design_array.sbatch jobs/03_design_modal.sbatch jobs/04_triage.sbatch
+  jobs/05_prepare_screen.sbatch jobs/06_fold_array.sbatch jobs/07_score.sbatch
+  env/design_bouchet.sh env/design_apptainer.def
+  docs/porting.md docs/bouchet.md docs/modal.md
+  src/binderforge/__init__.py src/binderforge/errors.py src/binderforge/ids.py
+  src/binderforge/settings.py src/binderforge/runs.py src/binderforge/ledger.py
+  src/binderforge/seqio.py src/binderforge/stages.py src/binderforge/pipeline.py
+  src/binderforge/preflight.py
+  src/binderforge/schedulers/__init__.py src/binderforge/schedulers/protocol.py
+  src/binderforge/schedulers/slurm_sched.py src/binderforge/schedulers/local_sched.py
+  src/binderforge/targets/__init__.py src/binderforge/targets/aliases.py
+  src/binderforge/targets/rcsb_client.py src/binderforge/targets/resolver.py
+  src/binderforge/design/__init__.py src/binderforge/design/scaffold.py
+  src/binderforge/design/planner.py src/binderforge/design/triage.py
+  src/binderforge/design/emit.py src/binderforge/design/worker.py
+  src/binderforge/design/triage_cli.py src/binderforge/design/modal_proxy.py
+  src/binderforge/fold/__init__.py src/binderforge/fold/weights.py
+  src/binderforge/fold/lmod.py src/binderforge/fold/msa_cache.py
+  src/binderforge/fold/msa_cli.py src/binderforge/fold/screening.py
+  src/binderforge/fold/screen_cli.py src/binderforge/fold/scoring.py
+  src/binderforge/fold/score_cli.py
+  src/binderforge/cli/__init__.py src/binderforge/cli/app.py
+  src/binderforge/cli/cmd_run.py src/binderforge/cli/cmd_status.py
+  src/binderforge/cli/cmd_doctor.py src/binderforge/cli/cmd_inspect.py
+  src/binderforge/api/__init__.py src/binderforge/api/service.py
+)
+for f in "${required[@]}"; do
+  [[ -f "$f" ]] || { echo "MISSING: $f"; fail=1; }
+done
+
+# No two files may share a basename, except __init__.py which is structural.
+dupes=$(find src jobs env docs -type f -not -path '*/__pycache__/*' \
+             -not -name '*.pyc' -printf '%f\n' 2>/dev/null \
+        | grep -v '^__init__.py$' | sort | uniq -d)
+if [[ -n "$dupes" ]]; then
+  echo "DUPLICATE BASENAMES (banned in this repo):"; echo "$dupes"; fail=1
+fi
+
+# Each __init__.py must be the right one.
+head -1 src/binderforge/__init__.py 2>/dev/null | grep -q "de novo binder generation" \
+  || { echo "WRONG CONTENT: src/binderforge/__init__.py"; fail=1; }
+
+while IFS= read -r f; do
+  python -c "import ast,sys;ast.parse(open(sys.argv[1]).read())" "$f" 2>/dev/null \
+    || { echo "SYNTAX ERROR: $f"; fail=1; }
+done < <(find src tests -name '*.py' -not -path '*/__pycache__/*' 2>/dev/null)
+
+for f in jobs/*.sbatch jobs/_common.sh env/*.sh; do
+  [[ -f "$f" ]] || continue
+  bash -n "$f" 2>/dev/null || { echo "SHELL SYNTAX ERROR: $f"; fail=1; }
+done
+
+# Only one module may import torch.
+torchy=$(grep -rl '^\s*import torch\|^\s*from torch' src/binderforge \
+          --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)
+if [[ -n "$torchy" && "$torchy" != "src/binderforge/design/worker.py" ]]; then
+  echo "TORCH LEAKED into: $torchy (only design/worker.py may import it)"; fail=1
+fi
+
+if [[ $fail -eq 0 ]]; then echo "layout OK -- safe to pip install -e ."
+else echo; echo "Fix the above, then rerun."; exit 1; fi
