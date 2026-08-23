@@ -227,13 +227,20 @@ class SlurmScheduler:
                 out[int(m.group(2))] = v
         return out
 
-    def details(self, job_ids: list[str]) -> dict[str, dict[str, str]]:
-        """Raw sacct fields, for failures a job script cannot report itself.
+    def details(self, job_ids: list[str]) -> dict[str, dict]:
+        """Aggregated sacct facts, for failures a job script cannot report.
 
-        SIGKILL cannot be trapped, so an out-of-memory kill leaves the stage
-        marked "running" forever and the log simply stops mid-line. Slurm is
-        the only witness: it records OUT_OF_MEMORY, plus MaxRSS against ReqMem,
-        which answers "by how much" as well as "what".
+        Array-aware on purpose. An earlier version merged every task of an
+        array into one record with ``setdefault("state", ...)``, so it reported
+        whichever row sacct happened to print first: an 84-task array with 3
+        early failures and 80 still running was announced as "FAILED", while
+        the rollup in ``states()`` correctly said RUNNING. The two contradicted
+        each other in the same output, and the MaxRSS shown belonged to an
+        ``.extern`` row of a task that had barely started.
+
+        Returns per job: a rolled-up ``state``, ``task_states`` counts,
+        ``n_tasks``, whether every task has finished, the largest MaxRSS seen
+        and the exit codes of failing tasks.
         """
         if not job_ids:
             return {}
@@ -245,27 +252,84 @@ class SlurmScheduler:
         )
         if proc.returncode != 0:
             return {}
-        out: dict[str, dict[str, str]] = {}
+
+        # base -> task key -> fields. Task key is the array index, or None for
+        # a non-array job.
+        tasks: dict[str, dict[object, dict[str, str]]] = {}
+        meta: dict[str, dict[str, str]] = {}
+
         for line in (proc.stdout or "").splitlines():
             parts = [p.strip() for p in line.split("|")]
             if len(parts) < 6:
                 continue
             jid, state, maxrss, reqmem, elapsed, exitcode = parts[:6]
-            base = jid.split(".")[0].split("_")[0]
-            # .batch rows carry MaxRSS; the parent row carries State.
-            row = out.setdefault(base, {})
-            if state and not jid.endswith((".extern",)):
-                row.setdefault("state", state.split()[0])
-            if maxrss and maxrss not in ("", "0"):
-                prev = row.get("max_rss", "")
-                if _rss_bytes(maxrss) > _rss_bytes(prev):
-                    row["max_rss"] = maxrss
-            if reqmem:
-                row.setdefault("req_mem", reqmem)
-            if elapsed:
-                row.setdefault("elapsed", elapsed)
-            if exitcode:
-                row.setdefault("exit_code", exitcode)
+            step = "." in jid
+            core = jid.split(".")[0]
+
+            expanded: list[tuple[str, object]] = []
+            m = _ARRAY_RANGE_RE.match(core)
+            if m:
+                base, spec = m.groups()
+                for part in spec.split(","):
+                    part = part.split("%")[0]
+                    if "-" in part:
+                        lo, _, hi = part.partition("-")
+                        try:
+                            expanded += [(base, i) for i in range(int(lo), int(hi) + 1)]
+                        except ValueError:
+                            continue
+                    elif part.isdigit():
+                        expanded.append((base, int(part)))
+            else:
+                m2 = _ARRAY_TASK_RE.match(core)
+                if m2:
+                    expanded.append((m2.group(1), int(m2.group(2))))
+                else:
+                    expanded.append((core, None))
+
+            for base, task in expanded:
+                slot = tasks.setdefault(base, {}).setdefault(task, {})
+                info = meta.setdefault(base, {})
+                # The parent row carries the authoritative State; .batch and
+                # .extern carry MaxRSS. Never let .extern set the state.
+                if state and not jid.endswith(".extern"):
+                    if not step or "state" not in slot:
+                        slot["state"] = state.split()[0]
+                if exitcode and not jid.endswith(".extern") and not step:
+                    slot["exit_code"] = exitcode
+                if maxrss and maxrss not in ("", "0"):
+                    if _rss_bytes(maxrss) > _rss_bytes(info.get("max_rss", "")):
+                        info["max_rss"] = maxrss
+                if reqmem:
+                    info.setdefault("req_mem", reqmem)
+                if elapsed:
+                    info.setdefault("elapsed", elapsed)
+
+        out: dict[str, dict] = {}
+        for base, by_task in tasks.items():
+            raw = [f.get("state", "") for f in by_task.values() if f.get("state")]
+            normalised = [STATE_MAP.get(r, State.UNKNOWN) for r in raw]
+            counts: dict[str, int] = {}
+            for r in raw:
+                counts[r] = counts.get(r, 0) + 1
+            failing = sorted({f.get("exit_code", "") for f in by_task.values()
+                              if f.get("exit_code")
+                              and STATE_MAP.get(f.get("state", ""), State.UNKNOWN)
+                              is State.FAILED} - {""})
+            out[base] = {
+                **meta.get(base, {}),
+                # RAW, not normalised. STATE_MAP folds OUT_OF_MEMORY and
+                # TIMEOUT into FAILED, which is right for progress logic and
+                # useless for diagnosis -- those two words are the entire
+                # answer to "why". `normalised` carries the rollup separately.
+                "state": _rollup_raw(raw),
+                "normalised": _rollup(normalised).value if normalised else State.UNKNOWN.value,
+                "task_states": counts,
+                "n_tasks": len(by_task),
+                "all_terminal": bool(normalised) and all(s.is_terminal for s in normalised),
+                "n_failed": sum(1 for s in normalised if s is State.FAILED),
+                "failing_exit_codes": failing,
+            }
         return out
 
     def cancel(self, job_id: str) -> None:
@@ -304,14 +368,44 @@ def _rss_bytes(text: str) -> float:
         return 0.0
 
 
+#: Which raw Slurm state to surface when tasks disagree. Ordered by how much
+#: it tells you: a memory kill explains itself, a bare FAILED does not.
+_RAW_PRECEDENCE = ("OUT_OF_MEMORY", "TIMEOUT", "NODE_FAIL", "BOOT_FAIL",
+                   "DEADLINE", "FAILED", "CANCELLED", "PREEMPTED")
+
+
+def _rollup_raw(raw: list[str]) -> str:
+    """One raw state for a whole array, preserving the informative wording."""
+    if not raw:
+        return State.UNKNOWN.value
+    # Anything still going means the array is still going.
+    for live in ("RUNNING", "COMPLETING", "PENDING", "CONFIGURING", "REQUEUED"):
+        if live in raw:
+            return "RUNNING" if live in ("RUNNING", "COMPLETING") else live
+    for candidate in _RAW_PRECEDENCE:
+        if candidate in raw:
+            return candidate
+    if all(r == "COMPLETED" for r in raw):
+        return "COMPLETED"
+    return State.UNKNOWN.value
+
+
 def _rollup(tasks: list[State]) -> State:
-    """One state for a whole array: worst-but-not-yet-finished wins."""
+    """One state for a whole array: worst-but-not-yet-finished wins.
+
+    SUCCESS requires that EVERY task succeeded. Falling through to SUCCESS
+    when the states are merely unrecognised would report a stage as finished
+    on the strength of output we could not parse -- the one wrong answer that
+    is worse than saying "I do not know".
+    """
     if not tasks:
         return State.UNKNOWN
     if any(t in (State.PENDING, State.RUNNING) for t in tasks):
         return State.RUNNING if State.RUNNING in tasks else State.PENDING
-    if any(t == State.FAILED for t in tasks):
+    if any(t is State.FAILED for t in tasks):
         return State.FAILED
-    if any(t == State.CANCELLED for t in tasks):
+    if any(t is State.CANCELLED for t in tasks):
         return State.CANCELLED
-    return State.SUCCESS
+    if all(t is State.SUCCESS for t in tasks):
+        return State.SUCCESS
+    return State.UNKNOWN

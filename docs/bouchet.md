@@ -61,7 +61,9 @@ or use `conda-pack`.
 ## Suggested settings
 
 ```bash
-export BINDERFORGE_PATHS_ROOT="$HOME/project/binderforge"
+# One variable moves runs, caches and model weights together.
+# Prefer the absolute path over $HOME/project: it does not depend on a symlink.
+export BINDERFORGE_PATHS_ROOT=/nfs/roberts/project/<grp>/<netid>/binderforge
 export BINDERFORGE_CLUSTER_ACCOUNT=pi_netid
 export BINDERFORGE_CLUSTER_MAIL_USER=you@yale.edu
 export BINDERFORGE_DESIGN_PARTITION=gpu_h200
@@ -507,6 +509,14 @@ By hand, the same information is:
 sacct -j <jobid> --format=JobID,State,MaxRSS,ReqMem,Elapsed,ExitCode
 ```
 
+### A stage that shows RUNNING while its tasks are dying
+
+Every task of an array writes to the same status marker, so failure has to be
+sticky or the newest task's "running" erases it. `binderforge status` now
+reports failure in preference to progress. If you see a stage stuck at
+`RUNNING` with a terminal Slurm state, that is the scheduler's view being
+correct and the marker's being stale — trust the Slurm state.
+
 ### Reading ExitCode
 
 `sacct`'s `ExitCode` is `<code>:<signal>`. binderforge follows `sysexits.h`, so
@@ -520,6 +530,11 @@ the code alone identifies the kind of failure without opening a log:
 | 70 | the stage's own program failed — the traceback is in *this stage's* log |
 | 78 | the run is configured inconsistently |
 | 137 | killed (SIGKILL) — usually out of memory, or `scancel` |
+
+A very small `MaxRSS` (a few MB) with state `FAILED` means the process died
+*before loading any model* — an environment or argument problem, not a
+resource one. Quoting the memory numbers there points at the wrong cause;
+read the stage log instead.
 | 143 | terminated (SIGTERM) — usually the time limit |
 
 **70 means look in the log; 137 means look at `MaxRSS`.** Confusing the two

@@ -151,6 +151,7 @@ class Service:
         m = rd.read_manifest()
         out = {
             "run_id": rd.run_id,
+            "run_dir": str(rd.path),
             "created_at": m.get("created_at"),
             "target": m.get("target"),
             "scaffold": m.get("scaffold"),

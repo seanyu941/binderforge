@@ -212,7 +212,7 @@ def _dir_usage(path: Path, cap_files: int = 400_000) -> tuple[float, int, bool]:
 HOME_FILES_WARN = 40_000
 
 
-def check_home_storage() -> list[Problem]:
+def check_home_storage(hf_dest: Path | None = None) -> list[Problem]:
     """Caches and environments that quietly fill a quota-limited home.
 
     Clusters give home a small quota that counts *files* as well as bytes, and
@@ -243,12 +243,22 @@ def check_home_storage() -> list[Problem]:
     if hf.is_dir() and home in hf.parents:
         gb, files, _ = _dir_usage(hf)
         if gb >= HOME_CACHE_WARN_GB or files >= HOME_FILES_WARN:
+            # Name the actual destination. "$PROJECT" is not a real variable,
+            # and a fix you have to translate is a fix people skip.
+            dest = Path(hf_dest) if hf_dest else None
+            move = (f"mv {hf} {dest}" if dest
+                    else "mv ~/.cache/huggingface <your project space>")
             out.append(Problem(
                 f"the HuggingFace cache is {gb:.1f} GB / {files:,} files inside your "
                 f"home directory ({hf}). ESMC and the critics are billions of "
                 "parameters each.",
-                "set BINDERFORGE_PATHS_HF_HOME to project space and move it:\n"
-                "             mv ~/.cache/huggingface $PROJECT/models/hf",
+                "this is the DEFAULT HuggingFace location, separate from the one "
+                "binderforge configures. Jobs already use "
+                + (str(dest) if dest else "the configured path")
+                + "; this copy is left over from interactive use.\n"
+                f"             {move}\n"
+                "           or simply delete it -- it re-downloads on demand:\n"
+                f"             rm -rf {hf}",
                 fatal=False,
             ))
 
@@ -569,7 +579,7 @@ def check_design_env(s: Settings) -> list[Problem]:
 def run(s: Settings, plan: Plan, scheduler=None,
         jobs_dir: Path | None = None) -> list[Problem]:
     """All checks relevant to the stages that will actually run."""
-    problems = check_python_env() + check_home_storage() + check_paths(s)
+    problems = check_python_env() + check_home_storage(s.paths.hf_home) + check_paths(s)
     if jobs_dir is not None:
         problems += check_job_scripts(jobs_dir, plan)
         problems += check_layout(s, jobs_dir)

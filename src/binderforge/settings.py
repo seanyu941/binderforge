@@ -98,24 +98,43 @@ class Paths:
     runs_dirname: str = "runs"
     cache_dirname: str = "cache"
     index_filename: str = "index.sqlite"
-    # ESMFold2/ESMC weights land here via HF_HOME so every array task shares
-    # one download instead of each container fetching its own copy.
-    hf_home: Path = field(default_factory=lambda: _expand("$HOME/project/binderforge/models/hf"))
+
+    # These DERIVE from root unless explicitly set. Earlier they were
+    # independent defaults that each hardcoded $HOME/project/binderforge, so
+    # moving the run root left the model weights behind -- which is exactly the
+    # kind of half-moved state that fills a home quota. Root is the single
+    # source of truth; override one of these only to put weights somewhere
+    # else deliberately (a shared lab copy, say).
+    #
+    # ESMFold2/ESMC weights land in hf_home via HF_HOME so every array task
+    # shares one download instead of each container fetching its own copy.
+    hf_home: Path | None = None       # default: <root>/models/hf
     # AF3 weights are licensed, manual, and never in the repo.
-    af3_model_dir: Path = field(default_factory=lambda: _expand("$HOME/project/binderforge/models/af3"))
-    af3_db_dir: Path | None = None  # None => auto-detect from the module system
+    af3_model_dir: Path | None = None  # default: <root>/models/af3
+    af3_db_dir: Path | None = None     # None => auto-detect from the module system
+
+    def __post_init__(self):
+        object.__setattr__(self, "root", _expand(self.root))
+        if self.hf_home is None:
+            object.__setattr__(self, "hf_home", self.root / "models" / "hf")
+        else:
+            object.__setattr__(self, "hf_home", _expand(self.hf_home))
+        if self.af3_model_dir is None:
+            object.__setattr__(self, "af3_model_dir", self.root / "models" / "af3")
+        else:
+            object.__setattr__(self, "af3_model_dir", _expand(self.af3_model_dir))
 
     @property
     def runs_dir(self) -> Path:
-        return _expand(self.root) / self.runs_dirname
+        return self.root / self.runs_dirname
 
     @property
     def cache_dir(self) -> Path:
-        return _expand(self.root) / self.cache_dirname
+        return self.root / self.cache_dirname
 
     @property
     def index_path(self) -> Path:
-        return _expand(self.root) / self.index_filename
+        return self.root / self.index_filename
 
     @classmethod
     def from_env(cls, **kw) -> "Paths":
@@ -366,6 +385,14 @@ class Settings:
                 continue
             current = getattr(self, name)
             clean = {k: v for k, v in changes.items() if v is not None}
+            # Moving the root must move the derived paths with it. Without
+            # this, replace() would carry forward the already-resolved
+            # hf_home/af3_model_dir and silently leave the weights behind.
+            if name == "paths" and "root" in clean:
+                for derived in ("hf_home", "af3_model_dir"):
+                    clean.setdefault(derived, None)
+                clean = {k: v for k, v in clean.items()
+                         if v is not None or k in ("hf_home", "af3_model_dir")}
             patch[name] = replace(current, **clean) if clean else current
         return replace(self, **patch)
 

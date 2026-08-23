@@ -59,6 +59,20 @@ bf_mark() {
     local d="$RUN_DIR/status" stage="$1" state="$2"
     shift 2 || true
     mkdir -p "$d"
+
+    # FAILURE IS STICKY. Every task of an array writes to the same marker, so
+    # without this, task 6 starting up erases the failure task 5 just recorded,
+    # and the "last" task marking ok erases everything. A 500-design run
+    # reported "design RUNNING" while its tasks were dying.
+    #   failed  -> always wins
+    #   ok      -> only if nothing has failed
+    #   running -> only if the stage has not already finished either way
+    case "$state" in
+        failed) : ;;
+        ok)      [[ -e "$d/$stage.failed" ]] && return 0 ;;
+        running) [[ -e "$d/$stage.failed" || -e "$d/$stage.ok" ]] && return 0 ;;
+    esac
+
     rm -f "$d/$stage.ok" "$d/$stage.failed" "$d/$stage.running"
     {
         date -Is
