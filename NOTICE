@@ -1,12 +1,20 @@
-# Third-party code and models
+Third-party code, models and data used by binderforge
+=====================================================
 
-## Vendored source
+binderforge itself is MIT-licensed (see LICENSE). This file records what it
+vendors and what it invokes, and the terms attached to each. Code licences and
+model-weight licences are separate documents; a permissive licence on the
+former says nothing about the latter.
 
-`src/binderforge/design/esmfold2.py`
+
+1. Vendored source
+------------------
+
+src/binderforge/design/esmfold2.py
 
 Reference implementation accompanying "Language Modeling Materializes a World
-Model of Protein Biology"
-<https://www.biorxiv.org/content/10.64898/2026.06.03.729735>
+Model of Protein Biology" (Chan Zuckerberg Biohub).
+https://www.biorxiv.org/content/10.64898/2026.06.03.729735
 
     MIT License
 
@@ -30,26 +38,60 @@ Model of Protein Biology"
     FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
     DEALINGS IN THE SOFTWARE.
 
-Modified for binderforge. The four changes are marked `BINDERFORGE PATCH` in
-the file and summarised in its module docstring and in `docs/porting.md`.
+The file has been modified. The changes are marked BINDERFORGE PATCH in place
+and summarised in its module docstring and in docs/design-engine.md.
 
-## Model weights are NOT covered by the above
 
-Code licences and model licences are different documents, and a permissive
-code licence says nothing about the weights.
+2. AlphaFold 3
+--------------
 
-**ESMFold2 / ESMC** (`biohub/ESMC-6B`, `ESMFold2-Experimental-*`) download from
-HuggingFace at runtime into `HF_HOME`. They are never in this repository.
-Check each model card for its terms before using outputs commercially or
-exposing this as a service to others.
+binderforge does not contain or redistribute any AlphaFold 3 code. It invokes
+run_alphafold.py from a module provided by your site.
 
-**AlphaFold 3 parameters** are licensed to a named requester by Google
-DeepMind and are **not redistributable**. They are never in this repository and
-never fetched automatically. Request them at
-<https://github.com/google-deepmind/alphafold3>.
+AlphaFold 3 source is licensed CC BY-NC-SA 4.0:
+https://github.com/google-deepmind/alphafold3/blob/main/LICENSE
 
-## Runtime dependencies
+AlphaFold 3 model parameters are governed by a separate Terms of Use and are
+not redistributable. They must be requested from Google DeepMind, are granted
+at their discretion, and may only be used if received directly from Google:
+https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md
 
-`esm` (<https://github.com/Biohub/esm>), abnumber, ANARCI, BioPython, PyTorch,
-flash-attn, transformer-engine, pandas, typer. Each carries its own licence;
-none is vendored here.
+The non-commercial condition applies to both. If binderforge is used in a
+commercial setting, the AlphaFold 3 stages are the constraint, not
+binderforge's own licence.
+
+AlphaFold 3 output consists of predictions with varying confidence, is for
+theoretical modelling only, and is not validated for clinical use.
+
+
+3. Model weights fetched at runtime
+-----------------------------------
+
+The ESMFold2 and ESMC checkpoints (biohub/ESMC-6B and the ESMFold2 critic
+exports) are downloaded from Hugging Face into BINDERFORGE_PATHS_HF_HOME on
+first use. They are never stored in this repository. Consult each model card
+for its terms before using outputs commercially or exposing binderforge as a
+service to others.
+
+
+4. Runtime dependencies
+-----------------------
+
+esm (https://github.com/Biohub/esm), transformers, PyTorch, xformers,
+cuequivariance, abnumber, ANARCI, HMMER, BioPython, pandas, pyarrow, typer.
+Each carries its own licence; none is vendored here.
+
+
+Acknowledgements
+----------------
+
+Any publication that discloses findings arising from binderforge should cite
+the underlying models:
+
+  Abramson J. et al. Accurate structure prediction of biomolecular
+  interactions with AlphaFold 3. Nature (2024).
+  https://doi.org/10.1038/s41586-024-07487-w
+
+  Language Modeling Materializes a World Model of Protein Biology.
+  Chan Zuckerberg Biohub (2026).
+  https://www.biorxiv.org/content/10.64898/2026.06.03.729735

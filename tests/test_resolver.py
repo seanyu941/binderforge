@@ -5,7 +5,10 @@ import pytest
 from binderforge.errors import NotFoundError, UserError
 from binderforge.targets import aliases, rcsb_client, resolver
 
-MIDKINE = "AKKKDKVKKGGPGSECAEWAWGPCTPSSKDCGVGFREGTCGAQTQRIRCRVPCNWKKEFGADCKYKFENWGACDGGTGTKVRQGTLKKARYNAQCQETIRVTKPCTPKTKAKAKAKKGKGKD"
+# A sequence literal; wrapping it would make it harder to compare with RCSB.
+MIDKINE = (
+    "AKKKDKVKKGGPGSECAEWAWGPCTPSSKDCGVGFREGTCGAQTQRIRCRVPCNWKKEFGADCKYKFENWGACDGGTGTKVRQGTLKKARYNAQCQETIRVTKPCTPKTKAKAKAKKGKGKD"
+)
 
 
 def fake_rcsb(entities=("1",), sequence=MIDKINE, uniprot="P21741",

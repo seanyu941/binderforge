@@ -1,6 +1,6 @@
 """Diagnosing failures a job script cannot report about itself.
 
-From a real pilot run: the design loop completed all 150 steps, then the log
+ the design loop completed all 150 steps, then the log
 simply stopped mid-line while loading critics. No traceback, and the stage
 stayed marked "running" -- because SIGKILL cannot be trapped, so the EXIT trap
 never fired.
@@ -9,16 +9,15 @@ Root cause was a settings bug of mine: `DesignStage.mem` is HOST RAM, and I
 had cut it to 48G on the strength of a 22 GiB *VRAM* measurement. Upstream's
 own config asks for 80G, with a note that the scaling critics drive it.
 """
-
 from __future__ import annotations
 
 import subprocess
 
 import pytest
 
-from binderforge.schedulers.slurm_sched import SlurmScheduler, _rss_bytes
+from binderforge.schedulers.slurm_sched import SlurmScheduler
 from binderforge.settings import Settings
-
+from binderforge.units import parse_size
 
 # ------------------------------------------------------------ the settings bug
 
@@ -101,8 +100,8 @@ def test_details_empty_for_no_jobs():
     ("", 0.0),
     ("weird", 0.0),
 ])
-def test_rss_parsing(text, expected):
-    assert _rss_bytes(text) == pytest.approx(expected)
+def test_size_parsing(text, expected):
+    assert parse_size(text) == pytest.approx(expected)
 
 
 # ------------------------------------------------------------ exit-code advice
@@ -134,11 +133,8 @@ def _render_status(payload: dict) -> str:
 
     buf = io.StringIO()
     with mock.patch.object(cmd_status.Service, "run_status", return_value=payload), \
-            contextlib.redirect_stdout(buf):
-        try:
-            cmd_status.status("x", json_out=False)
-        except SystemExit:
-            pass
+            contextlib.redirect_stdout(buf), contextlib.suppress(SystemExit):
+        cmd_status.status("x", json_out=False)
     return buf.getvalue()
 
 
@@ -272,7 +268,6 @@ def test_status_explains_the_exit_code_of_a_failed_stage():
 # caused by this workload filling a quota-limited home with pip's CUDA wheel
 # cache and conda environments. The symptom points nowhere near the cause.
 
-import os as _os
 from pathlib import Path as _Path
 
 
@@ -311,7 +306,7 @@ def test_small_pip_cache_is_ignored(tmp_path, monkeypatch):
 def test_pip_cache_outside_home_is_ignored(tmp_path, monkeypatch):
     from binderforge import preflight
 
-    home = _fake_home(tmp_path, monkeypatch)
+    _fake_home(tmp_path, monkeypatch)
     elsewhere = tmp_path.parent / "scratch-cache"
     _sparse(elsewhere / "big.whl", 3_000_000_000)
     monkeypatch.setenv("PIP_CACHE_DIR", str(elsewhere))
@@ -349,7 +344,7 @@ def test_usage_is_capped_so_it_cannot_hang(tmp_path):
     d.mkdir()
     for i in range(50):
         (d / f"f{i}").write_bytes(b"x")
-    gb, files, capped = _dir_usage(d, cap_files=10)
+    _gb, files, capped = _dir_usage(d, cap_files=10)
     assert capped and files > 10
 
 
@@ -363,7 +358,7 @@ def test_usage_does_not_follow_symlinks_out_of_home(tmp_path):
     home_like = tmp_path / "home"
     home_like.mkdir()
     (home_like / "envs").symlink_to(real)
-    gb, files, _ = _dir_usage(home_like)
+    _gb, files, _ = _dir_usage(home_like)
     assert files == 0, "the symlink itself must not be counted as its target"
 
 
@@ -381,7 +376,7 @@ def test_working_in_home_is_mentioned(tmp_path, monkeypatch):
 def test_working_outside_home_is_not_mentioned(tmp_path, monkeypatch):
     from binderforge import preflight
 
-    home = _fake_home(tmp_path, monkeypatch)
+    _fake_home(tmp_path, monkeypatch)
     other = tmp_path.parent / "elsewhere"
     other.mkdir(exist_ok=True)
     monkeypatch.chdir(other)
@@ -666,7 +661,7 @@ def test_doctor_passes_the_configured_hf_path_through():
 
 
 # ------------------------------------------- FAILED is not OUT_OF_MEMORY
-# Real failure: status reported "was killed before it could report / memory:
+# Failure mode: status reported "was killed before it could report / memory:
 # used 2920K of 96G requested" for a job whose state was FAILED. 2.8 MB is not
 # a memory problem -- it means the process died before loading anything. The
 # message pointed at the wrong cause.

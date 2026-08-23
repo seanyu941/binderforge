@@ -6,6 +6,7 @@ import typer
 
 from binderforge.api import Service
 from binderforge.errors import BinderforgeError
+from binderforge.units import is_missing, parse_size
 
 _GLYPH = {"ok": "OK", "failed": "FAIL", "running": "..", None: "--"}
 
@@ -33,7 +34,7 @@ def status(
         out = Service().run_status(run_id)
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     if json_out:
         echo_json(out)
         return
@@ -135,7 +136,7 @@ def results(
         out = Service().run_results(run_id, top=top)
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     if json_out:
         echo_json(out)
         return
@@ -144,14 +145,14 @@ def results(
     typer.echo(header)
     for row in out["rows"]:
         typer.echo(
-            f"{str(row.get('candidate_id', '')):<24} "
+            f"{row.get('candidate_id', '')!s:<24} "
             f"{_fmt(row.get('interface_iptm')):>10} "
             f"{_fmt(row.get('ranking_score')):>7} "
             f"{_fmt(row.get('min_pae_interface')):>7}  "
             f"{row.get('length', '')}"
         )
     typer.echo("\ninterface_iptm is the sort key: global ipTM is skewed by size "
-               "asymmetry, which is exactly the minibinder case.")
+               "asymmetry, which is the minibinder case.")
 
 
 def list_runs(limit: int = typer.Option(25, help="How many runs to show."),
@@ -169,8 +170,8 @@ def list_runs(limit: int = typer.Option(25, help="How many runs to show."),
     for r in rows:
         done = sum(1 for v in (r["states"] or {}).values() if v == "ok")
         total = len(r["states"] or {})
-        typer.echo(f"{r['run_id']:<40} {str(r.get('target')):<10} "
-                   f"{str(r.get('scaffold') or ''):<26} {done}/{total} stages ok")
+        typer.echo(f"{r['run_id']:<40} {r.get('target')!s:<10} "
+                   f"{r.get('scaffold') or ''!s:<26} {done}/{total} stages ok")
 
 
 def cancel(run_id: str = typer.Argument(...),
@@ -182,16 +183,13 @@ def cancel(run_id: str = typer.Argument(...),
     typer.echo(f"cancelled: {', '.join(out['cancelled']) or 'nothing'}")
 
 
-def _rss_is_tiny(text: str) -> bool:
-    """Under ~50 MB means the process died before loading a model."""
-    from binderforge.schedulers.slurm_sched import _rss_bytes
-
-    return 0 < _rss_bytes(text) < 50e6
-
-
-#: Below this, the job died before it had loaded anything -- so quoting MaxRSS
+#: Below this, the job died before it had loaded anything, so quoting MaxRSS
 #: would point at memory when the cause is code or environment.
 _TRIVIAL_RSS_BYTES = 100e6
+
+
+def _rss_is_tiny(text: str) -> bool:
+    return 0 < parse_size(text) < _TRIVIAL_RSS_BYTES
 
 
 def _diagnose(info: dict, stage: str, out: dict, raw: str) -> None:
@@ -213,10 +211,9 @@ def _diagnose(info: dict, stage: str, out: dict, raw: str) -> None:
         if info.get("elapsed"):
             typer.echo(f"    ran for {info['elapsed']} and hit the limit")
         typer.echo("    raise BINDERFORGE_DESIGN_TIME")
-    else:
-        if max_rss and _rss_bytes(max_rss) < _TRIVIAL_RSS_BYTES:
-            typer.echo(f"    used only {max_rss}: died before loading models, so this")
-            typer.echo("    is a code or environment problem, not a resource one")
+    elif max_rss and parse_size(max_rss) < _TRIVIAL_RSS_BYTES:
+        typer.echo(f"    used only {max_rss}: died before loading models, so this")
+        typer.echo("    is a code or environment problem, not a resource one")
 
     codes = info.get("failing_exit_codes")
     if not codes and info.get("exit_code"):
@@ -238,15 +235,9 @@ def _point_at_logs(out: dict, stage: str) -> None:
     typer.echo(f"    per-task: binderforge status {out.get('run_id', '<run_id>')} --failed")
 
 
-def _rss_bytes(text: str) -> float:
-    from binderforge.schedulers.slurm_sched import _rss_bytes as parse
-
-    return parse(text)
-
-
 def _fmt(v) -> str:
     try:
-        if v is None or v != v:
+        if is_missing(v):
             return "-"
         return f"{float(v):.4f}"
     except (TypeError, ValueError):

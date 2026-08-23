@@ -1,11 +1,10 @@
 """One row per candidate, not one per diffusion sample.
 
-Real failure: a 4-candidate pilot reported `scored: 24 of 4`. AF3 writes a
+Failure mode: a 4-candidate pilot reported `scored: 24 of 4`. AF3 writes a
 summary_confidences.json for every (seed, sample) -- five samples per seed by
 default -- plus one at the job root, and the glob matched all six. Keeping them
 would multiply-count each binder in any downstream ranking.
 """
-
 from __future__ import annotations
 
 import json

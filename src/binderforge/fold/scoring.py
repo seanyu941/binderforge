@@ -21,12 +21,14 @@ The join is a dict lookup on candidate id, never a fuzzy match on sequence.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 
 import pandas as pd
 
 from binderforge.ledger import ScreenLedger, missing_outputs
+from binderforge.units import is_missing
 
 METRIC_KEYS = (
     "ranking_score", "iptm", "interface_iptm", "ptm",
@@ -46,16 +48,12 @@ def read_confidence(path: Path) -> dict:
     # chain_pair_iptm is a matrix; the A-B entry is the interface we care about
     matrix = raw.get("chain_pair_iptm")
     if isinstance(matrix, list) and len(matrix) >= 2 and isinstance(matrix[0], list):
-        try:
+        with contextlib.suppress(TypeError, ValueError, IndexError):
             out.setdefault("interface_iptm", float(matrix[0][1]))
-        except (TypeError, ValueError, IndexError):
-            pass
     pae = raw.get("chain_pair_pae_min")
     if isinstance(pae, list) and len(pae) >= 2 and isinstance(pae[0], list):
-        try:
+        with contextlib.suppress(TypeError, ValueError, IndexError):
             out["min_pae_interface"] = float(pae[0][1])
-        except (TypeError, ValueError, IndexError):
-            pass
     return out
 
 
@@ -152,7 +150,7 @@ def _best_per_candidate(scores: pd.DataFrame) -> pd.DataFrame:
 
 def _candidate_id_for(path: Path, known: set[str]) -> str | None:
     """AF3 names outputs after the job name; find the candidate id in the path."""
-    parts = list(path.parts) + [path.stem]
+    parts = [*list(path.parts), path.stem]
     for part in reversed(parts):
         if part in known:
             return part
@@ -183,7 +181,7 @@ def to_fasta_records(scores: pd.DataFrame, top: int | None = None):
         bits = []
         for k in ("interface_iptm", "ranking_score", "min_pae_interface"):
             v = getattr(r, k, None)
-            if v is not None and v == v:
+            if not is_missing(v):
                 bits.append(f"{k}={float(v):.4f}")
         out.append(seqio.Record(id=str(r.candidate_id), description=" ".join(bits),
                                 sequence=str(r.sequence)))

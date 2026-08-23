@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from binderforge import runs
-from binderforge.errors import NotFoundError, StateError, UserError
+from binderforge.errors import NotFoundError, StateError
 
 
 def test_allocate_creates_full_skeleton(tmp_path):
@@ -19,11 +19,11 @@ def test_allocate_creates_full_skeleton(tmp_path):
 
 def test_allocate_is_atomic_under_concurrency(tmp_path):
     """Two processes allocating at the same instant must not share a directory."""
+    src = str(Path(__file__).parent.parent / "src")
     code = (
-        "import sys; sys.path.insert(0, %r);"
+        f"import sys; sys.path.insert(0, {src!r});"
         "from binderforge import runs;"
-        "print(runs.allocate(%r, 'x').run_id)"
-        % (str(Path(__file__).parent.parent / "src"), str(tmp_path))
+        f"print(runs.allocate({str(tmp_path)!r}, 'x').run_id)"
     )
     procs = [subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
              for _ in range(12)]

@@ -1,8 +1,8 @@
 """The adapter is tested against a fake ESMFold2Design that mimics the real
 return shape: (design x critic) rows carrying complex objects and tensors."""
-
 from __future__ import annotations
 
+import re
 import sys
 import types
 
@@ -21,7 +21,6 @@ class FakeComplex:
 
 class FakeTensor:
     """Stands in for a bf16 logits tensor -- must never reach the output."""
-
     def detach(self):
         return self
 
@@ -123,7 +122,7 @@ def test_regroup_with_no_critics_at_all():
 
 def test_missing_esmfold2_module_explains_what_to_do(monkeypatch):
     monkeypatch.setitem(sys.modules, "binderforge.design.esmfold2", None)
-    with pytest.raises(DesignEngineNotInstalled, match="YOUR binder_design.py"):
+    with pytest.raises(DesignEngineNotInstalled, match=re.escape("YOUR binder_design.py")):
         DesignEngine().load()
 
 

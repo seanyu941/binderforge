@@ -70,7 +70,10 @@ class LocalScheduler:
 
         self._tasks[job_id] = task_states
         vals = list(task_states.values())
-        self._states[job_id] = State.SUCCESS if all(v is State.SUCCESS for v in vals) else State.FAILED
+        every_task_succeeded = all(v is State.SUCCESS for v in vals)
+        self._states[job_id] = (
+            State.SUCCESS if every_task_succeeded else State.FAILED
+        )
         return SubmittedJob(job_id=job_id, name=spec.name, n_tasks=n)
 
     def states(self, job_ids: list[str]) -> dict[str, State]:

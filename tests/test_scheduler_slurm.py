@@ -20,7 +20,6 @@ from binderforge.schedulers.slurm_sched import (
 
 class FakeRunner:
     """Records commands and replays canned results."""
-
     def __init__(self, results):
         self.results = list(results)
         self.calls = []

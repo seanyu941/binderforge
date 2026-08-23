@@ -93,7 +93,6 @@ def _expand(p: str | Path) -> Path:
 @dataclass(frozen=True)
 class Paths:
     """Where state lives. Durable things go to project, never scratch."""
-
     root: Path = field(default_factory=lambda: _expand("$HOME/project/binderforge"))
     runs_dirname: str = "runs"
     cache_dirname: str = "cache"
@@ -101,7 +100,7 @@ class Paths:
 
     # These DERIVE from root unless explicitly set. Earlier they were
     # independent defaults that each hardcoded $HOME/project/binderforge, so
-    # moving the run root left the model weights behind -- which is exactly the
+    # moving the run root left the model weights behind -- which is the
     # kind of half-moved state that fills a home quota. Root is the single
     # source of truth; override one of these only to put weights somewhere
     # else deliberately (a shared lab copy, say).
@@ -137,14 +136,13 @@ class Paths:
         return self.root / self.index_filename
 
     @classmethod
-    def from_env(cls, **kw) -> "Paths":
+    def from_env(cls, **kw) -> Paths:
         return _from_env(cls, "PATHS", **kw)
 
 
 @dataclass(frozen=True)
 class SlurmResources:
     """One stage's sbatch request."""
-
     partition: str = "day"
     time: str = "06:00:00"
     cpus: int = 1
@@ -170,7 +168,6 @@ class SlurmResources:
 @dataclass(frozen=True)
 class Cluster:
     """Scheduler-wide settings, not per-stage."""
-
     scheduler: str = "slurm"  # slurm | local
     account: str | None = None  # pi_<netid> on Bouchet; see slurm_checkup.sh
     mail_user: str | None = None
@@ -181,7 +178,7 @@ class Cluster:
     max_jobs_per_submit: int = 12
 
     @classmethod
-    def from_env(cls, **kw) -> "Cluster":
+    def from_env(cls, **kw) -> Cluster:
         return _from_env(cls, "CLUSTER", **kw)
 
 
@@ -207,7 +204,6 @@ class DesignStage:
 
     ``use_scaling_critics=False`` is the lever if you need to fit in less.
     """
-
     backend: str = "slurm"  # slurm | modal | local
     partition: str = "gpu_h200"
     gpus: str = "h200:1"
@@ -229,7 +225,7 @@ class DesignStage:
     learning_rate: float = 0.1
 
     @classmethod
-    def from_env(cls, **kw) -> "DesignStage":
+    def from_env(cls, **kw) -> DesignStage:
         return _from_env(cls, "DESIGN", **kw)
 
     def resources(self) -> SlurmResources:
@@ -244,7 +240,6 @@ class ModalBackend:
     """Only ever runs stage 3. AF3 cannot go to Modal: its weights are
     licensed to a named requester and its databases are ~630GB staged on the
     cluster."""
-
     app_name: str = "binderforge-design"
     cls_name: str = "DesignService"
     environment_name: str | None = None  # namespaces; do NOT rely on MODAL_ENVIRONMENT
@@ -257,7 +252,7 @@ class ModalBackend:
     max_containers: int | None = 8
 
     @classmethod
-    def from_env(cls, **kw) -> "ModalBackend":
+    def from_env(cls, **kw) -> ModalBackend:
         return _from_env(cls, "MODAL", **kw)
 
 
@@ -269,7 +264,6 @@ class FoldStage:
     H200 and Blackwell cards; the ``constraint`` field is left empty by
     default and should be set if your site mixes older GPUs into ``gpu``.
     """
-
     af3_module: str = "AlphaFold/3.0.1"
     db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
 
@@ -307,7 +301,7 @@ class FoldStage:
     score_mem: str = "16G"
 
     @classmethod
-    def from_env(cls, **kw) -> "FoldStage":
+    def from_env(cls, **kw) -> FoldStage:
         return _from_env(cls, "FOLD", **kw)
 
     def msa_resources(self) -> SlurmResources:
@@ -339,7 +333,6 @@ class FoldStage:
 @dataclass(frozen=True)
 class Triage:
     """Stage 4: which designs advance to the expensive AF3 stage."""
-
     screen_top: int = 128  # plate-friendly, and well below a typical --n
     max_isoelectric_point: float = 6.0  # minibinders only; antibodies exempt
     apply_pi_filter: bool = True
@@ -348,14 +341,13 @@ class Triage:
     scaling_checkpoint_marker: str = "Fast-base"
 
     @classmethod
-    def from_env(cls, **kw) -> "Triage":
+    def from_env(cls, **kw) -> Triage:
         return _from_env(cls, "TRIAGE", **kw)
 
 
 @dataclass(frozen=True)
 class Settings:
     """The whole configuration. Build with ``Settings.load()``."""
-
     paths: Paths = field(default_factory=Paths)
     cluster: Cluster = field(default_factory=Cluster)
     design: DesignStage = field(default_factory=DesignStage)
@@ -364,7 +356,7 @@ class Settings:
     triage: Triage = field(default_factory=Triage)
 
     @classmethod
-    def load(cls) -> "Settings":
+    def load(cls) -> Settings:
         return cls(
             paths=Paths.from_env(),
             cluster=Cluster.from_env(),
@@ -374,7 +366,7 @@ class Settings:
             triage=Triage.from_env(),
         )
 
-    def with_overrides(self, **sections) -> "Settings":
+    def with_overrides(self, **sections) -> Settings:
         """Return a copy with named sections replaced field-wise.
 
         ``s.with_overrides(design={"partition": "gpu_devel"})``

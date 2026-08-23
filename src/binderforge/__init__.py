@@ -9,5 +9,4 @@ They meet at one directory of FASTA files inside a run directory, and at one
 ``target.json`` record. Everything else -- runs, ledgers, schedulers, settings
 -- is shared core that imports neither.
 """
-
 __version__ = "0.1.0"

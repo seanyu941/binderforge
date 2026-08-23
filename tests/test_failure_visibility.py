@@ -7,7 +7,6 @@ the user had to go find.
 Also covers the gap that let it get that far: preflight checked that the design
 *environment* existed but never that the design *code* did.
 """
-
 from __future__ import annotations
 
 import os
@@ -377,7 +376,7 @@ def test_check_output_writable_explains_a_plain_missing_pyarrow(monkeypatch):
 
 
 # ---------------------------------------------------- doctor actionability
-# From a real session: doctor correctly blocked, but the user had to assemble
+#  doctor correctly blocked, but the user had to assemble
 # four fixes by hand and the message did not say WHICH module was at fault.
 
 

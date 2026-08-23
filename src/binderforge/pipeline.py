@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from binderforge import ids, runs
@@ -44,7 +44,6 @@ from binderforge.targets.resolver import Target
 class RunRequest:
     """Everything a caller can ask for. One object so the CLI, a test, and a
     future POST body all build the same thing."""
-
     target: Target
     scaffold: Scaffold | None = None
     n_designs: int = 100
@@ -87,7 +86,7 @@ class RunResult:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="seconds")
 
 
 def submit(

@@ -11,7 +11,6 @@ ESMC calls it unconditionally, so this is fatal. binderforge substitutes
 torch's built-in SDPA. These tests check the substitution is *correct*, since
 a silently-wrong attention is far worse than a crash.
 """
-
 from __future__ import annotations
 
 import pytest
@@ -210,9 +209,12 @@ def test_setup_treats_xformers_as_a_note_not_a_blocker():
     assert "problems.append" in branch, "other packages stay blockers"
 
 
-def test_docs_no_longer_call_it_a_slow_path():
+def test_docs_describe_the_failure_as_fatal():
+    """A kernel-less xformers raises rather than running slowly, because ESMC
+    calls memory_efficient_attention unconditionally."""
     from pathlib import Path
 
-    t = (Path(__file__).resolve().parent.parent / "docs" / "bouchet.md").read_text()
-    assert "slow path, not a broken one" not in t, "that claim was wrong"
-    assert "fatal, not slow" in t
+    docs = Path(__file__).resolve().parent.parent / "docs"
+    text = "\n".join(p.read_text() for p in docs.rglob("*.md"))
+    assert "slow path, not a broken one" not in text
+    assert "rather than merely running slowly" in text or "raises mid-design" in text

@@ -510,7 +510,7 @@ def check_design_engine() -> list[Problem]:
     per-task log you have to go looking for.
 
     ``engine.py`` imports ``esmfold2`` lazily, so its absence is invisible
-    until the worker runs -- which is exactly why it has to be checked here.
+    until the worker runs -- which is why it has to be checked here.
     """
     out: list[Problem] = []
     engine_dir = Path(__file__).resolve().parent / "design"
@@ -556,7 +556,7 @@ def check_design_env(s: Settings) -> list[Problem]:
     """The design environment is separate and cannot be imported from here."""
     out: list[Problem] = check_design_engine()
     if s.design.env_mode == "conda":
-        # We cannot activate it, but we can see whether it exists.
+        # It cannot activate it, but we can see whether it exists.
         roots = [Path.home() / ".conda" / "envs", Path.home() / "envs"]
         found = any((r / s.design.conda_env).is_dir() for r in roots)
         if not found and shutil.which("conda"):

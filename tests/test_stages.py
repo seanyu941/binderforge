@@ -43,14 +43,14 @@ def test_design_depends_on_nothing_and_runs_concurrently_with_msa():
 
 def test_score_tolerates_partial_fold_failure():
     p = build_plan()
-    edge = [e for e in p.dependencies(Stage.SCORE)][0]
+    edge = next(iter(p.dependencies(Stage.SCORE)))
     assert edge.upstream is Stage.FOLD
     assert edge.require_success is False, "2 dead tasks must not hide 126 good results"
 
 
 def test_triage_tolerates_partial_design_failure():
     p = build_plan()
-    edge = [e for e in p.dependencies(Stage.TRIAGE)][0]
+    edge = next(iter(p.dependencies(Stage.TRIAGE)))
     assert edge.require_success is False
 
 

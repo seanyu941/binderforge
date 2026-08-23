@@ -36,7 +36,8 @@ def test_no_default_path_lands_in_scratch():
     for p in (s.paths.root, s.paths.runs_dir, s.paths.cache_dir, s.paths.hf_home,
               s.paths.af3_model_dir):
         assert "scratch" not in str(p).lower(), p
-        assert "palmer" not in str(p).lower(), f"palmer_scratch is Grace/McCleary, not Bouchet: {p}"
+        assert "palmer" not in str(p).lower(), (
+            f"palmer_scratch is a Grace/McCleary path, not Bouchet: {p}")
 
 
 def test_env_override_string_and_int(monkeypatch):
@@ -107,10 +108,10 @@ def test_env_var_table_covers_every_field():
 
 
 # ------------------------------------------------- root is the single source
-# Real failure: a user exported BINDERFORGE_PATHS_ROOT to project space and
+# Failure mode: a user exported BINDERFORGE_PATHS_ROOT to project space and
 # `doctor` reported
 #     run root:    /nfs/roberts/project/.../binderforge/runs
-#     AF3 weights: /home/sjy8/project/binderforge/models/af3/af3.bin
+#     AF3 weights: /home/user/project/binderforge/models/af3/af3.bin
 # because hf_home and af3_model_dir were independent defaults that each
 # hardcoded $HOME/project/binderforge. Half-moved state is how a home quota
 # fills back up.

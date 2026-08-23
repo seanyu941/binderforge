@@ -25,11 +25,11 @@ from pathlib import Path
 from binderforge.errors import ExternalError
 from binderforge.schedulers.protocol import (
     Dependency,
-    DependencyType,
     JobSpec,
     State,
     SubmittedJob,
 )
+from binderforge.units import parse_size
 
 STATE_MAP = {
     "PENDING": State.PENDING,
@@ -60,8 +60,8 @@ def parse_sacct(text: str) -> dict[str, State]:
     Expands collapsed pending ranges and drops ``.batch``/``.extern`` steps.
     """
     out: dict[str, State] = {}
-    for line in (text or "").splitlines():
-        line = line.strip()
+    for raw_line in (text or "").splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         job_id, _, raw_state = line.partition("|")
@@ -74,8 +74,8 @@ def parse_sacct(text: str) -> dict[str, State]:
         m = _ARRAY_RANGE_RE.match(job_id)
         if m:
             base, spec = m.groups()
-            for part in spec.split(","):
-                part = part.split("%")[0]  # 3-31%8 -> 3-31
+            for raw_part in spec.split(","):
+                part = raw_part.split("%")[0]  # 3-31%8 -> 3-31
                 if "-" in part:
                     lo, _, hi = part.partition("-")
                     try:
@@ -270,8 +270,8 @@ class SlurmScheduler:
             m = _ARRAY_RANGE_RE.match(core)
             if m:
                 base, spec = m.groups()
-                for part in spec.split(","):
-                    part = part.split("%")[0]
+                for raw_part in spec.split(","):
+                    part = raw_part.split("%")[0]
                     if "-" in part:
                         lo, _, hi = part.partition("-")
                         try:
@@ -292,14 +292,14 @@ class SlurmScheduler:
                 info = meta.setdefault(base, {})
                 # The parent row carries the authoritative State; .batch and
                 # .extern carry MaxRSS. Never let .extern set the state.
-                if state and not jid.endswith(".extern"):
-                    if not step or "state" not in slot:
-                        slot["state"] = state.split()[0]
+                if state and not jid.endswith(".extern") and (
+                        not step or "state" not in slot):
+                    slot["state"] = state.split()[0]
                 if exitcode and not jid.endswith(".extern") and not step:
                     slot["exit_code"] = exitcode
-                if maxrss and maxrss not in ("", "0"):
-                    if _rss_bytes(maxrss) > _rss_bytes(info.get("max_rss", "")):
-                        info["max_rss"] = maxrss
+                if (maxrss and maxrss not in ("", "0")
+                        and parse_size(maxrss) > parse_size(info.get("max_rss", ""))):
+                    info["max_rss"] = maxrss
                 if reqmem:
                     info.setdefault("req_mem", reqmem)
                 if elapsed:
@@ -354,18 +354,6 @@ class SlurmScheduler:
                 "set BINDERFORGE_CLUSTER_ACCOUNT."
             )
         return problems
-
-
-def _rss_bytes(text: str) -> float:
-    """Parse sacct's MaxRSS ('12345K', '3.5G'). Returns 0 for anything odd."""
-    if not text:
-        return 0.0
-    units = {"K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
-    mult = units.get(text[-1].upper(), 1.0)
-    try:
-        return float(text[:-1] if text[-1].upper() in units else text) * mult
-    except ValueError:
-        return 0.0
 
 
 #: Which raw Slurm state to surface when tasks disagree. Ordered by how much

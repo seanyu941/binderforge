@@ -5,7 +5,6 @@ contract, ledger, path, dependency and marker file in between is the real
 thing. This is the test that would catch a stage writing where the next stage
 does not look.
 """
-
 from __future__ import annotations
 
 import json
@@ -19,12 +18,10 @@ import pytest
 
 from binderforge import ids, runs
 from binderforge.api import Service
-from binderforge.design import scaffold
 from binderforge.fold import screening
 from binderforge.ledger import DesignPlan, ScreenLedger
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.settings import Settings
-from binderforge.stages import Stage
 from binderforge.targets.resolver import Target
 
 SRC = str(Path(__file__).resolve().parent.parent / "src")
@@ -135,7 +132,7 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/fold.ok"
 
 def _run(repo, **kw):
     svc = Service(settings=Settings.load(), jobs_dir=repo, scheduler_name="local")
-    svc._scheduler = lambda: LocalScheduler()
+    svc._scheduler = LocalScheduler
     kw.setdefault("target", "1mkc=" + TARGET.sequence)
     kw.setdefault("scaffold", "60aa minibinder")
     kw.setdefault("n", 12)

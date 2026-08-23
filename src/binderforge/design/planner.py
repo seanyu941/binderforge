@@ -7,7 +7,7 @@ hit can be reproduced instead of re-sampled and hoped for.
 
 Batching matters more on Slurm than on Modal. Each array task is a fresh
 process that reloads several gigabytes of model weights; Modal keeps a
-container warm and amortises that across calls. So on Slurm you want fewer,
+container warm and amortises that across calls. So on Slurm the intent is fewer,
 fatter tasks, and ``batch_size`` is the dial.
 """
 

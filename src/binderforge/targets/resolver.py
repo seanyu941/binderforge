@@ -44,7 +44,6 @@ SHORT_TARGET_WARN = 40
 @dataclass(frozen=True)
 class Target:
     """What the binders are designed against. Serialised to ``target.json``."""
-
     id: str
     label: str
     sequence: str
@@ -70,7 +69,7 @@ class Target:
         return d
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Target":
+    def from_dict(cls, d: dict) -> Target:
         d = dict(d)
         d.pop("length", None)
         rr = d.get("residue_range")
@@ -85,7 +84,7 @@ class Target:
         return Path(path)
 
     @classmethod
-    def read(cls, path: Path) -> "Target":
+    def read(cls, path: Path) -> Target:
         return cls.from_dict(json.loads(Path(path).read_text()))
 
     def summary(self) -> str:
@@ -163,7 +162,7 @@ def resolve(spec: str, *, fetch=None, timeout: int = rcsb_client.DEFAULT_TIMEOUT
         if len(records) > 1:
             raise UserError(
                 f"{p}: {len(records)} records. A run has one target -- pass the "
-                "record you want as 'name=SEQUENCE', or split the file."
+                "record the intent is as 'name=SEQUENCE', or split the file."
             )
         r = records[0]
         seq = seqio.validate_protein(r.sequence, label=r.id, max_len=MAX_TARGET_LEN)

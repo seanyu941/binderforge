@@ -13,14 +13,13 @@ scheduler to understand "start stage 4 only if stage 3 succeeded".
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol, runtime_checkable
 
 
-class State(str, Enum):
+class State(StrEnum):
     """Normalised across backends so ``status`` reads the same everywhere."""
-
     PENDING = "PENDING"
     RUNNING = "RUNNING"
     SUCCESS = "SUCCESS"
@@ -33,7 +32,7 @@ class State(str, Enum):
         return self in (State.SUCCESS, State.FAILED, State.CANCELLED)
 
 
-class DependencyType(str, Enum):
+class DependencyType(StrEnum):
     #: run only if the dependency succeeded
     AFTER_OK = "afterok"
     #: run once the dependency finishes, whatever the outcome. Used for
@@ -56,7 +55,6 @@ class JobSpec:
     of its arguments -- it reads a ``.env`` contract from the run directory
     rather than inheriting environment or working directory.
     """
-
     name: str
     script: Path
     args: list[str] = field(default_factory=list)

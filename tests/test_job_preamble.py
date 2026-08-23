@@ -13,9 +13,8 @@ nothing when it terminates a script.
 Every stage calls `bf_mark <stage> running`, so every stage died instantly.
 The existing tests missed it because they always passed a reason.
 
-The lesson generalised: exercise the scripts, not just the helpers.
+exercise the scripts, not just the helpers.
 """
-
 from __future__ import annotations
 
 import subprocess
@@ -164,14 +163,14 @@ def test_script_marks_running_before_doing_work(name):
 
 
 def test_no_helper_ends_in_a_conditional_and(name=None):
-    """The `[[ ]] && cmd` shape at the end of a function is the trap that bit us."""
+    """The `[[ ]] && cmd` shape at the end of a function is the hazard."""
     import re
 
     text = (JOBS / "_common.sh").read_text()
     for m in re.finditer(r"^(\w+)\(\) \{(.*?)^\}", text, re.S | re.M):
         fn, body = m.group(1), m.group(2)
-        lines = [l.strip() for l in body.strip().splitlines()
-                 if l.strip() and not l.strip().startswith("#")]
+        lines = [ln.strip() for ln in body.strip().splitlines()
+                 if ln.strip() and not ln.strip().startswith("#")]
         if not lines:
             continue
         last = lines[-1]
@@ -247,7 +246,7 @@ def test_doctor_fix_covers_weights_and_scripts():
 
 
 # ------------------------------------------------------ array marker races
-# Real failure: a 500-design run showed "design RUNNING" while its tasks were
+# Failure mode: a 500-design run showed "design RUNNING" while its tasks were
 # dying. Every task of an array writes to the same status marker, so task 6
 # starting erased the failure task 5 had just recorded, and the final task's
 # `ok` erased whatever was left.

@@ -51,3 +51,36 @@ filterwarnings = ["error::DeprecationWarning:binderforge.*"]
 [tool.ruff]
 line-length = 96
 src = ["src", "tests"]
+target-version = "py311"
+extend-exclude = ["src/binderforge/design/esmfold2.py"]  # vendored; keep the diff small
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PL"]
+ignore = [
+    # subprocess return codes are inspected explicitly; `check=True` would
+    # replace informative errors with CalledProcessError.
+    "PLW1510",
+    # Diagnostics must not fail because diagnosing failed. The broad excepts
+    # are in preflight, status reporting and optional-import probes.
+    "BLE001",
+    # typer expresses CLI options as argument defaults.
+    "B008",
+    "PLR0913",  # CLI commands legitimately take many options
+    "PLR2004",  # thresholds are explained by the surrounding comment
+    # Deliberate architecture, not a smell: heavy and optional dependencies
+    # (torch, pandas, modal, BioPython) are imported inside the functions that
+    # need them so that every other module imports on a login node with only
+    # the core environment present. verify_layout.sh enforces the torch case.
+    "PLC0415",
+    # Dispatch and rendering functions: the branches ARE the specification.
+    "PLR0911", "PLR0912", "PLR0915", "PLR0917",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["PLR2004", "S101"]
+# These files embed shell here-docs whose formatting is significant.
+"tests/test_end_to_end.py" = ["E501"]
+"tests/test_migration_script.py" = ["E501"]
+# Grouped by the failure each block covers, so imports sit with their block.
+"tests/test_job_invocation.py" = ["E402"]
+"tests/test_resource_limits.py" = ["E402"]

@@ -96,7 +96,7 @@ def job_path(run_dir: Path, index: int) -> Path:
     joblist = Path(run_dir) / "screen" / "joblist.txt"
     if not joblist.exists():
         raise StateError(f"no joblist at {joblist}; stage 5 has not run.")
-    lines = [l for l in joblist.read_text().splitlines() if l.strip()]
+    lines = [ln for ln in joblist.read_text().splitlines() if ln.strip()]
     if not 0 <= index < len(lines):
         raise StateError(
             f"array index {index} outside 0..{len(lines) - 1}. The fold array was "

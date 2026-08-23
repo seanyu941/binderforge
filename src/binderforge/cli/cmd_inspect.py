@@ -24,7 +24,7 @@ def target(
         out = Service().resolve_target(spec)
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     if json_out:
         echo_json(out)
         return
@@ -48,7 +48,7 @@ def scaffold(
         out = Service().resolve_scaffold(spec)
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     if json_out:
         echo_json(out)
         return

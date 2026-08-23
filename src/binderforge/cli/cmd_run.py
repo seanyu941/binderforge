@@ -28,10 +28,12 @@ def run(
     no_validate: bool = typer.Option(False, "--no-validate",
                                      help="Skip the AF3 half entirely."),
     pilot: bool = typer.Option(False, "--pilot",
-                               help="n=8, screen-top=4. Exercises all stages in one queue cycle."),
+                               help="n=8, screen-top=4. Exercises every stage "
+                                    "in one queue cycle."),
     force: bool = typer.Option(False, help="Override the guard rails."),
     dry_run: bool = typer.Option(False, "--dry-run",
-                                 help="Build the run directory and print scripts; submit nothing."),
+                                 help="Build the run directory and print the "
+                                      "scripts; submit nothing."),
     notes: str = typer.Option(None, help="Free text recorded in the manifest."),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the confirmation prompt."),
     json_out: bool = typer.Option(False, "--json"),
@@ -52,7 +54,7 @@ def run(
         t = svc.resolve_target(target)
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
 
     typer.echo(f"target:    {t['summary']}")
     for w in t["warnings"]:
@@ -63,7 +65,7 @@ def run(
             sc = svc.resolve_scaffold(scaffold)
         except BinderforgeError as e:
             typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-            raise typer.Exit(e.exit_code)
+            raise typer.Exit(e.exit_code) from None
         typer.echo(f"scaffold:  {sc['canonical']}  ({sc['kind']})")
         typer.echo(f"generate:  {n}   ->  fold top {screen_top or 128}")
     else:
@@ -84,10 +86,10 @@ def run(
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
         for p in e.problems:
             typer.secho(f"  - {p}", fg=typer.colors.YELLOW, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
 
     if json_out:
         echo_json(result.to_dict())
@@ -117,5 +119,6 @@ def run(
     typer.secho(f"\nrun_id={result.run_id}", fg=typer.colors.GREEN)
     typer.echo(f"directory: {result.run_dir}")
     for j in result.jobs:
-        typer.echo(f"  {j.name:<30} {j.job_id}" + (f"  ({j.n_tasks} tasks)" if j.n_tasks > 1 else ""))
+        tasks = f"  ({j.n_tasks} tasks)" if j.n_tasks > 1 else ""
+        typer.echo(f"  {j.name:<30} {j.job_id}{tasks}")
     typer.echo(f"\nnext: binderforge status {result.run_id}")

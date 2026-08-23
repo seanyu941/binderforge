@@ -38,8 +38,8 @@ def main(argv: list[str] | None = None) -> int:
     report = {
         "run_id": rd.run_id,
         "n_expected": ledger.n,
-        "n_scored": int(len(scores)),
-        "n_failed": int(len(failures)),
+        "n_scored": len(scores),
+        "n_failed": len(failures),
         "sort_by": args.sort_by,
         "top": (ranked.head(10).to_dict("records") if not ranked.empty else []),
     }

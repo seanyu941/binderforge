@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from binderforge.errors import StateError, UserError
@@ -31,7 +31,6 @@ from binderforge.runs import write_json_atomic
 @dataclass(frozen=True)
 class DesignTask:
     """One array task: a batch of designs sharing a seed and a prompt."""
-
     task_id: int
     seed: int
     prompt: str
@@ -46,7 +45,6 @@ class DesignTask:
 @dataclass
 class DesignPlan:
     """The design ledger. ``n_tasks`` is what Slurm's --array is sized from."""
-
     run_id: str
     target_id: str
     scaffold_canonical: str
@@ -67,7 +65,7 @@ class DesignPlan:
             "run_id": self.run_id,
             "target_id": self.target_id,
             "scaffold_canonical": self.scaffold_canonical,
-            "created_at": self.created_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "created_at": self.created_at or datetime.now(UTC).isoformat(timespec="seconds"),
             "n_requested": self.n_requested,
             "n_tasks": self.n_tasks,
             "n_designs": self.n_designs,
@@ -79,7 +77,7 @@ class DesignPlan:
         return Path(path)
 
     @classmethod
-    def read(cls, path: Path) -> "DesignPlan":
+    def read(cls, path: Path) -> DesignPlan:
         p = Path(path)
         if not p.exists():
             raise StateError(
@@ -107,7 +105,6 @@ class DesignPlan:
 @dataclass(frozen=True)
 class Candidate:
     """One designed (or supplied) binder sequence, on its way to AF3."""
-
     candidate_id: str
     sequence: str
     source: str  # "design" or "byo"
@@ -123,7 +120,6 @@ class Candidate:
 @dataclass
 class ScreenLedger:
     """array index -> candidate. Index N of ``entries`` is array task N."""
-
     run_id: str
     target_id: str
     entries: list[Candidate] = field(default_factory=list)
@@ -137,7 +133,7 @@ class ScreenLedger:
         return {
             "run_id": self.run_id,
             "target_id": self.target_id,
-            "created_at": self.created_at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "created_at": self.created_at or datetime.now(UTC).isoformat(timespec="seconds"),
             "n": self.n,
             "entries": [
                 {"array_index": i, **c.to_dict()} for i, c in enumerate(self.entries)
@@ -150,15 +146,15 @@ class ScreenLedger:
         return Path(path)
 
     @classmethod
-    def read(cls, path: Path) -> "ScreenLedger":
+    def read(cls, path: Path) -> ScreenLedger:
         p = Path(path)
         if not p.exists():
             raise StateError(f"no screen ledger at {p} -- triage has not run yet.")
         d = json.loads(p.read_text())
         entries = []
-        for e in sorted(d["entries"], key=lambda x: x["array_index"]):
-            e = {k: v for k, v in e.items() if k != "array_index"}
-            entries.append(Candidate(**e))
+        for entry in sorted(d["entries"], key=lambda x: x["array_index"]):
+            fields = {k: v for k, v in entry.items() if k != "array_index"}
+            entries.append(Candidate(**fields))
         return cls(run_id=d["run_id"], target_id=d["target_id"],
                    entries=entries, created_at=d.get("created_at", ""))
 

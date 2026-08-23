@@ -44,10 +44,10 @@ def main() -> int:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
         for p in e.problems:
             typer.secho(f"  - {p}", fg=typer.colors.YELLOW, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
     except BinderforgeError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
-        raise typer.Exit(e.exit_code)
+        raise typer.Exit(e.exit_code) from None
 
 
 def echo_json(payload) -> None:

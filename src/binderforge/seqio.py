@@ -44,7 +44,6 @@ _WS = re.compile(r"\s+")
 @dataclass(frozen=True)
 class Record:
     """One FASTA record. ``id`` is the first whitespace-delimited token."""
-
     id: str
     description: str
     sequence: str

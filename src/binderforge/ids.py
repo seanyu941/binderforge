@@ -23,7 +23,7 @@ from __future__ import annotations
 import hashlib
 import re
 import secrets
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 SAFE_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 RUN_ID_RE = re.compile(
@@ -48,7 +48,7 @@ def new_run_id(label: str, *, now: datetime | None = None, rand: str | None = No
     Randomness plus an atomic ``mkdir(exist_ok=False)`` is what prevents
     collisions; the timestamp is for humans reading ``ls``, not for uniqueness.
     """
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     rand = rand or secrets.token_hex(4)
     if not re.fullmatch(r"[0-9a-f]{8}", rand):
         raise ValueError(f"rand must be 8 lowercase hex chars, got {rand!r}")

@@ -12,16 +12,18 @@ cd "$(dirname "$0")"
 fail=0
 
 required=(
-  pyproject.toml README.md ARCHITECTURE.md verify_layout.sh LICENSE NOTICE
+  pyproject.toml README.md LICENSE NOTICE CITATION.cff verify_layout.sh
   jobs/_common.sh jobs/01_msa.sbatch jobs/02_apo_predict.sbatch
   jobs/03_design_array.sbatch jobs/03_design_modal.sbatch jobs/04_triage.sbatch
   jobs/05_prepare_screen.sbatch jobs/06_fold_array.sbatch jobs/07_score.sbatch
   env/design_bouchet.sh env/design_apptainer.def env/migrate_home_to_project.sh
-  docs/porting.md docs/bouchet.md docs/modal.md
+  docs/installation.md docs/usage.md docs/configuration.md
+  docs/architecture.md docs/design-engine.md docs/troubleshooting.md
+  docs/hpc.md docs/modal.md docs/sites/yale-bouchet.md
   src/binderforge/__init__.py src/binderforge/errors.py src/binderforge/ids.py
   src/binderforge/settings.py src/binderforge/runs.py src/binderforge/ledger.py
   src/binderforge/seqio.py src/binderforge/stages.py src/binderforge/pipeline.py
-  src/binderforge/preflight.py
+  src/binderforge/preflight.py src/binderforge/units.py
   src/binderforge/schedulers/__init__.py src/binderforge/schedulers/protocol.py
   src/binderforge/schedulers/slurm_sched.py src/binderforge/schedulers/local_sched.py
   src/binderforge/targets/__init__.py src/binderforge/targets/aliases.py

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -7,7 +7,7 @@ from binderforge import ids
 
 def test_run_id_roundtrip():
     rid = ids.new_run_id(
-        "1mkc", now=datetime(2026, 8, 22, 14, 12, 3, tzinfo=timezone.utc), rand="a3f21b9c"
+        "1mkc", now=datetime(2026, 8, 22, 14, 12, 3, tzinfo=UTC), rand="a3f21b9c"
     )
     assert rid == "1mkc_20260822_141203_a3f21b9c"
     assert ids.parse_run_id(rid)["slug"] == "1mkc"
@@ -15,7 +15,7 @@ def test_run_id_roundtrip():
 
 
 def test_same_second_run_ids_do_not_collide():
-    now = datetime(2026, 8, 22, 14, 12, 3, tzinfo=timezone.utc)
+    now = datetime(2026, 8, 22, 14, 12, 3, tzinfo=UTC)
     seen = {ids.new_run_id("x", now=now) for _ in range(500)}
     assert len(seen) == 500
 
@@ -37,8 +37,10 @@ def test_slugify(label, expected):
 
 
 def test_slug_never_produces_unsafe_run_id():
-    for junk in ["../../etc/passwd", "a b;rm -rf /", "unicode-\u00fc\u00f1\u00ee", "", "%%%", "-"]:
-        rid = ids.new_run_id(junk)
+    junk = ["../../etc/passwd", "a b;rm -rf /", "unicode-\u00fc\u00f1\u00ee",
+            "", "%%%", "-"]
+    for label in junk:
+        rid = ids.new_run_id(label)
         assert ids.is_safe(rid), rid
         assert "/" not in rid and ".." not in rid
         ids.parse_run_id(rid)  # must still round-trip

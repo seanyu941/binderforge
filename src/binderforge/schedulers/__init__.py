@@ -44,6 +44,13 @@ def detect_scheduler() -> str:
 
 
 __all__ = [
-    "SCHEDULERS", "Scheduler", "JobSpec", "SubmittedJob", "State",
-    "Dependency", "DependencyType", "get_scheduler", "detect_scheduler",
+    "SCHEDULERS",
+    "Dependency",
+    "DependencyType",
+    "JobSpec",
+    "Scheduler",
+    "State",
+    "SubmittedJob",
+    "detect_scheduler",
+    "get_scheduler",
 ]

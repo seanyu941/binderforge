@@ -16,7 +16,9 @@ import shutil
 import subprocess
 from pathlib import Path
 
-_ASSIGN_RE = re.compile(r"""^\s*(?:setenv|export)\s+\(?\s*["']?(\w+)["']?\s*[,=]\s*["']?([^"',)]+)""")
+_ASSIGN_RE = re.compile(
+    r"""^\s*(?:setenv|export)\s+\(?\s*["']?(\w+)["']?\s*[,=]\s*["']?([^"',)]+)"""
+)
 
 
 def module_command() -> str | None:
@@ -50,7 +52,9 @@ def parse_env_assignments(text: str) -> dict[str, str]:
     return out
 
 
-def find_db_dir(explicit: Path | None, module_name: str, *, runner=subprocess.run) -> tuple[Path | None, str]:
+def find_db_dir(
+    explicit: Path | None, module_name: str, *, runner=subprocess.run
+) -> tuple[Path | None, str]:
     """Return (path, how_it_was_found)."""
     if explicit:
         return Path(explicit), "setting"

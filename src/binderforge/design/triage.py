@@ -52,7 +52,7 @@ def score(df: pd.DataFrame, cfg: Triage) -> pd.DataFrame:
     ``fillna(0)`` is deliberate but blunt: a design never seen by one critic
     family scores 0 for that half rather than being dropped. That penalises
     partial critic coverage, which is the safe direction (a design we know
-    less about should not outrank one we know is good), but it is worth
+    less about should not outrank one we know is good), but it is
     revisiting once there is assay data to calibrate against. ``n_critics``
     is carried through so the penalty is visible rather than silent.
     """

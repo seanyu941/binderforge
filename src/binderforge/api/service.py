@@ -35,7 +35,7 @@ from binderforge.ledger import DesignPlan, ScreenLedger
 from binderforge.pipeline import RunRequest, RunResult, submit
 from binderforge.schedulers import detect_scheduler, get_scheduler
 from binderforge.settings import Settings
-from binderforge.stages import Stage, all_stages, parse_stage
+from binderforge.stages import all_stages, parse_stage
 from binderforge.targets import resolver
 
 #: jobs/ ships alongside the package; resolved once here so callers need not.

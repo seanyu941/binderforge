@@ -27,11 +27,8 @@ from typing import Any
 
 class DesignEngineNotInstalled(ImportError):
     """Raised with instructions rather than a bare ModuleNotFoundError."""
-
-
 class DesignEngine:
     """Wraps ``esmfold2.ESMFold2Design`` behind the worker's interface."""
-
     def __init__(self, *, steps: int = 150, learning_rate: float = 0.1,
                  compile_model: bool = False, use_scaling_critics: bool = True,
                  epitope_contact_distance: float = 12.0):
@@ -43,7 +40,7 @@ class DesignEngine:
         self._impl = None
 
     # ------------------------------------------------------------------ load
-    def load(self) -> "DesignEngine":
+    def load(self) -> DesignEngine:
         try:
             from binderforge.design import esmfold2
         except ImportError as e:
@@ -149,7 +146,7 @@ def regroup(sequences: list[str], critic_results: list[dict],
     Kept module-level and torch-free so it can be tested without a GPU.
     """
     designs: list[dict] = []
-    for index, full in enumerate(sequences):
+    for _index, full in enumerate(sequences):
         designs.append({
             "binder_sequence": full.split("|")[-1],
             "designed_sequence": full,

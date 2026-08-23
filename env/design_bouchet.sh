@@ -127,7 +127,7 @@ HOOK
 # Make conda's libstdc++ win over the system one.
 #
 # Without this, pyarrow fails to import -- but ONLY when torch is imported
-# first, which is what makes it confusing:
+# first, which makes the cause non-obvious:
 #   ImportError: /lib64/libstdc++.so.6: version `GLIBCXX_3.4.31' not found
 #     (required by .../site-packages/pyarrow/lib.cpython-312-...so)
 #

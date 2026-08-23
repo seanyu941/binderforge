@@ -32,10 +32,10 @@ missing.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 
-class Stage(str, Enum):
+class Stage(StrEnum):
     MSA = "msa"
     APO = "apo"
     DESIGN = "design"
@@ -107,7 +107,6 @@ EDGES: tuple[Edge, ...] = (
 @dataclass(frozen=True)
 class Plan:
     """Which stages will run this time, and why the others will not."""
-
     stages: tuple[Stage, ...]
     skipped: dict[Stage, str] = field(default_factory=dict)
 

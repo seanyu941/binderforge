@@ -7,7 +7,6 @@ home, so all of it counts against the home quota. Moving it is the fix, but a
 careless move loses irreplaceable data -- the AF3 weights take days and a
 human approval to replace.
 """
-
 from __future__ import annotations
 
 import os
@@ -122,7 +121,7 @@ def test_rescue_checksums_the_irreplaceable(fixture):
 
 
 def test_rescue_detects_a_corrupt_copy(fixture):
-    home, src, dest = fixture
+    home, _src, dest = fixture
     run(home, "rescue", "--dest", str(dest), "--yes")
     (dest / "binderforge/models/af3/af3.bin").write_bytes(b"corrupted")
     # rsync would normally re-sync, so freeze mtime/size mismatch out by
@@ -267,7 +266,7 @@ def test_script_is_standalone(tmp_path):
 
 
 # ------------------------------------------------------ recovering from lag
-# Real failure: `finalize` deleted 101 GiB, then `ln -s` was refused with
+# Failure mode: `finalize` deleted 101 GiB, then `ln -s` was refused with
 # "Disk quota exceeded" -- the delete had landed but GPFS/VAST had not
 # reconciled the quota yet. The user was left with the source gone, no
 # symlink, and no guidance. The data was safe; the script did not say so.

@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
         print(screening.job_path(run_dir, args.index))
     elif args.command == "count":
         joblist = run_dir / "screen" / "joblist.txt"
-        print(len([l for l in joblist.read_text().splitlines() if l.strip()]))
+        print(len([ln for ln in joblist.read_text().splitlines() if ln.strip()]))
     return 0
 
 

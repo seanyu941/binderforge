@@ -1,6 +1,5 @@
 import json
 import subprocess
-from pathlib import Path
 
 import pytest
 
@@ -120,7 +119,7 @@ def test_dependencies_are_wired_correctly(env):
     sched = RecordingScheduler()
     pipeline.submit(base_request(), s, sched, jobs_dir=jobs)
     by_stage = {sp.name.split("-")[1]: sp for sp in sched.specs}
-    ids_by_stage = {n: str(1000 + i + 1) for i, n in enumerate(
+    {n: str(1000 + i + 1) for i, n in enumerate(
         ["msa", "design", "triage", "prepare", "fold", "score"])}
 
     score_deps = by_stage["score"].depends_on
@@ -195,7 +194,7 @@ def test_target_warnings_are_surfaced(env):
     frag = Target(id="rcsb:1mkc:1", label="1mkc", sequence="MKT" * 15,
                   source="RCSB", pdb_id="1mkc", entity_id=1,
                   uniprot="P21741", residue_range=(84, 126))
-    r = pipeline.submit(base_request(), s, RecordingScheduler(), jobs_dir=jobs)
+    pipeline.submit(base_request(), s, RecordingScheduler(), jobs_dir=jobs)
     r2 = pipeline.submit(pipeline.RunRequest(
         target=frag, scaffold=scaffold.parse("nanobody"), n_designs=10),
         s, RecordingScheduler(), jobs_dir=jobs)
@@ -241,9 +240,9 @@ def test_design_is_not_blocked_behind_the_msa(env):
     s, jobs = env
     sched = RecordingScheduler()
     pipeline.submit(base_request(), s, sched, jobs_dir=jobs)
-    design = [sp for sp in sched.specs if "-design-" in sp.name][0]
+    design = next(sp for sp in sched.specs if "-design-" in sp.name)
     assert design.depends_on == []
-    prepare = [sp for sp in sched.specs if "-prepare-" in sp.name][0]
+    prepare = next(sp for sp in sched.specs if "-prepare-" in sp.name)
     assert len(prepare.depends_on) == 2, "the halves rejoin at prepare"
 
 
@@ -252,7 +251,7 @@ def test_modal_backend_uses_proxy_job_not_an_array(env):
     s = s.with_overrides(design={"backend": "modal"})
     sched = RecordingScheduler()
     pipeline.submit(base_request(n_designs=60), s, sched, jobs_dir=jobs)
-    design = [sp for sp in sched.specs if "-design-" in sp.name][0]
+    design = next(sp for sp in sched.specs if "-design-" in sp.name)
     assert design.array is None, "the Modal proxy is one job, not an array"
     assert design.script.name == "03_design_modal.sbatch"
     # and the graph is otherwise unchanged
@@ -266,7 +265,7 @@ def test_dry_run_submits_nothing_but_renders_scripts(env):
     assert sched.specs == []
     assert r.jobs == []
     assert len(r.scripts) == 6
-    for name, text in r.scripts.items():
+    for _name, text in r.scripts.items():
         assert text.startswith("#!/bin/bash")
         assert "#SBATCH" in text
 

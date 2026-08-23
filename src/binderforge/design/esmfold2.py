@@ -161,7 +161,6 @@ REUSE_ESMC = True
 @dataclass(frozen=True)
 class PromptFactory:
     """A simple factory for making binder prompt strings."""
-
     name: str
     template: str  # string with format fields
     length_ranges: dict[str, tuple[int, int]]  # map from field name tp length range
@@ -259,7 +258,6 @@ def build_gradient_mask(sequence: str, batch_size: int) -> torch.Tensor:
 
 def sequence_to_one_hot(sequence: str, device="cuda") -> torch.Tensor:
     """Convert target string to one-hot tensor [1, L_target, num_tokens]."""
-
     const_dict = {token: i for i, token in enumerate(TOKENS)}
     target_index = [const_dict[PROTEIN_1TO3[letter]] for letter in sequence]
     one_hot = F.one_hot(torch.tensor(target_index), num_classes=len(TOKENS))
@@ -268,7 +266,6 @@ def sequence_to_one_hot(sequence: str, device="cuda") -> torch.Tensor:
 
 def get_mid_points() -> torch.Tensor:
     """128 distance bin midpoints (2p-52 Angstrom range)."""
-
     boundaries = torch.linspace(2, 52.0, 127)
     lower = torch.tensor([1.0])
     upper = torch.tensor([52.0 + 5.0])
@@ -280,7 +277,6 @@ def binned_entropy(
     dgram: torch.Tensor, bin_distance: torch.Tensor, cutoff: float
 ) -> torch.Tensor:
     """Entropy of distance distribution within cutoff (design losses only)."""
-
     bin_mask = ~(bin_distance < cutoff)
     masked_dgram = dgram - (1e7 * bin_mask)
     px = torch.softmax(masked_dgram, dim=-1)
@@ -290,7 +286,6 @@ def binned_entropy(
 
 def masked_min_k(x: torch.Tensor, mask: torch.Tensor, k: int) -> torch.Tensor:
     """Mean of the smallest k values in x under mask along the last dimension."""
-
     mask = mask.bool()
     y = torch.sort(torch.where(mask, x, float("nan")))[0]
     k_mask = (torch.arange(y.shape[-1]).to(y.device) < k) & (~torch.isnan(y))
@@ -299,7 +294,6 @@ def masked_min_k(x: torch.Tensor, mask: torch.Tensor, k: int) -> torch.Tensor:
 
 def masked_average(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     """Masked mean along last axis."""
-
     mask = mask.bool()
     return torch.where(mask, x, 0).sum(-1) / (torch.where(mask, 1, 0).sum(-1) + 1e-8)
 
@@ -319,7 +313,6 @@ def compute_contact_loss(
     """Algorithm 12 Contact Losses.
 
     Entropy-based contact loss with sequence separation constraint."""
-
     con_loss = binned_entropy(distogram_logits, bin_distance, cutoff)
     position = torch.arange(distogram_logits.shape[1])
     p_dist = position[:, None] - position[None, :]
@@ -336,7 +329,6 @@ def compute_intra_contact_loss(
     distogram_logits: torch.Tensor, binder_length: int, bin_distance: torch.Tensor
 ) -> torch.Tensor:
     """Binder internal contacts (k=2, min_sep=9, cutoff=14A)."""
-
     full_len = distogram_logits.shape[1]
     is_binder = torch.ones(full_len, device=distogram_logits.device)
     is_binder[:-binder_length] *= 0.0
@@ -355,7 +347,6 @@ def compute_inter_contact_loss(
     distogram_logits: torch.Tensor, binder_length: int, bin_distance: torch.Tensor
 ) -> torch.Tensor:
     """Binder-target interface (k=1, min_sep=0, cutoff=22A)."""
-
     full_len = distogram_logits.shape[1]
     is_binder = torch.ones(full_len, device=distogram_logits.device)
     is_binder[:-binder_length] *= 0.0
@@ -376,7 +367,6 @@ def compute_globularity_loss(
     """Algorithm 13 Globularity Loss.
 
     Radius of gyration vs theoretical packed protein."""
-
     binder_disto = distogram_logits[:, -binder_length:, -binder_length:, :]
     n = binder_disto.shape[1]
     disto_probs = torch.softmax(binder_disto, dim=-1)
@@ -467,7 +457,6 @@ def compute_epitope_loss(
     torch.Tensor
         Per-example epitope losses with shape ``(B,)``.
     """
-
     B, L, L2, _ = distogram_logits.shape
     assert L == L2, (L, L2)
     assert L == target_length + binder_length, (L, target_length, binder_length)
@@ -497,7 +486,6 @@ def compute_structure_losses(
     epitope_contact_distance: float = 12.0,
 ) -> dict[str, torch.Tensor]:
     """Compute structural losses and a weighted total."""
-
     bin_distance = get_mid_points().to(distogram_logits.device)
     losses: dict[str, torch.Tensor] = {}
     losses["intra_contact_loss"] = compute_intra_contact_loss(
@@ -553,7 +541,6 @@ def _binding_confidence_entropy(
     dgram: torch.Tensor, bin_distance: torch.Tensor, cutoff: float
 ) -> torch.Tensor:
     """Pair entropy within cutoff."""
-
     probs = torch.softmax(dgram, dim=-1)
     cutoff_mask = bin_distance < cutoff
     p_cut = probs[..., cutoff_mask]

@@ -96,7 +96,6 @@ MIN_LEN, MAX_LEN = 8, 400
 @dataclass(frozen=True)
 class Scaffold:
     """A resolved binder scaffold. ``canonical`` is what gets recorded."""
-
     kind: str
     canonical: str
     template: str
@@ -207,7 +206,7 @@ def parse(spec: str) -> Scaffold:
 
     if kind is None:
         raise UserError(
-            f"could not read scaffold {raw!r}. Say what kind of binder you want: "
+            f"could not read scaffold {raw!r}. Say what kind of binder the intent is: "
             f"{', '.join(sorted(set(KIND_ALIASES.values())))}. "
             "Examples: '90aa minibinder', 'nanobody', 'scfv from trastuzumab'."
         )
@@ -306,7 +305,8 @@ def _parse_canonical(canonical: str) -> Scaffold:
         for k, _, v in (p.partition("=") for p in rest.split(",") if p)
     )
     if kind in ("minibinder", "peptide"):
-        return build(kind, size=_parse_size(params.get("len", "")) if params.get("len") else None)
+        length = _parse_size(params["len"]) if params.get("len") else None
+        return build(kind, size=length)
     if kind == "vhh":
         size = _parse_size(params["cdr3"]) if "cdr3" in params else None
         return build("vhh", size=size)

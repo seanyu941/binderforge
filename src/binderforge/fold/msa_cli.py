@@ -21,6 +21,7 @@ from binderforge import ids, runs
 from binderforge.fold import msa_cache
 from binderforge.targets.resolver import Target
 
+
 def cache_key(target: Target, db_version: str) -> str:
     return ids.content_key([target.sequence], db_version)
 

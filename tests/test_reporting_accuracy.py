@@ -9,7 +9,6 @@
    FAILED in the detail block, in the same output, with a MaxRSS of 2920K
    belonging to an .extern row of a task that had barely started.
 """
-
 from __future__ import annotations
 
 import json
@@ -21,7 +20,6 @@ from binderforge.fold import scoring
 from binderforge.ledger import Candidate, ScreenLedger
 from binderforge.schedulers.protocol import State
 from binderforge.schedulers.slurm_sched import SlurmScheduler, _rollup
-
 
 # ------------------------------------------------------- scoring: one row each
 
@@ -78,7 +76,7 @@ def test_n_samples_is_reported(tmp_path):
     _af3_tree(tmp_path, cands[0].candidate_id, n_samples=5)
     _af3_tree(tmp_path, cands[1].candidate_id, n_samples=0)
     scores, _ = scoring.collect(tmp_path, ledger)
-    by_id = dict(zip(scores.candidate_id, scores.n_samples))
+    by_id = dict(zip(scores.candidate_id, scores.n_samples, strict=False))
     assert by_id[cands[0].candidate_id] == 6
     assert by_id[cands[1].candidate_id] == 1
 

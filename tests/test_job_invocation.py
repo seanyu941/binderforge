@@ -3,21 +3,18 @@
 Regression tests for a real failure on Bouchet::
 
     /var/spool/slurmd/job23145146/slurm_script: line 16:
-    /home/sjy8/binderforge/jobs/03_design_array.sbatch: Permission denied
+    /home/user/binderforge/jobs/03_design_array.sbatch: Permission denied
 
 The bit does not survive downloading files one at a time, some copy and
 archive paths drop it, and a filesystem mounted noexec ignores it. Relying on
 it means finding out after the queue wait.
 """
-
 from __future__ import annotations
 
 import os
 import stat
 import subprocess
 from pathlib import Path
-
-import pytest
 
 from binderforge import preflight
 from binderforge.schedulers.local_sched import LocalScheduler
@@ -132,7 +129,7 @@ def test_shipped_scripts_are_executable_in_the_repo():
 
 
 def test_every_shipped_script_parses_as_bash():
-    for p in sorted(JOBS.glob("*.sbatch")) + [JOBS / "_common.sh"]:
+    for p in [*sorted(JOBS.glob("*.sbatch")), JOBS / "_common.sh"]:
         assert subprocess.run(["bash", "-n", str(p)]).returncode == 0, p
 
 
@@ -181,7 +178,7 @@ def test_contracts_record_the_submitting_interpreter(tmp_path, monkeypatch):
         def preflight(self): return []
 
     svc = Service(settings=Settings.load(), jobs_dir=jobs, scheduler_name="local")
-    svc._scheduler = lambda: NullSched()
+    svc._scheduler = NullSched
     r = svc.create_run(target="t=" + "MKTVRQERLK" * 6, scaffold="60aa minibinder",
                        n=6, screen_top=3, skip_preflight=True)
 
@@ -213,7 +210,7 @@ def test_bf_core_python_uses_the_recorded_interpreter(tmp_path):
 
 
 def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path):
-    """The exact Bouchet failure: a module Python earlier on PATH."""
+    """The failure mode a module Python earlier on PATH."""
     fake_bin = tmp_path / "fakemod" / "bin"
     fake_bin.mkdir(parents=True)
     shadow = fake_bin / "python3"

@@ -65,7 +65,7 @@ def test_fasta_roundtrip(tmp_path):
     back = seqio.read_fasta(p)
     assert back[0].sequence == recs[0].sequence
     assert back[0].id == "x" and back[0].description == "note"
-    assert max(len(l) for l in p.read_text().splitlines()[1:]) <= 60
+    assert max(len(ln) for ln in p.read_text().splitlines()[1:]) <= 60
 
 
 def test_read_fasta_dir(tmp_path):
