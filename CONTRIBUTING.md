@@ -1,0 +1,60 @@
+# Contributing
+
+## Running the tests
+
+```bash
+pip install -e '.[dev]'
+pytest -q
+```
+
+The suite needs no cluster and no GPU. The end-to-end tests run all seven
+stages through the local scheduler with stubbed model calls, which is enough to
+catch a stage writing where the next stage does not look.
+
+Before opening a pull request:
+
+```bash
+./verify_layout.sh
+```
+
+## Conventions the layout script enforces
+
+**No two files share a basename**, `__init__.py` excepted. A file copied into
+the wrong package would otherwise shadow another silently, and the resulting
+`AttributeError` names the importing module rather than the broken one.
+
+**Only `design/esmfold2.py`, `design/engine.py` and `design/worker.py` may
+import torch at module scope.** Everything else must import on a login node
+without a scientific stack present. Importing torch inside a function is fine.
+
+**The vendored engine keeps its upstream copyright notice** and all four
+`BINDERFORGE PATCH` markers. See [docs/design-engine.md](docs/design-engine.md).
+
+## Shell in `jobs/`
+
+Job scripts run under `set -euo pipefail`, which makes a function's return
+status load-bearing.
+
+- No helper may end in `[[ test ]] && command`. When the test is false the
+  compound returns 1, the function returns 1, and `set -e` terminates the
+  caller while printing nothing. End helpers with an explicit `return 0`.
+- A failing pipeline before an error message swallows the message for the same
+  reason; append `|| true` where the failure is expected.
+- Every directory a job redirects into must be created at run-directory
+  allocation. A shell redirect opens its target before the command runs, so a
+  `mkdir` inside the program that writes the file is too late.
+
+`tests/test_job_preamble.py` executes each job script's preamble under
+`set -euo pipefail` and asserts these hold.
+
+## Adding a stage
+
+A stage is an entry in `stages.py` (`Stage`, `SCRIPTS`, `ENVIRONMENT`,
+`EDGES`), a job script in `jobs/`, and a branch in `pipeline.build_job_specs`.
+The graph is data rather than control flow, so `--dry-run` and `status` pick up
+a new stage without further changes.
+
+## Adding a scheduler
+
+Implement the four methods in `schedulers/protocol.py` and add a branch to
+`get_scheduler`. Nothing above that layer knows which backend it received.

@@ -1,0 +1,135 @@
+# Usage
+
+## Commands
+
+| command | cost | purpose |
+|---|---|---|
+| `doctor` | none | check the environment; `--fix` applies safe local fixes |
+| `target <spec>` | one HTTP request | resolve a target and show what would be designed against |
+| `scaffold <spec>` | none | resolve a scaffold phrase to its canonical form |
+| `vocab` | none | list built-in target aliases and scaffold kinds |
+| `settings` | none | every setting, its current value and its environment variable |
+| `run <target>` | GPU hours | queue a pipeline |
+| `runs` | none | list recent runs |
+| `status <run_id>` | one `sacct` call | stage states, and why a stage failed |
+| `results <run_id>` | none | ranked hits |
+| `cancel <run_id>` | none | cancel every queued job for a run |
+
+The first five spend nothing. Use them before committing GPU time.
+
+## Targets
+
+```
+1mkc                          a PDB identifier
+1mkc:2                        polymer entity 2
+1mkc@A56,A121                 restrict design to an epitope
+pd-l1                         a built-in alias, which resolves to a PDB id
+myAg=MKTVRQERLK...            a literal sequence
+./antigen.fasta               a sequence from a file
+```
+
+Aliases resolve to PDB identifiers rather than to stored sequences, so presets
+and typed input follow one code path and receive the same validation.
+
+Check what a target actually resolves to before spending anything:
+
+```bash
+$ binderforge target 1mkc
+1mkc · entity 1 · 43 aa · RCSB 1mkc · P21741 · residues 84-126
+! This is a FRAGMENT: residues 84-126 of P21741, not the whole protein.
+```
+
+A PDB entry is frequently a single domain. Designing several hundred binders
+against the wrong one wastes an entire run, so the resolver reports the
+entity, the length and the residue range.
+
+## Scaffolds
+
+Plain language in; a canonical form recorded.
+
+```
+--scaffold "90aa minibinder"        minibinder:len=90
+--scaffold "60-120aa minibinder"    minibinder:len=60-120
+--scaffold nanobody                 vhh:cdr=default
+--scaffold "18-22aa nanobody"       vhh:cdr3=18-22
+--scaffold scfv                     scfv:framework=trastuzumab
+--scaffold "scfv from atezolizumab" scfv:framework=atezolizumab
+--scaffold "15aa peptide"           peptide:len=15
+```
+
+This is a controlled vocabulary, not free-text parsing. The canonical form is
+echoed back and written to `design.env` and `manifest.json`, so a run is
+reproducible from its own record.
+
+For scaffolds the vocabulary cannot express, supply a template directly. `#`
+marks a designable position:
+
+```
+--scaffold "template=EVQLV###...WGQGTLVTVSS"
+--scaffold @my_scaffold.txt
+```
+
+Variable-length regions are sampled on the submitting host, so the exact
+prompt for every task is recorded before any GPU work starts.
+
+## Running
+
+```bash
+binderforge run 1mkc --pilot                    # 8 designs, 4 folded
+binderforge run 1mkc --dry-run                  # build the run directory, submit nothing
+binderforge run 1mkc --n 500 --screen-top 128
+binderforge run 1mkc --scaffold nanobody --design-on modal
+binderforge run 1mkc --stop-after triage        # skip AlphaFold 3
+binderforge run 1mkc -c ./my_fastas             # supply your own binders
+```
+
+`--n` controls how many binders are generated; `--screen-top` how many are
+folded. They are separate numbers because the two scoring systems answer
+different questions. The ESMFold2 critics are cheap and correlated with the
+generator that produced the designs; AlphaFold 3 is expensive and orthogonal,
+and that orthogonality is the reason to spend on it. Folding everything would
+be the largest available waste of GPU time.
+
+## Run directories
+
+```
+runs/1mkc_20260822_141203_a3f21b9c/
+├── manifest.json         the request, and every setting used
+├── target.json           the resolved target; read by every stage after the first
+├── run.env               contract for stages 1–2   ─┐ written once at submit,
+├── design.env            contract for stages 3–4    ├ never edited afterwards
+├── screen.env            contract for stages 5–7   ─┘
+├── design/
+│   ├── plan.json         task → seed, scaffold, prompt
+│   ├── tasks/            one parquet per array task
+│   ├── structures/       one archive per array task
+│   └── candidates/       FASTA; the input to the folding half
+├── screen/
+│   ├── candidates.json   array index → candidate identifier
+│   └── jobs/             one AlphaFold 3 input per candidate
+├── results/
+│   ├── design_triage.csv cheap scores for every design
+│   ├── scores.csv        AlphaFold 3 scores, ranked, with sequences
+│   ├── failures.csv      candidates that produced no output
+│   └── top_hits.fasta
+├── logs/
+└── status/               msa.ok, fold.failed, score.running, …
+```
+
+Design output is aggregated per array task rather than per candidate. Shared
+filesystems penalise large file counts, and a 500-design run writing per-design
+files would create thousands.
+
+## Reading the results
+
+`scores.csv` is sorted by `interface_iptm`, not by global ipTM. Global ipTM is
+influenced by chain-size asymmetry, and a small designed binder against a small
+target is exactly that case; it would reward or penalise designs for their
+length rather than their binding.
+
+`min_pae_interface` is worth reading alongside it. It catches the failure ipTM
+misses: a binder confidently placed but barely in contact.
+
+`n_samples` records how many AlphaFold 3 diffusion samples contributed to a
+row. A candidate scored from one sample is weaker evidence than one scored
+from five.

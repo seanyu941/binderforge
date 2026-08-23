@@ -1,0 +1,103 @@
+# Configuration
+
+Every setting has a default and an environment variable. `binderforge
+settings` prints the whole table with current values marked where they differ
+from the default.
+
+```bash
+binderforge settings
+binderforge settings --json
+```
+
+Variables are named `BINDERFORGE_<SECTION>_<FIELD>`. Booleans accept
+`1/0`, `true/false`, `yes/no`, `on/off`.
+
+## Storage
+
+`BINDERFORGE_PATHS_ROOT` is the single source of truth. The runs directory,
+the MSA cache, the Hugging Face cache and the AlphaFold 3 parameter directory
+all derive from it:
+
+```bash
+export BINDERFORGE_PATHS_ROOT=/project/lab/user/binderforge
+```
+
+Override `BINDERFORGE_PATHS_HF_HOME` or `BINDERFORGE_PATHS_AF3_MODEL_DIR`
+only to place weights somewhere deliberately different — a shared lab copy,
+for instance. An explicit override always wins over the derived default.
+
+`BINDERFORGE_PATHS_AF3_DB_DIR` is unset by default; binderforge asks the
+module system for `$DB_DIR`. Set it only if that detection fails.
+
+## Scheduler
+
+```bash
+export BINDERFORGE_CLUSTER_SCHEDULER=slurm      # slurm | local
+export BINDERFORGE_CLUSTER_ACCOUNT=<account>    # required on most sites
+export BINDERFORGE_CLUSTER_MAIL_USER=you@example.edu
+```
+
+## Design stage
+
+```bash
+export BINDERFORGE_DESIGN_PARTITION=gpu
+export BINDERFORGE_DESIGN_GPUS=1                # or "h200:1" to pin a type
+export BINDERFORGE_DESIGN_MEM=96G               # HOST memory, not VRAM
+export BINDERFORGE_DESIGN_TIME=06:00:00
+export BINDERFORGE_DESIGN_MAX_CONCURRENT=8      # the %N in --array=0-N%M
+export BINDERFORGE_DESIGN_BATCH_SIZE=6
+export BINDERFORGE_DESIGN_USE_SCALING_CRITICS=1
+export BINDERFORGE_DESIGN_COMPILE_MODEL=0
+```
+
+`MEM` is host memory and `GPUS` is VRAM; they are unrelated quantities and
+sized by different things. VRAM scales with `BATCH_SIZE` — roughly 22 GiB at
+1, 36 GiB at 6 on an H200 with compilation off. Host memory is dominated by
+the critics and does not depend on batch size at all. If you need to fit in
+less host memory, the lever is `USE_SCALING_CRITICS=0`, which loads fewer
+models, rather than a smaller batch.
+
+`COMPILE_MODEL` defaults to off; see [design-engine.md](design-engine.md).
+
+## Folding stages
+
+```bash
+export BINDERFORGE_FOLD_AF3_MODULE=AlphaFold/3.0.1
+export BINDERFORGE_FOLD_DB_VERSION=af3-db-2024a   # bump to invalidate the MSA cache
+export BINDERFORGE_FOLD_MSA_PARTITION=day
+export BINDERFORGE_FOLD_MSA_TIME=1-00:00:00
+export BINDERFORGE_FOLD_FOLD_PARTITION=gpu
+export BINDERFORGE_FOLD_FOLD_CONSTRAINT=          # e.g. a GPU feature name
+export BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT=10
+export BINDERFORGE_FOLD_MAX_CANDIDATES=2000       # refuse larger screens
+```
+
+Set `AF3_MODULE` to the exact module name on your system. `AlphaFold/3.0.1`
+will not match a module published as `AlphaFold/3.0.1-foss-2024a-CUDA-12.8.0`.
+
+AlphaFold 3 requires compute capability 8.0 or greater. Use
+`FOLD_CONSTRAINT` if your GPU partition mixes older cards.
+
+## Triage
+
+```bash
+export BINDERFORGE_TRIAGE_SCREEN_TOP=128
+export BINDERFORGE_TRIAGE_MAX_ISOELECTRIC_POINT=6.0
+export BINDERFORGE_TRIAGE_APPLY_PI_FILTER=1
+export BINDERFORGE_TRIAGE_IPTM_WEIGHT=0.5
+export BINDERFORGE_TRIAGE_IPTM_PROXY_WEIGHT=0.5
+```
+
+The isoelectric-point filter applies to de novo minibinders only. Antibody
+scaffolds bypass it: their framework fixes most of the charge, and the
+published frameworks would fail a cutoff tuned for minibinders.
+
+## Modal
+
+Only the design stage can run on Modal. See [modal.md](modal.md).
+
+```bash
+export BINDERFORGE_DESIGN_BACKEND=modal
+export BINDERFORGE_MODAL_ENVIRONMENT_NAME=<name>
+export BINDERFORGE_MODAL_MAX_CONTAINERS=8
+```
