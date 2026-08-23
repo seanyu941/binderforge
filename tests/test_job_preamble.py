@@ -244,3 +244,60 @@ def test_doctor_fix_covers_weights_and_scripts():
            / "cli" / "cmd_doctor.py").read_text()
     assert "weights.secure" in src
     assert "fix_job_script_modes" in src
+
+
+# ------------------------------------------------------ array marker races
+# Real failure: a 500-design run showed "design RUNNING" while its tasks were
+# dying. Every task of an array writes to the same status marker, so task 6
+# starting erased the failure task 5 had just recorded, and the final task's
+# `ok` erased whatever was left.
+
+
+def test_failure_survives_a_later_task_starting(run_dir):
+    out = _sh(run_dir,
+              'bf_mark design running\n'          # task 0
+              'bf_mark design failed "task 5 died"\n'
+              'bf_mark design running\n'          # task 6 starts
+              'echo DONE')
+    assert out.returncode == 0, out.stderr
+    assert run_dir.stage_state("design") == "failed"
+    assert "task 5 died" in run_dir.failure_reason("design")
+
+
+def test_failure_survives_the_last_task_marking_ok(run_dir):
+    out = _sh(run_dir,
+              'bf_mark design failed "task 5 died"\n'
+              'bf_mark design ok\n'
+              'echo DONE')
+    assert out.returncode == 0, out.stderr
+    assert run_dir.stage_state("design") == "failed", \
+        "the array's last task must not paper over an earlier failure"
+
+
+def test_a_clean_array_still_reaches_ok(run_dir):
+    out = _sh(run_dir,
+              'bf_mark design running\nbf_mark design running\n'
+              'bf_mark design ok\necho DONE')
+    assert out.returncode == 0, out.stderr
+    assert run_dir.stage_state("design") == "ok"
+
+
+def test_running_does_not_overwrite_a_finished_stage(run_dir):
+    _sh(run_dir, 'bf_mark design ok')
+    _sh(run_dir, 'bf_mark design running')
+    assert run_dir.stage_state("design") == "ok"
+
+
+def test_failure_still_wins_after_ok(run_dir):
+    """A task that fails late must still be recorded."""
+    _sh(run_dir, 'bf_mark design ok')
+    _sh(run_dir, 'bf_mark design failed "late failure"')
+    assert run_dir.stage_state("design") == "failed"
+    assert "late failure" in run_dir.failure_reason("design")
+
+
+def test_stickiness_is_documented_in_place():
+    body = (JOBS / "_common.sh").read_text()
+    seg = body[body.index("bf_mark()"):body.index("bf_fail()")]
+    assert "FAILURE IS STICKY" in seg
+    assert "array" in seg

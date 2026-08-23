@@ -118,14 +118,76 @@ def test_common_exit_codes_are_explained():
     assert "sacct" in seg, "point at the command that has the numbers"
 
 
-def test_status_reports_a_stage_killed_while_running():
-    from pathlib import Path
+def _render_status(payload: dict) -> str:
+    """Run the real status command against a canned payload and capture it.
 
-    src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
-           / "cli" / "cmd_status.py").read_text()
-    assert "killed before it could report" in src
-    assert "OUT_OF_MEMORY" in src
-    assert "USE_SCALING_CRITICS=0" in src, "offer the lever, not just the diagnosis"
+    Asserting on rendered output rather than on source text: the earlier
+    version of these tests searched cmd_status.py for phrases, and broke when
+    a message was wrapped across two source lines while the output was
+    unchanged.
+    """
+    import contextlib
+    import io
+    from unittest import mock
+
+    from binderforge.cli import cmd_status
+
+    buf = io.StringIO()
+    with mock.patch.object(cmd_status.Service, "run_status", return_value=payload), \
+            contextlib.redirect_stdout(buf):
+        try:
+            cmd_status.status("x", json_out=False)
+        except SystemExit:
+            pass
+    return buf.getvalue()
+
+
+def _killed_payload(state: str, max_rss: str, exit_code: str = "1:0") -> dict:
+    return {
+        "run_id": "r_20260822_214629_ccc66a2b", "run_dir": "/nfs/x/runs/r",
+        "target": {"label": "1mkc"}, "scaffold": "vhh:cdr=default",
+        "stages": ["msa", "design"], "states": {"msa": "ok", "design": "running"},
+        "jobs": {"bforge-msa-x": "1", "bforge-design-x": "2"},
+        "scheduler_states": {"2": state},
+        "scheduler_detail": {"2": {"state": state, "max_rss": max_rss,
+                                   "req_mem": "96G", "elapsed": "00:00:12",
+                                   "exit_code": exit_code}},
+        "skipped": {}, "failures": {},
+    }
+
+
+def test_out_of_memory_reports_the_numbers():
+    out = _render_status(_killed_payload("OUT_OF_MEMORY", "95000000K"))
+    assert "memory: used 95000000K of 96G" in out
+    assert "BINDERFORGE_DESIGN_MEM" in out
+
+
+def test_plain_failure_does_not_blame_memory():
+    """2.8 MB against a 96G request is not a memory problem."""
+    out = _render_status(_killed_payload("FAILED", "2920K", exit_code="69:0"))
+    assert "memory: used" not in out, "quoting MaxRSS here points at the wrong cause"
+    assert "BINDERFORGE_DESIGN_MEM" not in out
+    assert "died before loading models" in out
+    assert "not a resource one" in out
+    assert "exit 69:0" in out
+
+
+def test_plain_failure_points_at_the_stage_log():
+    out = _render_status(_killed_payload("FAILED", "2920K"))
+    assert "/nfs/x/runs/r/logs/" in out and "design" in out
+    assert "--failed" in out
+
+
+def test_large_rss_failure_does_not_claim_it_never_loaded():
+    out = _render_status(_killed_payload("FAILED", "80000000K"))
+    assert "died before loading models" not in out
+
+
+def test_timeout_reports_elapsed_not_memory():
+    out = _render_status(_killed_payload("TIMEOUT", "5000K"))
+    assert "ran for 00:00:12" in out
+    assert "BINDERFORGE_DESIGN_TIME" in out
+    assert "memory: used" not in out
 
 
 def test_service_exposes_scheduler_detail():
@@ -379,7 +441,7 @@ def test_home_storage_is_part_of_doctor():
 
     src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
            / "preflight.py").read_text()
-    assert "check_home_storage()" in src[src.index("def run("):]
+    assert "check_home_storage(" in src[src.index("def run("):]
 
 
 def test_setup_keeps_pip_cache_out_of_home():
@@ -569,3 +631,70 @@ def test_root_fileset_check_is_wired_into_doctor():
     src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
            / "preflight.py").read_text()
     assert "check_root_fileset(s)" in src[src.index("def check_paths("):]
+
+
+def test_hf_fix_names_the_real_destination(tmp_path, monkeypatch):
+    """'$PROJECT' is not a real variable; a fix you must translate is skipped."""
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    _sparse(home / ".cache" / "huggingface" / "m.safetensors", 3_000_000_000)
+    dest = _Path("/nfs/roberts/project/grp/me/binderforge/models/hf")
+    fix = next(p.fix for p in preflight.check_home_storage(dest)
+               if "HuggingFace" in p.what)
+    assert "$PROJECT" not in fix
+    assert str(dest) in fix
+    assert "rm -rf" in fix, "deleting is a legitimate option; it re-downloads"
+
+
+def test_hf_fix_degrades_without_a_destination(tmp_path, monkeypatch):
+    from binderforge import preflight
+
+    home = _fake_home(tmp_path, monkeypatch)
+    _sparse(home / ".cache" / "huggingface" / "m.bin", 3_000_000_000)
+    fix = next(p.fix for p in preflight.check_home_storage()
+               if "HuggingFace" in p.what)
+    assert "your project space" in fix
+
+
+def test_doctor_passes_the_configured_hf_path_through():
+    from pathlib import Path as P
+
+    src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "preflight.py").read_text()
+    assert "check_home_storage(s.paths.hf_home)" in src
+
+
+# ------------------------------------------- FAILED is not OUT_OF_MEMORY
+# Real failure: status reported "was killed before it could report / memory:
+# used 2920K of 96G requested" for a job whose state was FAILED. 2.8 MB is not
+# a memory problem -- it means the process died before loading anything. The
+# message pointed at the wrong cause.
+
+
+def test_tiny_rss_is_recognised():
+    from binderforge.cli.cmd_status import _rss_is_tiny
+
+    assert _rss_is_tiny("2920K"), "2.8 MB means it never loaded a model"
+    assert _rss_is_tiny("40M")
+    assert not _rss_is_tiny("51203204K")
+    assert not _rss_is_tiny("96G")
+    assert not _rss_is_tiny("")
+
+
+def test_status_points_at_the_stage_log_for_a_plain_failure():
+    from pathlib import Path as P
+
+    src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "cli" / "cmd_status.py").read_text()
+    seg = src[src.index("ended without reporting"):]
+    assert "logs/*{stage}*.err" in seg or "*{stage}*.err" in seg
+    assert "--failed" in seg
+
+
+def test_run_dir_is_exposed_for_the_log_hint():
+    from pathlib import Path as P
+
+    src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "api" / "service.py").read_text()
+    assert '"run_dir": str(rd.path)' in src

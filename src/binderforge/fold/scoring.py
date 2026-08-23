@@ -84,6 +84,7 @@ def collect(fold_dir: Path, ledger: ScreenLedger,
         c = by_id[cid]
         rows.append({
             "candidate_id": cid,
+            "sample": _sample_label(path),
             "sequence": c.sequence,
             "length": len(c.sequence),
             "source": c.source,
@@ -94,6 +95,7 @@ def collect(fold_dir: Path, ledger: ScreenLedger,
         })
 
     scores = pd.DataFrame(rows)
+    scores = _best_per_candidate(scores)
     if not scores.empty:
         sort_key = DEFAULT_SORT if DEFAULT_SORT in scores.columns else "ranking_score"
         if sort_key in scores.columns:
@@ -106,6 +108,46 @@ def collect(fold_dir: Path, ledger: ScreenLedger,
         for c in lost
     ])
     return scores, failures
+
+
+def _sample_label(path: Path) -> str:
+    """Which diffusion sample a confidence file belongs to.
+
+    AF3 writes one ``summary_confidences.json`` per (seed, sample) in a
+    subdirectory like ``seed-1_sample-3/``, plus one at the job root for the
+    best-ranked sample. The root file has no such parent.
+    """
+    parent = path.parent.name
+    return parent if parent.startswith("seed-") else "top"
+
+
+def _best_per_candidate(scores: pd.DataFrame) -> pd.DataFrame:
+    """One row per candidate: the best sample.
+
+    AF3 produces five diffusion samples per seed by default, and every one of
+    them writes a file matching the glob -- so a 4-candidate screen yielded 24
+    rows and reported "scored: 24 of 4". Keeping them all is not merely
+    cosmetic: it would multiply-count each binder in any downstream ranking.
+
+    The best sample is the honest summary, which is what AF3's own top-level
+    file records. ``n_samples`` is carried through so a candidate scored from
+    one sample is distinguishable from one scored from five.
+    """
+    if scores.empty or "candidate_id" not in scores.columns:
+        return scores
+    counts = scores.groupby("candidate_id")["candidate_id"].transform("size")
+    scores = scores.assign(n_samples=counts)
+
+    key = "ranking_score" if "ranking_score" in scores.columns else DEFAULT_SORT
+    if key not in scores.columns:
+        return scores.drop_duplicates("candidate_id").reset_index(drop=True)
+
+    # Prefer AF3's own top-level summary on ties: it is the file AF3 nominates.
+    order = scores.assign(_is_top=(scores["sample"] == "top").astype(int))
+    order = order.sort_values([key, "_is_top"], ascending=[False, False])
+    return (order.drop_duplicates("candidate_id")
+            .drop(columns=["_is_top"])
+            .reset_index(drop=True))
 
 
 def _candidate_id_for(path: Path, known: set[str]) -> str | None:

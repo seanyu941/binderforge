@@ -53,30 +53,49 @@ def status(
     for stage, why in (out.get("skipped") or {}).items():
         typer.echo(f"  --    {stage:<9} skipped: {why}")
 
-    # A stage still marked "running" whose job has ended was killed by
-    # something it could not trap -- SIGKILL from the OOM killer, or scancel.
-    # The job script cannot report this, so Slurm is the only witness.
+    # What Slurm knows about a stage that could not report on itself.
+    # Three situations, and conflating them sends you to the wrong place:
+    #   * tasks still queued or running        -> progress, not a failure
+    #   * every task finished, marker running  -> killed by something untrappable
+    #   * some tasks failed, all finished      -> a plain failure
     detail = out.get("scheduler_detail") or {}
     for stage in out.get("stages", []):
-        if states.get(stage) != "running":
-            continue
         jid = next((v for k, v in jobs.items() if f"-{stage}-" in k), None)
         info = detail.get(jid) if jid else None
         if not info:
             continue
-        raw = info.get("state", "")
-        if raw in ("RUNNING", "PENDING", ""):
-            continue
-        typer.echo("")
-        typer.secho(f"  {stage} was killed before it could report:", fg=typer.colors.RED)
-        typer.echo(f"    slurm state: {raw}")
-        if info.get("max_rss") and info.get("req_mem"):
-            typer.echo(f"    memory: used {info['max_rss']} of {info['req_mem']} requested")
-        if raw == "OUT_OF_MEMORY":
-            typer.echo("    raise BINDERFORGE_DESIGN_MEM, or set")
-            typer.echo("    BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0 to load fewer models")
-        elif raw == "TIMEOUT":
-            typer.echo("    raise BINDERFORGE_DESIGN_TIME")
+
+        counts = info.get("task_states") or {}
+        n_tasks = int(info.get("n_tasks") or 1)
+        n_failed = int(info.get("n_failed") or 0)
+        raw = str(info.get("state") or "")
+        # Tolerate a minimal payload: an older scheduler, or a caller that
+        # sends only what it has.
+        terminal = info.get("all_terminal")
+        if terminal is None:
+            terminal = raw in ("COMPLETED", "FAILED", "CANCELLED", "TIMEOUT",
+                               "OUT_OF_MEMORY", "NODE_FAIL", "BOOT_FAIL")
+        if not n_failed and raw in ("FAILED", "OUT_OF_MEMORY", "TIMEOUT"):
+            n_failed = 1
+
+        if n_failed and not terminal:
+            typer.echo("")
+            typer.secho(f"  {stage}: {n_failed} of {n_tasks} tasks have failed so far "
+                        "(the rest are still going)", fg=typer.colors.YELLOW)
+            _diagnose(info, stage, out, raw)
+        elif states.get(stage) == "running" and terminal:
+            typer.echo("")
+            typer.secho(f"  {stage} ended without reporting:", fg=typer.colors.RED)
+            line = f"    slurm state: {raw}"
+            if counts:
+                line += f"   tasks: {counts}"
+            typer.echo(line)
+            _diagnose(info, stage, out, raw)
+        elif n_failed and terminal:
+            typer.echo("")
+            typer.secho(f"  {stage}: {n_failed} of {n_tasks} tasks failed",
+                        fg=typer.colors.YELLOW)
+            _diagnose(info, stage, out, raw)
 
     failures = out.get("failures") or {}
     if failures:
@@ -161,6 +180,68 @@ def cancel(run_id: str = typer.Argument(...),
         typer.confirm(f"Cancel all jobs for {run_id}?", abort=True)
     out = Service().cancel_run(run_id)
     typer.echo(f"cancelled: {', '.join(out['cancelled']) or 'nothing'}")
+
+
+def _rss_is_tiny(text: str) -> bool:
+    """Under ~50 MB means the process died before loading a model."""
+    from binderforge.schedulers.slurm_sched import _rss_bytes
+
+    return 0 < _rss_bytes(text) < 50e6
+
+
+#: Below this, the job died before it had loaded anything -- so quoting MaxRSS
+#: would point at memory when the cause is code or environment.
+_TRIVIAL_RSS_BYTES = 100e6
+
+
+def _diagnose(info: dict, stage: str, out: dict, raw: str) -> None:
+    """Say what went wrong, and only quote the number that is relevant.
+
+    Quoting "used 2920K of 96G requested" on a plain failure sent a real
+    diagnosis chasing memory for an hour. 2.8 MB against a 96 GB request is
+    not a memory problem; it is a job that died before loading a model.
+    """
+    max_rss = info.get("max_rss")
+    req_mem = info.get("req_mem")
+
+    if raw == "OUT_OF_MEMORY":
+        if max_rss and req_mem:
+            typer.echo(f"    memory: used {max_rss} of {req_mem} requested")
+        typer.echo("    raise BINDERFORGE_DESIGN_MEM, or set")
+        typer.echo("    BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0 to load fewer models")
+    elif raw == "TIMEOUT":
+        if info.get("elapsed"):
+            typer.echo(f"    ran for {info['elapsed']} and hit the limit")
+        typer.echo("    raise BINDERFORGE_DESIGN_TIME")
+    else:
+        if max_rss and _rss_bytes(max_rss) < _TRIVIAL_RSS_BYTES:
+            typer.echo(f"    used only {max_rss}: died before loading models, so this")
+            typer.echo("    is a code or environment problem, not a resource one")
+
+    codes = info.get("failing_exit_codes")
+    if not codes and info.get("exit_code"):
+        codes = [info["exit_code"]]
+    for code in codes or []:
+        hint = _EXIT_HINTS.get(str(code).split(":")[0])
+        typer.echo(f"    exit {code}" + (f": {hint}" if hint else ""))
+
+    _point_at_logs(out, stage)
+
+
+def _point_at_logs(out: dict, stage: str) -> None:
+    """Name the file, not the directory. Exit 70 means the answer is in there."""
+    run_dir = out.get("run_dir")
+    if not run_dir:
+        return
+    typer.echo(f"    logs: {run_dir}/logs/*{stage}*.err")
+    typer.echo(f"    e.g.  tail -40 {run_dir}/logs/*{stage}*.err")
+    typer.echo(f"    per-task: binderforge status {out.get('run_id', '<run_id>')} --failed")
+
+
+def _rss_bytes(text: str) -> float:
+    from binderforge.schedulers.slurm_sched import _rss_bytes as parse
+
+    return parse(text)
 
 
 def _fmt(v) -> str:

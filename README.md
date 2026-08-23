@@ -402,6 +402,17 @@ export BINDERFORGE_DESIGN_PARTITION=gpu_devel
 export BINDERFORGE_TRIAGE_SCREEN_TOP=64
 ```
 
+**`BINDERFORGE_PATHS_ROOT` is the single source of truth for storage.** The run
+directory, the MSA cache, the HuggingFace cache and the AF3 weights all derive
+from it, so moving your data is one variable:
+
+```bash
+export BINDERFORGE_PATHS_ROOT=/nfs/roberts/project/<grp>/<netid>/binderforge
+```
+
+Override `BINDERFORGE_PATHS_HF_HOME` or `BINDERFORGE_PATHS_AF3_MODEL_DIR` only
+to put weights somewhere deliberately different — a shared lab copy, say.
+
 ## Licence
 
 MIT. This repository vendors MIT-licensed code from Chan Zuckerberg Biohub in

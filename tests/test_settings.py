@@ -104,3 +104,70 @@ def test_env_var_table_covers_every_field():
     assert "BINDERFORGE_TRIAGE_SCREEN_TOP" in names
     assert "BINDERFORGE_FOLD_MAX_CANDIDATES" in names
     assert len(names) == len(rows), "duplicate env var names"
+
+
+# ------------------------------------------------- root is the single source
+# Real failure: a user exported BINDERFORGE_PATHS_ROOT to project space and
+# `doctor` reported
+#     run root:    /nfs/roberts/project/.../binderforge/runs
+#     AF3 weights: /home/sjy8/project/binderforge/models/af3/af3.bin
+# because hf_home and af3_model_dir were independent defaults that each
+# hardcoded $HOME/project/binderforge. Half-moved state is how a home quota
+# fills back up.
+
+
+def test_setting_root_moves_the_model_paths(monkeypatch):
+    monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", "/nfs/project/me/binderforge")
+    p = Paths.from_env()
+    assert p.root == Path("/nfs/project/me/binderforge")
+    assert p.hf_home == Path("/nfs/project/me/binderforge/models/hf")
+    assert p.af3_model_dir == Path("/nfs/project/me/binderforge/models/af3")
+
+
+def test_explicit_override_still_wins(monkeypatch):
+    """A shared lab copy of the weights is a legitimate reason to differ."""
+    monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", "/nfs/project/me/binderforge")
+    monkeypatch.setenv("BINDERFORGE_PATHS_HF_HOME", "/shared/lab/hf")
+    p = Paths.from_env()
+    assert p.hf_home == Path("/shared/lab/hf")
+    assert p.af3_model_dir == Path("/nfs/project/me/binderforge/models/af3")
+
+
+def test_with_overrides_root_also_rebases(monkeypatch):
+    s = Settings.load().with_overrides(paths={"root": Path("/elsewhere/bf")})
+    assert s.paths.hf_home == Path("/elsewhere/bf/models/hf")
+    assert s.paths.af3_model_dir == Path("/elsewhere/bf/models/af3")
+
+
+def test_with_overrides_can_still_set_a_path_explicitly():
+    s = Settings.load().with_overrides(
+        paths={"root": Path("/a/bf"), "hf_home": Path("/b/hf")})
+    assert s.paths.root == Path("/a/bf")
+    assert s.paths.hf_home == Path("/b/hf")
+    assert s.paths.af3_model_dir == Path("/a/bf/models/af3")
+
+
+def test_derived_paths_expand_env_vars(monkeypatch, tmp_path):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", "$HOME/somewhere")
+    p = Paths.from_env()
+    assert p.hf_home == tmp_path / "somewhere" / "models" / "hf"
+
+
+def test_runs_and_cache_follow_root_too(monkeypatch):
+    monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", "/nfs/project/me/bf")
+    p = Paths.from_env()
+    assert p.runs_dir == Path("/nfs/project/me/bf/runs")
+    assert p.cache_dir == Path("/nfs/project/me/bf/cache")
+    assert p.index_path == Path("/nfs/project/me/bf/index.sqlite")
+
+
+def test_no_path_hardcodes_the_default_root_twice():
+    """Each independent default was a chance for them to drift apart."""
+    import inspect
+
+    import binderforge.settings as mod
+
+    src = inspect.getsource(mod.Paths)
+    assert src.count('"$HOME/project/binderforge"') == 1, \
+        "root is the only place the default location should appear"
