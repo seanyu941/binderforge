@@ -31,7 +31,7 @@ modal = ["modal>=1.5"]
 # ruff is pinned exactly: an unpinned linter makes CI nondeterministic,
 # since a new release can fail a commit that changed nothing. Bump it
 # deliberately, with the fixes its new rules demand in the same commit.
-dev = ["pytest>=8", "ruff==0.17.8"]
+dev = ["pytest>=8", "ruff==0.17.8", "mypy==1.18.2"]
 
 [project.scripts]
 binderforge = "binderforge.cli.app:main"
@@ -50,6 +50,25 @@ binderforge = ["py.typed"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 filterwarnings = ["error::DeprecationWarning:binderforge.*"]
+
+[tool.mypy]
+# Non-strict on purpose. The goal is to catch contract drift between the
+# stages -- a Path where a str is expected, an Optional that is never checked
+# -- not to annotate the whole codebase. Tightening this is Phase 7's call,
+# with the numbers to justify each flag.
+python_version = "3.11"
+files = ["src"]
+ignore_missing_imports = true      # torch, esm, modal, pyarrow ship no stubs we rely on
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unreachable = true
+no_implicit_optional = true
+check_untyped_defs = true
+
+# Vendored: not ours to annotate. See docs/vendoring.md.
+[[tool.mypy.overrides]]
+module = "binderforge.design.esmfold2"
+ignore_errors = true
 
 [tool.ruff]
 line-length = 96

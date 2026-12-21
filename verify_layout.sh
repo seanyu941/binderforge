@@ -65,7 +65,7 @@ grep -q "Chan Zuckerberg Biohub" src/binderforge/design/esmfold2.py \
   || { echo "MISSING ATTRIBUTION in design/esmfold2.py -- the MIT licence requires it"; fail=1; }
 n_patches=$(grep -c "BINDERFORGE PATCH [0-9]" src/binderforge/design/esmfold2.py || echo 0)
 [[ "$n_patches" -eq 4 ]] \
-  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/porting.md)"; fail=1; }
+  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/vendoring.md)"; fail=1; }
 grep -q "^COMPILE = False" src/binderforge/design/esmfold2.py \
   || { echo "design/esmfold2.py: COMPILE must default to False"; fail=1; }
 # ^import at line start only: the docstring legitimately mentions the removal.
@@ -92,13 +92,14 @@ for f in jobs/*.sbatch env/*.sh verify_layout.sh; do
 done
 [[ $restored -gt 0 ]] && echo "note: restored the executable bit on $restored file(s)"
 
-# Only one module may import torch.
-# Only a TOP-LEVEL import counts. Importing torch inside a function is fine --
-# the module stays importable on a login node, which is the property this rule
-# actually protects. design/attention.py does exactly that.
+# Module-scope `import torch` is permitted only in
+# `src/binderforge/design/esmfold2.py`; imports inside functions are
+# unrestricted. Only a TOP-LEVEL import counts: the module then stays
+# importable on a login node, which is the property this rule protects.
+# design/attention.py and design/engine.py both import inside functions.
 torchy=$(grep -rl '^import torch\|^from torch' src/binderforge \
           --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)
-allowed='^src/binderforge/design/(engine|esmfold2|worker)\.py$'
+allowed='^src/binderforge/design/esmfold2\.py$'
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   [[ "$f" =~ $allowed ]] || { echo "TORCH LEAKED into: $f"; fail=1; }

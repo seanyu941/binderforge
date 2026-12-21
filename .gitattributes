@@ -1,0 +1,14 @@
+* text=auto
+
+# A CRLF job script fails on Linux with a confusing `\r: command not found`
+# pointing at the wrong line, so these are LF in the working tree on every
+# platform, not just in the index.
+*.sh      text eol=lf
+*.sbatch  text eol=lf
+*.def     text eol=lf
+Makefile  text eol=lf
+
+*.parquet binary
+*.sif     binary
+*.pdb     text
+*.cif     text

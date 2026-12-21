@@ -11,7 +11,7 @@ schedulers/    slurm | local. Arrays and dependencies.
 runs, ledger,  shared state: run dirs, .env contracts, identity
 ids, settings
 targets/       PDB id | FASTA | sequence | alias  ->  one Target
-design/        generation + triage         (only worker.py imports torch)
+design/        generation + triage         (only esmfold2.py imports torch)
 fold/          MSA, screening, scoring     (AF3 arrives as a cluster module)
 jobs/*.sbatch  "Bash obeys." One argument: a run directory.
 ```
@@ -121,7 +121,7 @@ was the bug.
 
 ## Constraints that are not negotiable
 
-1. Only `design/worker.py` may import torch. `verify_layout.sh` enforces it.
+1. Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted. `verify_layout.sh` enforces it.
 2. No two files share a basename, except `__init__.py`.
 3. Nothing durable defaults to scratch.
 4. Fan-out is always an array, never a submit loop.

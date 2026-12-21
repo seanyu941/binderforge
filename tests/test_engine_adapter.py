@@ -2,7 +2,6 @@
 return shape: (design x critic) rows carrying complex objects and tensors."""
 from __future__ import annotations
 
-import re
 import sys
 import types
 
@@ -124,8 +123,15 @@ def test_regroup_with_no_critics_at_all():
 
 def test_missing_esmfold2_module_explains_what_to_do(monkeypatch):
     monkeypatch.setitem(sys.modules, "binderforge.design.esmfold2", None)
-    with pytest.raises(DesignEngineNotInstalled, match=re.escape("YOUR binder_design.py")):
+    with pytest.raises(DesignEngineNotInstalled) as exc:
         DesignEngine().load()
+    msg = str(exc.value)
+    # The engine ships with binderforge, so a missing file is a damaged
+    # checkout: name it, say exactly how to restore it, and point at the
+    # contract for the one case where the file is deliberately replaced.
+    assert "design/esmfold2.py" in msg
+    assert "git checkout -- src/binderforge/design/esmfold2.py" in msg
+    assert "docs/porting.md" in msg
 
 
 @pytest.fixture

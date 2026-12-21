@@ -1,0 +1,24 @@
+# Offline link check. Phase 7 wires this into CI; committing the config now
+# means that phase only adds a step.
+
+# Only resolve local file paths. External links are not checked: a CI job that
+# fails because someone else's site is down is a job people learn to ignore.
+offline = true
+
+exclude_path = [
+  "runs", "models", "cache", ".venv", "venv",
+  "node_modules", "build", "dist",
+]
+
+# docs/plans/ is excluded deliberately. The plan references files that later
+# phases create; checking it would fail on every unfinished phase and would
+# flag the plan for describing its own future.
+exclude = [
+  '^docs/plans/',
+  # Placeholders in templates, not links.
+  '^NNNN',
+  '^YYYY-MM-DD',
+]
+
+# A bare anchor into a file we do not parse is not a broken link.
+include_fragments = false

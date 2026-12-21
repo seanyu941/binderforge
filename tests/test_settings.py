@@ -28,7 +28,7 @@ def test_defaults_are_bouchet_shaped():
     assert s.design.gpus == "h200:1"
     assert s.fold.msa_partition == "day"
     assert s.triage.screen_top == 128
-    # compilation must default OFF -- see PATCHES.md, the autocast dtype bug
+    # compilation must default OFF -- see docs/vendoring.md, the autocast bug
     assert s.design.compile_model is False
 
 

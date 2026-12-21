@@ -59,9 +59,9 @@ Before opening a pull request:
 the wrong package would otherwise shadow another silently, and the resulting
 `AttributeError` names the importing module rather than the broken one.
 
-**Only `design/esmfold2.py`, `design/engine.py` and `design/worker.py` may
-import torch at module scope.** Everything else must import on a login node
-without a scientific stack present. Importing torch inside a function is fine.
+**Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted.**
+Everything else must import on a login node without a scientific stack
+present, which is the property this rule protects.
 
 **The vendored engine keeps its upstream copyright notice** and all four
 `BINDERFORGE PATCH` markers. See [docs/design-engine.md](docs/design-engine.md).

@@ -1,8 +1,10 @@
-"""Adapter between your ESMFold2 code and the binderforge worker.
+"""Adapter between the ESMFold2 design engine and the binderforge worker.
 
-You do not rewrite your design code. You paste it in as
-``design/esmfold2.py`` (four small edits, listed in docs/porting.md) and this
-file translates between its shape and the worker's.
+``design/esmfold2.py`` ships with binderforge -- it is the vendored reference
+implementation, used under the MIT licence. Nothing needs copying in. This
+file translates between its shape and the worker's; if you replace it with
+your own optimisation loop, see docs/porting.md for the interface it must
+present.
 
 What it reconciles:
 
@@ -16,8 +18,11 @@ What it reconciles:
 Regrouping happens here, on the GPU node, so the large objects are converted
 once and never travel further.
 
-This is the only module besides ``design/esmfold2.py`` that touches torch, and
-it does so lazily -- importing it on a login node is safe.
+Module-scope ``import torch`` is permitted only in
+``src/binderforge/design/esmfold2.py``; imports inside functions are
+unrestricted.
+This module touches torch only inside functions, so importing it on a login
+node is safe.
 """
 
 from __future__ import annotations
@@ -46,11 +51,14 @@ class DesignEngine:
         except ImportError as e:
             raise DesignEngineNotInstalled(
                 "binderforge/design/esmfold2.py is missing.\n\n"
-                "That file is YOUR binder_design.py -- the ESMFold2/ESMC optimisation "
-                "loop. It is not shipped with binderforge because it is your code.\n\n"
-                "  cp /path/to/binder_design.py src/binderforge/design/esmfold2.py\n\n"
-                "then apply the four fixes in docs/porting.md (the autocast wrapper "
-                "is the one without which the run dies in confidence_head)."
+                "That file is the vendored design engine and normally ships with "
+                "binderforge, so a checkout missing it is either incomplete or "
+                "predates the vendoring.\n\n"
+                "  git checkout -- src/binderforge/design/esmfold2.py\n\n"
+                "If you are supplying your own optimisation loop instead, see "
+                "docs/porting.md for the interface and the required patches "
+                "(the autocast wrapper is the one without which the run dies in "
+                "confidence_head)."
             ) from e
 
         # These were module-level constants in the original file. Setting them

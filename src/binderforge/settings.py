@@ -220,7 +220,7 @@ class DesignStage:
     env_mode: str = "conda"  # conda | apptainer | none
     sif_path: Path | None = None
     use_scaling_critics: bool = True
-    compile_model: bool = False  # see PATCHES.md; autocast bug lives here
+    compile_model: bool = False  # see docs/vendoring.md; autocast bug lives here
     steps: int = 150
     learning_rate: float = 0.1
 
