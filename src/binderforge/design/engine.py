@@ -16,8 +16,11 @@ What it reconciles:
 Regrouping happens here, on the GPU node, so the large objects are converted
 once and never travel further.
 
-This is the only module besides ``design/esmfold2.py`` that touches torch, and
-it does so lazily -- importing it on a login node is safe.
+Module-scope ``import torch`` is permitted only in
+``src/binderforge/design/esmfold2.py``; imports inside functions are
+unrestricted.
+This module touches torch only inside functions, so importing it on a login
+node is safe.
 """
 
 from __future__ import annotations

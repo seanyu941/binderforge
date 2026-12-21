@@ -1,8 +1,11 @@
 """Stage 3 entrypoint. Runs on a GPU node, inside the design environment.
 
-**This is the only module in the project that imports torch**, and the import
-is deliberately inside the function rather than at module scope so that
-``python -m binderforge.design.worker --help`` works on a login node.
+Module-scope ``import torch`` is permitted only in
+``src/binderforge/design/esmfold2.py``; imports inside functions are
+unrestricted. This module does not import torch at all -- it reaches the
+engine through ``binderforge.design.engine``, which keeps its own torch
+imports inside functions. That is what makes
+``python -m binderforge.design.worker --help`` work on a login node.
 
 The heavy lifting is your ESMFold2/ESMC optimisation loop, which lives in
 ``binderforge.design.engine`` -- see docs/porting.md. This module owns

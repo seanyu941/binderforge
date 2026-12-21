@@ -92,13 +92,14 @@ for f in jobs/*.sbatch env/*.sh verify_layout.sh; do
 done
 [[ $restored -gt 0 ]] && echo "note: restored the executable bit on $restored file(s)"
 
-# Only one module may import torch.
-# Only a TOP-LEVEL import counts. Importing torch inside a function is fine --
-# the module stays importable on a login node, which is the property this rule
-# actually protects. design/attention.py does exactly that.
+# Module-scope `import torch` is permitted only in
+# `src/binderforge/design/esmfold2.py`; imports inside functions are
+# unrestricted. Only a TOP-LEVEL import counts: the module then stays
+# importable on a login node, which is the property this rule protects.
+# design/attention.py and design/engine.py both import inside functions.
 torchy=$(grep -rl '^import torch\|^from torch' src/binderforge \
           --include='*.py' --exclude-dir=__pycache__ 2>/dev/null || true)
-allowed='^src/binderforge/design/(engine|esmfold2|worker)\.py$'
+allowed='^src/binderforge/design/esmfold2\.py$'
 while IFS= read -r f; do
   [[ -z "$f" ]] && continue
   [[ "$f" =~ $allowed ]] || { echo "TORCH LEAKED into: $f"; fail=1; }
