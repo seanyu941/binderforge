@@ -413,6 +413,32 @@ The one real defect — `jobs/*.sbatch` committed `100644`, failing
   `CONTRIBUTING.md`, `docs/architecture.md` and `verify_layout.sh`.
   (`.gitignore` acceptance moved to PR 1a with the file.)
 
+**Executed.** Three premises in this section did not survive contact:
+
+- **The torch rule was eight sites in six files, not five locations.** The
+  list above omits `docs/installation.md`, which states it twice. The six
+  files asserted four incompatible rules (three modules, two, one, and "exactly
+  one, unnamed"), and the four sites naming `worker.py` were false: `worker.py`
+  imports torch nowhere. `verify_layout.sh` enforced the loosest of the four;
+  it now permits `esmfold2.py` only, and still passes. The acceptance grep
+  above returns **six** identical sentences, not five.
+- **"Fix only the provenance sentence" was mis-scoped.** The false claim was a
+  premise, not a sentence: `engine.py`'s docstring, its
+  `DesignEngineNotInstalled` message and `env/design_bouchet.sh` all said the
+  engine is the user's own code to paste in, while `docs/design-engine.md` and
+  `preflight.py` correctly say it ships. The last also directed users to paste
+  over `design/engine.py`, which would destroy the adapter. All four corrected;
+  counts left for Phase 3 as written. One test asserted the false text and was
+  replaced with a stronger check of the same intent.
+- **`lychee` is not installed on the development machine**, so its acceptance
+  was checked by resolving every relative Markdown link outside `docs/plans/`
+  (26, none broken) plus every code-side doc reference (13, all resolving).
+  `lychee` itself first runs when Phase 7 wires it.
+
+`mypy` was added and reports 17 errors, nearly all unchecked `Optional`s;
+the 13 dangling references are resolved with the 10/1/2 split exactly as
+specified above.
+
 ### Phase 3 — vendor extraction
 Ahead of lockfiles and containers, because both bake in the vendored engine.
 - **Provenance spike first.** The file cites only a bioRxiv DOI. **Trigger for

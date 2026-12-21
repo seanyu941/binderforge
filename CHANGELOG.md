@@ -32,8 +32,11 @@ default, a moved path, a new required step — not every commit.
 - `verify_layout.sh` permits a module-scope `import torch` in
   `design/esmfold2.py` only, down from three modules, which is the rule the
   repo documents.
-- `env/design_bouchet.sh` no longer tells you to paste your design code over
-  `design/engine.py`, which is binderforge's own adapter.
+- The design engine is described as what it is: `design/esmfold2.py` ships
+  with binderforge, vendored under MIT. `engine.py`, its missing-engine error
+  and `env/design_bouchet.sh` said it was your own code to paste in, and the
+  last told you to paste it over `design/engine.py`, binderforge's adapter.
+  A missing engine now reads as a damaged checkout, with the restore command.
 
 ### Fixed
 
