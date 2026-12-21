@@ -4,6 +4,8 @@ import pytest
 
 from binderforge import ids
 
+pytestmark = pytest.mark.unit
+
 
 def test_run_id_roundtrip():
     rid = ids.new_run_id(

@@ -16,11 +16,15 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
 from binderforge import preflight
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.schedulers.protocol import JobSpec, State
 from binderforge.schedulers.slurm_sched import build_script
 from binderforge.stages import Stage, build_plan
+
+pytestmark = pytest.mark.integration
 
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 

@@ -19,6 +19,8 @@ from binderforge.schedulers.slurm_sched import SlurmScheduler
 from binderforge.settings import Settings
 from binderforge.units import parse_size
 
+pytestmark = pytest.mark.integration
+
 # ------------------------------------------------------------ the settings bug
 
 def test_design_host_memory_is_not_sized_from_vram():

@@ -8,6 +8,8 @@ import pytest
 from binderforge import runs
 from binderforge.errors import NotFoundError, StateError
 
+pytestmark = pytest.mark.integration
+
 
 def test_allocate_creates_full_skeleton(tmp_path):
     rd = runs.allocate(tmp_path, "1mkc")

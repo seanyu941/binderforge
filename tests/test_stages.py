@@ -10,6 +10,8 @@ from binderforge.stages import (
     parse_stage,
 )
 
+pytestmark = pytest.mark.unit
+
 
 def test_stage_numbers_are_sequential():
     assert [s.number for s in all_stages()] == list(range(1, 8))

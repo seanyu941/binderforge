@@ -17,6 +17,8 @@ import pytest
 
 from binderforge import preflight, runs
 
+pytestmark = pytest.mark.integration
+
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 ENGINE_SRC = (Path(__file__).resolve().parent.parent
               / "src" / "binderforge" / "design" / "esmfold2.py")

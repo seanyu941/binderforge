@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+pytestmark = pytest.mark.integration
+
 SCRIPT = Path(__file__).resolve().parent.parent / "env" / "migrate_home_to_project.sh"
 
 pytestmark = pytest.mark.skipif(

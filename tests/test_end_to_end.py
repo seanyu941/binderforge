@@ -24,6 +24,8 @@ from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.settings import Settings
 from binderforge.targets.resolver import Target
 
+pytestmark = pytest.mark.integration
+
 SRC = str(Path(__file__).resolve().parent.parent / "src")
 
 TARGET = Target(id="rcsb:1mkc:1", label="1mkc", sequence="MKTVRQERLK" * 12,

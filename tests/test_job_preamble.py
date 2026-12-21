@@ -26,6 +26,8 @@ import pytest
 from binderforge import runs
 from binderforge.targets.resolver import Target
 
+pytestmark = pytest.mark.integration
+
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 SRC = Path(__file__).resolve().parent.parent / "src"
 

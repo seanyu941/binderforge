@@ -12,6 +12,8 @@ from binderforge.settings import Settings
 from binderforge.stages import Stage
 from binderforge.targets.resolver import Target
 
+pytestmark = pytest.mark.integration
+
 TARGET = Target(id="rcsb:1mkc:1", label="1mkc", sequence="MKTVRQERLK" * 12,
                 source="RCSB 1mkc", pdb_id="1mkc", entity_id=1)
 

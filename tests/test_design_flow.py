@@ -7,6 +7,8 @@ from binderforge.errors import StateError, UserError
 from binderforge.settings import Triage
 from binderforge.targets.resolver import Target
 
+pytestmark = pytest.mark.unit
+
 RUN_ID = "1mkc_20260822_141203_a3f21b9c"
 TARGET = Target(id="rcsb:1mkc:1", label="1mkc", sequence="MKTVRQERLK" * 5,
                 source="RCSB 1mkc")

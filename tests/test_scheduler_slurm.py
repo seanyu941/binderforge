@@ -17,6 +17,8 @@ from binderforge.schedulers.slurm_sched import (
     parse_sacct,
 )
 
+pytestmark = pytest.mark.integration
+
 
 class FakeRunner:
     """Records commands and replays canned results."""
