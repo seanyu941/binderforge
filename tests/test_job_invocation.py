@@ -262,13 +262,12 @@ def test_missing_binderforge_gives_an_actionable_error(tmp_path):
     assert "module purge" in out.stderr or "--export=NONE" in out.stderr
 
 
-@requires_posix_paths
 @requires_posix_shell
 def test_repo_src_is_added_to_pythonpath(tmp_path):
     out = _harness(tmp_path, 'bf_core_python\necho "PP=$PYTHONPATH"',
                    {"BINDERFORGE_PYTHON": _sys.executable})
     assert out.returncode == 0, out.stderr
-    assert str(JOBS.parent / "src") in out.stdout
+    assert sh_path(JOBS.parent / "src") in out.stdout
 
 
 def test_design_env_purges_inherited_modules():
@@ -341,7 +340,6 @@ def test_preflight_quiet_when_pythonpath_unset(monkeypatch):
                    for p in preflight.check_module_contamination())
 
 
-@requires_posix_paths
 @requires_posix_shell
 def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     """An inherited PYTHONPATH must not survive into the job."""
@@ -359,7 +357,7 @@ def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "/apps/" not in out.stdout.split("FINAL=")[1], \
         "the inherited module tree survived into the job"
-    assert str(JOBS.parent / "src") in out.stdout
+    assert sh_path(JOBS.parent / "src") in out.stdout
     assert "dropping inherited PYTHONPATH" in out.stdout, "should say what it dropped"
 
 
