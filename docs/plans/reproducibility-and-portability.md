@@ -1,10 +1,11 @@
 # binderforge: reproducibility, portability, and structure work plan
 
-**Revision 4.** Three cold reads by plan auditors with no context: NOT READY
-(12 blockers), NOT READY (6), READY WITH NOTES (11, of which 4 near-blockers).
-Every correction verified against the repo and applied. Revision 4 closes the
-11 notes, renumbers the phases into execution order, and splits Phase 1.
-Audit history at the end.
+**Revision 5.** Four cold reads by plan auditors with no context: NOT READY
+(12 blockers), NOT READY (6), then READY WITH NOTES twice (11 notes, then 12).
+Every correction verified against the repo and applied. The loop is closed;
+execution begins at Phase 1. Three statements this plan previously made about
+current code were false and are retracted in place rather than quietly fixed —
+see the Key specifications section and the audit history at the end.
 
 ## Scope
 
@@ -14,7 +15,7 @@ now and carry `schema_version` from first write.
 
 ## What I read
 
-All 96 tracked files: `src/binderforge/**` (47 `.py`, 40 excluding
+All tracked files (96 at audit time, 109 now that the agents and this plan are committed): `src/binderforge/**` (47 `.py`, 40 excluding
 `__init__.py`), `jobs/`, `env/`, `docs/`, `tests/` (20 files, **494
 collected**), `pyproject.toml`, `verify_layout.sh`.
 
@@ -195,34 +196,76 @@ be written per task. Phase 8's resume depends on this distinction.
 Revision 3 published a *count* of site-token matches; three auditors have now
 shown counts are the thing that rots. **Publish the rule, not the number.**
 
-**Site-token regex** (case-insensitive, evaluated over tracked files in
-`src/`, `jobs/`, `env/`, `docs/`, excluding `docs/sites/` and `.claude/`):
+**Site-token regex** (case-insensitive, `--include='*.py' --include='*.sh'
+--include='*.sbatch' --include='*.md'` over tracked files in `src/`, `jobs/`,
+`env/`, `docs/`, excluding `docs/sites/` **and `docs/plans/`**):
 
 ```
 \b(yale|bouchet|mccleary|grace|ycrc|getquota|slurm_checkup|gpu_h200|palmer|roberts)\b
-|pi_[a-z0-9]+|/vast/|/gpfs/|\$HOME/project
+|(?<![a-z_])pi_[a-z0-9]+|/vast/|/gpfs/|\$HOME/project
+|^\s*\w*partition\w*:?\s*str\s*=\s*"(day|week|gpu|gpu_devel|gpu_h200|mpi|scavenge)"
 ```
+
+Three corrections the fourth audit forced, each verified:
+
+- **`pi_[a-z0-9]+` was unanchored and matched `apply_pi_filter`**
+  (`settings.py:338`, `triage.py:41`). Under the severity rule below a field
+  name is a *value*, so the sweep would have failed permanently on
+  `BINDERFORGE_TRIAGE_APPLY_PI_FILTER`, a documented public env var that
+  cannot be renamed away. Hence the negative lookbehind.
+- **The rule missed tokens the defect list itself cites.** Defect 15 names
+  `settings.py:146`, which is `partition: str = "day"` — invisible to the old
+  pattern. Rule and list disagreed in both directions. Hence the third clause.
+- **`docs/plans/` must be excluded**, or the invariant test flags this very
+  document: it lives under `docs/` and contains 11 hits.
 
 Two severities: an occurrence in a **value or user-facing string fails**; one
 in a **comment or docstring warns** and is listed. This is why
-`design/planner.py:99` is a blocker and `runs.py:43` is not. The invariant
-test records the current baseline rather than asserting a count — a
-case-sensitive sweep gives 18 and a case-insensitive one ~34, and revision 3's
-"27" matched neither.
+`design/planner.py:99` is a blocker and `runs.py:43` is not. **The test
+records the current baseline rather than asserting a count.** Revision 4
+quoted "18 case-sensitive, ~34 insensitive" as the calibration; the fourth
+audit reproduced neither over the stated scope, getting 24 and 56. The figures
+are dropped rather than corrected — publishing a count is the habit this
+section exists to break.
+
+**Vendored change count — the rule, not the number.** The count has been wrong
+in four consecutive revisions (four, five, seven, and revision 4's "eight
+places" contradicted by its own ten-item list). It is not corrected again
+here. Instead: **`vendor/patches/manifest.json` is the authoritative
+enumeration**, and every prose mention becomes a pointer to it rather than a
+number. Note that `CONTRIBUTING.md:30` — "all four `BINDERFORGE PATCH`
+markers" — **stays true** after any correction, because there really are four
+markers; the larger figure counts markers plus removals. A blind
+find-and-replace there would introduce a new error.
 
 **Relocation scope (Phase 4):** values and user-facing strings move to the
 site profile. Docstrings are reworded opportunistically and only warned on.
 
 **Schemas (Phase 6), enumerated:** `manifest.json`, `target.json`,
 `design/plan.json`, `screen/candidates.json`, and the three `.env` contracts
-(`run.env`, `design.env`, `screen.env`). `results/scores.csv` is validated by
-`pandera` in `fold/score_cli.py:32`, which is the only writer — `runs.py`
-never touches it.
+(`run.env`, `design.env`, `screen.env`).
+
+`results/scores.csv` gets column validation at `fold/score_cli.py:32`, its only
+writer (`api/service.py:199` only reads; `runs.py` never touches it).
+**Revision 4 said this was "validated by `pandera`" in the present tense.
+`pandera` does not exist anywhere in this repo — not in any module, not in
+`pyproject.toml`, not in a lockfile. I invented it.** Adding it is a new
+dependency decision this bullet now owns: either take `pandera` as a `dev`
+extra, or assert the column set and dtypes by hand in ~20 lines. **Recommend
+by hand** — one more dependency on a login node to check seven column names is
+a poor trade.
 
 **Weight verification (Phase 6):** `fold/weights.verify_digests()`, called
-from `preflight.run()`, which `pipeline.submit()` already consults before
-`build_job_specs`. "Before any GPU allocation" is thereby a location, not a
-hope.
+from `preflight.run()`. **Revision 4 claimed `pipeline.submit()` "already
+consults" preflight, making this "a location, not a hope". That was false:**
+`pipeline.py:25` imports only `Problem, fatal`, and `submit()` acts on a
+caller-supplied list. The real call sites are `api/service.py:87` and `:130`,
+and `:130` is guarded by `if not skip_preflight:` (`:125`) — an explicit
+bypass. So the honest guarantee is "the API layer verifies digests unless
+asked not to". Two consequences: name `service.create_run()` as the call site,
+and keep the check **graded** — `preflight` deliberately does not block an
+MSA-only or design-only run for lacking AF3 weights it will never load, and a
+digest check that blocks those runs would contradict that design.
 
 **AF3 weight-load instrumentation (Phase 8):** one `bf_log` line per
 `bf_load_af3` invocation, counted from the stage log, plus an
@@ -248,18 +291,33 @@ reordering, which guaranteed someone would eventually read them in file order.
 Two pull requests, per the third auditor: the instrument needed before
 anything else is the *classification*, not a green suite.
 
-**PR 1a — classify.** Begins with `pip install -e '.[dev,parquet]'` **and a
-re-measure**: 2 of the 70 failures are `ModuleNotFoundError: No module named
-'Bio'`, and `biopython>=1.81` is a declared core dependency
-(`pyproject.toml:16`). That is an un-provisioned dev environment, not a
-platform artefact, so the real POSIX count is currently unknown. Then a
-written table of all 70 by category. Known tallies: **4** `WinError 1314`
-(symlink privilege), **6** `generator raised StopIteration` (a
-`_pytest.capture` interaction), 9 assertion failures at `test_runs.py:58,68`,
-`test_resource_limits.py:243,293,313,323,383,431`, `test_pipeline.py:93`,
-leaving ~49 shell-shelling path failures.
-- **Acceptance:** `docs/audits/test-triage.md` classifies every one of the 70,
-  and each real product defect has a GitHub issue labelled `test-triage`.
+**PR 1a — classify.** Two preparatory steps first, both from the fourth audit:
+**land `.gitignore` and delete the eight existing `__pycache__/` directories
+before measuring** (pulled out of Phase 2 — the measurement is otherwise taken
+on a dirtier tree than CI will see, and at least one later acceptance grep
+returns binary matches from those directories); then
+`pip install -e '.[dev,parquet]'` **and re-measure**, since 2 of the 70
+failures are `ModuleNotFoundError: No module named 'Bio'` and
+`biopython>=1.81` is a declared core dependency (`pyproject.toml:16`). That is
+an un-provisioned dev environment, not a platform artefact, so the real POSIX
+count is unknown until this runs.
+
+Then a written table of every failure, **classified by observable signature,
+not by symptom** — revision 4's categories were not disjoint, since a bash
+subprocess failing on Windows surfaces *as* `assert out.returncode == 0`:
+- *shell-path artefact*: stderr shows a Windows path handed to `bash`, or
+  `/bin/sh: not found`
+- *privilege artefact*: `OSError: [WinError 1314]` (4 known)
+- *harness interaction*: `RuntimeError: generator raised StopIteration`
+  (6 known, a `_pytest.capture` interaction)
+- *real defect*: the process ran to completion and the asserted value was
+  wrong
+- **Acceptance:** `docs/audits/test-triage.md` classifies every failure in the
+  post-install re-measure and records the before/after counts; every failure
+  classified as an artefact **names the platform capability it needs**; every
+  real defect has a GitHub issue labelled `test-triage`. (The capability
+  clause is what stops this being self-certifying — revision 4's wording could
+  be satisfied by classifying all 70 as artefacts and filing nothing.)
 
 **PR 1b — quiet.** `tests/conftest.py` with a POSIX-shell fixture; markers.
 - Real product defects get `xfail(strict=True, reason="#NN")`, **which counts
@@ -268,50 +326,82 @@ leaving ~49 shell-shelling path failures.
   satisfy neither.
 - Every test carries exactly one of `unit`/`integration`, enforced by a
   collection test; `slurm`, `gpu`, `slow` are additive, with `--runslow`.
-- **Acceptance:** on this Windows machine, green, xfailed or skipped, with
-  every **newly added** skip naming the capability it lacks. (The 28 existing
-  skips already name theirs: 27 are one `rsync`/`/dev/shm` guard in
-  `test_migration_script.py`, 1 is "could not import 'torch'".) A Linux run
-  waits for Phase 7, where CI arrives.
+- **Also land a minimal `.github/workflows/ci.yml`** — ruff plus pytest on
+  ubuntu only. The fourth audit's argument: Phases 4, 5 and 6 are the three
+  largest and would otherwise all merge with no cross-OS signal at all, on the
+  strength of a Windows-local suite. One file now, grown in Phase 7, changes
+  the risk profile of all three.
+- **Acceptance:** on a Windows developer machine with developer mode off
+  (which is what makes the 4 symlink failures reproducible), green, xfailed or
+  skipped, with every **newly added** skip naming the capability it lacks.
+  (The 28 existing skips already name theirs: 27 are one `rsync`/`/dev/shm`
+  guard in `test_migration_script.py`, 1 is "could not import 'torch'".) Plus
+  the ubuntu CI job green.
 
 ### Phase 2 — make the repo honest
-- `.gitignore` (`runs/`, `models/`, `cache/`, `*.sif`, **`__pycache__/`**),
-  `.gitattributes`, `CHANGELOG.md`, `.pre-commit-config.yaml`, `Makefile`,
-  stub `config/sites/bouchet.toml`, `docs/decisions/` with an ADR template,
-  **and a PR template carrying the preserve-list** — the mechanism revision 3
-  assumed without providing.
+`.gitignore` has moved ahead of PR 1a; the rest stays here.
+- `.gitattributes` (`* text=auto`, plus `*.sh *.sbatch text eol=lf` — a CRLF
+  job script fails on Linux with a confusing `\r: command not found`),
+  `CHANGELOG.md`, `.pre-commit-config.yaml`, `Makefile`, `docs/decisions/`
+  with an ADR template **numbered from 0001**, **and a PR template carrying
+  the preserve-list** — the mechanism revision 3 assumed without providing.
+- `config/sites/bouchet.toml` as a stub with its real contents deferred: it
+  has no consumer until Phase 4, so it holds only the partition, account and
+  root-path keys Phase 4 will read.
 - **`[tool.mypy]`, non-strict, beside the existing `[tool.ruff]` at
   `pyproject.toml:49–56`** (defect 13, which revision 3 assigned to this phase
   without a bullet). Version handling is wholly Phase 7; defect 6 is not
   claimed here.
-- Write `docs/porting.md` (the engine/adapter contract; receives 11 of the 13
-  references unchanged) and `docs/vendoring.md` (the re-vendor procedure;
-  receives `verify_layout.sh:68` only). No test changes needed —
-  `test_failure_visibility.py:39`'s assertion stays valid.
-- Fix `design/engine.py:49–51`. **Also `engine.py:4` and `:52`**, which carry
-  the patch count and sit outside the range revision 3 scheduled.
-  `docs/design-engine.md:117` is left to Phase 3, which rewrites that section.
+- Write `docs/porting.md` (the engine/adapter contract) and
+  `docs/vendoring.md` (the re-vendor procedure). The split, corrected —
+  revision 4 said porting.md took "11 of the 13" while also giving
+  `verify_layout.sh:68` to vendoring.md, double-counting it:
+  **porting.md receives 10**, vendoring.md receives `verify_layout.sh:68`,
+  **and the two `PATCHES.md` references (`settings.py:223`,
+  `tests/test_settings.py:29`) are repointed at `docs/vendoring.md`** — revision
+  4 counted them in the 13 but never said where they land, and `PATCHES.md` is
+  never created. `test_failure_visibility.py:39`'s assertion stays valid.
+- Fix **only the provenance sentence** in `design/engine.py:49–51`. All
+  count-bearing text — `engine.py:4`, `engine.py:52` — moves to Phase 3,
+  because Phase 2 cannot write a number Phase 3 has not yet re-derived.
+  Revision 4 scheduled both, in that order, which was incoherent.
+  `docs/design-engine.md:117` is also Phase 3's.
 - Fix the torch rule in all five locations to one wording: "module-scope
   `import torch` is permitted only in `src/binderforge/design/esmfold2.py`;
   imports inside functions are unrestricted."
 - Commit `lychee` config for the offline link check, so Phase 7 only wires it.
-- **Acceptance:** `git check-ignore -q runs models cache __pycache__` succeeds
-  with those paths created (revision 3's `git clean -fdxn` clause was vacuous
-  — `models/` does not exist in a fresh checkout, so it passed either way);
-  `lychee --offline '**/*.md'` clean; `grep -rn "only module.*torch" src/`
-  returns one wording.
+- **Acceptance:** `lychee --offline '**/*.md'` clean;
+  `grep -rn --include='*.py' --include='*.md' "module-scope \`import torch\`"
+  src docs CONTRIBUTING.md` returns five identical sentences, and each old
+  wording returns zero. **Revision 4's check was
+  `grep -rn "only module.*torch" src/`, which its own prescribed replacement
+  text cannot match** — the new wording puts "only" after "module-scope", so a
+  correct fix returned zero and a reviewer would read that as failure. It also
+  searched only `src/`, while three of the five locations are
+  `CONTRIBUTING.md`, `docs/architecture.md` and `verify_layout.sh`.
+  (`.gitignore` acceptance moved to PR 1a with the file.)
 
 ### Phase 3 — vendor extraction
 Ahead of lockfiles and containers, because both bake in the vendored engine.
-- **Provenance spike first.** The file cites only a bioRxiv DOI. If upstream
-  is unrecoverable, the fallback is `vendor/baseline-v0` **produced by
-  reverse-applying the patch set**, so `--check` still runs forward and still
-  proves something. (Revision 3's fallback froze the already-patched file,
-  which would have made baseline + patches ≠ shipped file and reduced the
-  check to a tautology.)
-- **Re-derive the change count from `esmfold2.py:30–43` before writing any
-  patch** — four markers plus three removals is the current reading, and the
-  count has been wrong twice.
+- **Provenance spike first.** The file cites only a bioRxiv DOI. **Trigger for
+  the fallback, which revision 4 left undefined: if the upstream file is not
+  identified within one working day of searching the DOI, the Biohub `esm`
+  history and the authors' repository, take it.** The fallback is
+  `vendor/baseline-v0` **produced by reverse-applying the patch set**, so
+  `--check` still runs forward and still proves something. (Revision 3's
+  fallback froze the already-patched file, which would have made
+  baseline + patches ≠ shipped file and reduced the check to a tautology.)
+- **Re-derive the change count from `esmfold2.py:30–44` and write it to
+  `vendor/patches/manifest.json`, which becomes the single authoritative
+  enumeration.** Then replace every prose mention with a pointer rather than a
+  number — the count has now been wrong in four consecutive revisions, and
+  revision 4's own list of "eight places" named ten while the repo holds at
+  least thirteen lines across nine files, including `CONTRIBUTING.md:30`,
+  `env/design_bouchet.sh:390`, `verify_layout.sh:68` and
+  `test_engine_adapter.py:247`. Mind that `CONTRIBUTING.md:30` ("all four
+  `BINDERFORGE PATCH` markers") stays true, and that `preflight.py:547`
+  references *Patch 3* as an identifier, not a total — neither should be
+  rewritten.
 - `vendor/patches/*.patch` generated by `git diff --no-index` at `-p1`, apply
   order fixed in `vendor/patches/manifest.json`, which is **the one place**
   the set is enumerated and is read by `preflight.py:543` and the Phase 7
@@ -339,6 +429,14 @@ Ahead of lockfiles and containers, because both bake in the vendored engine.
   regex zero times in any value or user-facing string.
 
 ### Phase 5 — containers and Kubernetes
+**Split into 5a and 5b.** The fourth audit counted seven distinct workstreams
+under one acceptance, with the `SLURM_* → BF_TASK_ID` rename load-bearing
+across every job script. **5a** is containers, the AF3 stub and the
+task-variable abstraction, with acceptance "the Bouchet pilot completes
+unchanged". **5b** is the Kubernetes backend and preemption, with acceptance
+"the pilot completes on `kind`". 5a must leave Bouchet working before 5b
+touches scheduling.
+
 - `containers/{core,design,fold}`, digest-pinned on GHCR. AF3 parameters
   bind-mounted, never baked — they are licensed to a named requester.
 - **AF3 stub** at `tests/stubs/af3/`: emits a minimal
@@ -438,9 +536,16 @@ Ahead of lockfiles and containers, because both bake in the vendored engine.
   listed in the PR body and either migrated or justified, and
   `grep -rn '\.pdb' src/` returns only the justified set.
 - `docs/results-schema.md` as a data dictionary.
+- **A design-engine stub at `tests/stubs/design/`**, which revision 4's golden
+  run silently required and nothing created: the only stub named anywhere was
+  `tests/stubs/af3/` (Phase 5a), and the golden run explicitly has no AF3. It
+  emits deterministic sequences and critic rows for a fixed seed.
 - **Golden run, CPU-only:** one 60-aa target, 8 stubbed designs; *exact* on
-  triage selection membership and ranking order, ±0.01 on carried floats. No
-  AF3, no GPU, no licence.
+  triage selection membership and ranking order; **±0.01 on
+  `selection_score`** specifically — revision 4 said "carried floats", and per
+  defect 39 `design_score`, `selection_score` and `ranking_score` are three
+  different things, so the tolerance has to name one. No AF3, no GPU, no
+  licence.
 - ADRs: bespoke orchestrator; design does not wait for the MSA; arrays never
   submit loops; identity is a minted id.
 - **Acceptance:** a pilot report distinguishes designs from controls; the
@@ -525,4 +630,27 @@ already decided it. It is decided: keep it, write the ADR.)
   dependency, Tier 3 acceptance, enumerated schemas, weights call site,
   orchestrator question collapsed. Renumbered to execution order; split Phase
   1 into classify and quiet.
-- **Rev 4** — awaiting a fresh cold read.
+- **Rev 4** — **READY WITH NOTES**, 12 notes. Second consecutive READY, and
+  the loop was stopped here deliberately: the remaining defects sat in one
+  section written fresh for rev 4, and a fifth round would have cost another
+  35 minutes finding the same class. Three statements about current code were
+  simply false and are retracted in place: **`pandera` does not exist in this
+  repo** — invented, present tense, with a line number; **`pipeline.submit()`
+  does not consult `preflight.run()`** (`pipeline.py:25` imports only
+  `Problem, fatal`; the real call is `api/service.py:130`, behind
+  `skip_preflight`); and **the published regex's `pi_[a-z0-9]+` matched
+  `apply_pi_filter`**, which under its own severity rule would have failed
+  permanently on a public env var. Also applied: the regex missed the
+  partition vocabulary defect 15 itself cites; `docs/plans/` had to be
+  excluded or the test flags this document; the Phase 2 acceptance grep could
+  not match its own prescribed wording and searched only `src/`; the
+  porting/vendoring split double-counted `verify_layout.sh:68` and orphaned
+  the two `PATCHES.md` references; Phase 2 and Phase 3 both wrote the patch
+  count, in that order; the Phase 3 fallback had no trigger; Phase 5 was seven
+  workstreams under one acceptance; the golden run needed a design stub
+  nothing created; `verify_layout.sh` omits 23 tracked files once the 20 in
+  `tests/` are counted, not three; and the tree is now 109 tracked files, not
+  96, since the agents and this plan were committed. The vendored change count
+  is **not** corrected a fifth time — `vendor/patches/manifest.json` becomes
+  authoritative and every prose mention becomes a pointer.
+- **Rev 5** — current. Loop closed; execution begins at Phase 1.
