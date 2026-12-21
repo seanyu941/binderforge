@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import sh_path
+from _platform import requires_posix_shell, sh_path
 from binderforge import runs
 from binderforge.errors import NotFoundError, StateError
 
@@ -53,6 +53,7 @@ def test_env_file_roundtrip(tmp_path):
     assert back["ACCOUNT"] == ""
 
 
+@requires_posix_shell
 def test_env_file_quotes_dangerous_values(tmp_path):
     """A label reaches this file from user input; it must not become shell code."""
     p = tmp_path / "run.env"
@@ -68,6 +69,7 @@ def test_env_file_quotes_dangerous_values(tmp_path):
     assert out.stdout == evil
 
 
+@requires_posix_shell
 def test_env_file_survives_spaces_and_newlines_in_paths(tmp_path):
     p = tmp_path / "run.env"
     runs.write_env_file(p, {"DIR": "/a path/with spaces"})

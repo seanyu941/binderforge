@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from _platform import sh_path
+from _platform import requires_posix_shell, sh_path
 from binderforge import ids, runs
 from binderforge.api import Service
 from binderforge.fold import screening
@@ -25,7 +25,9 @@ from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.settings import Settings
 from binderforge.targets.resolver import Target
 
-pytestmark = pytest.mark.integration
+# Every test here drives LocalScheduler, which runs each stage as
+# `bash <script>` by design (local_sched.py:57-59).
+pytestmark = [pytest.mark.integration, requires_posix_shell]
 
 SRC = str(Path(__file__).resolve().parent.parent / "src")
 

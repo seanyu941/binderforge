@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_paths, sh_path
+from _platform import requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight, runs
 
 pytestmark = pytest.mark.integration
@@ -123,6 +123,7 @@ def test_success_clears_a_previous_reason(tmp_path):
     assert rd.stage_state("design") == "ok"
 
 
+@requires_posix_shell
 def test_bash_mark_and_python_read_agree(tmp_path):
     """The job script writes it; the CLI reads it. They must match."""
     rd = runs.allocate(tmp_path, "x")
@@ -139,6 +140,7 @@ def test_bash_mark_and_python_read_agree(tmp_path):
     assert "/x/y.err" in rd.failure_reason("design")
 
 
+@requires_posix_shell
 def test_bf_fail_records_prints_and_exits(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"
@@ -158,6 +160,7 @@ def test_bf_fail_records_prints_and_exits(tmp_path):
         "the reason must survive into the marker, not only the log"
 
 
+@requires_posix_shell
 def test_trap_records_something_even_on_an_unexpected_crash(tmp_path):
     """A stage that dies without calling bf_fail still says exit code and host."""
     rd = runs.allocate(tmp_path, "x")
@@ -175,6 +178,7 @@ def test_trap_records_something_even_on_an_unexpected_crash(tmp_path):
     assert rd.stage_state("design") == "failed"
 
 
+@requires_posix_shell
 def test_explicit_reason_is_not_overwritten_by_the_trap(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"

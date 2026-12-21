@@ -21,14 +21,7 @@ from __future__ import annotations
 
 import pytest
 
-from _platform import (
-    HAS_POSIX_SHELL,
-    posix_modebits_available,
-    posix_shell,
-    set_fake_home,
-    sh_path,
-    symlinks_available,
-)
+from _platform import posix_modebits_available, symlinks_available
 
 MARKERS = {
     "unit": "pure in-process Python; no subprocess, no scheduler",
@@ -78,33 +71,16 @@ def collected_kinds() -> list[tuple[str, tuple[str, ...]]]:
 
 
 # ------------------------------------------------------------- capabilities
-# Each fixture names, in its skip reason, the capability the test cannot have
+# Every gate names, in its skip reason, the capability the test cannot have
 # here. A reader of a skipped run should never have to guess.
-
-
-@pytest.fixture(scope="session")
-def bash() -> str:
-    """A POSIX shell, or skip. The suite drives jobs/*.sbatch through it."""
-    if not HAS_POSIX_SHELL:
-        pytest.skip("needs a POSIX shell (no working `bash` on PATH)")
-    return posix_shell()
-
-
-@pytest.fixture(scope="session")
-def shell_path():
-    """Render a path as a word the POSIX shell on PATH will resolve.
-
-    Identity on POSIX. On Windows it converts ``C:\\x\\y`` to the shell's own
-    spelling, because backslashes inside a shell word are escape characters and
-    the path silently becomes ``C:xy``.
-    """
-    return sh_path
-
-
-@pytest.fixture
-def fake_home(tmp_path, monkeypatch):
-    """A home directory the test owns, honoured by `Path.home()` everywhere."""
-    return set_fake_home(monkeypatch, tmp_path)
+#
+# Two of the four gates are markers in _platform.py rather than fixtures:
+# `requires_posix_shell`, because test_end_to_end needs it on `pytestmark` and
+# a fixture cannot gate a module; and `requires_posix_paths`, because os.sep is
+# a fact about the interpreter and there is nothing to probe. The two below are
+# fixtures because they are questions for the filesystem, answered where the
+# test runs. `set_fake_home` is a plain function, not a fixture, because the
+# tests that need it already have a helper of their own to call it from.
 
 
 @pytest.fixture

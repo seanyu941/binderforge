@@ -53,6 +53,16 @@ def posix_shell() -> str | None:
 
 HAS_POSIX_SHELL = posix_shell() is not None
 
+#: For the ~40 tests that run a job script, a contract file or a wrapper
+#: through a real shell -- directly, or via LocalScheduler, which invokes
+#: `bash <script>` by design. Without this they fail rather than skip on a
+#: machine with no shell at all (plain Windows without Git Bash, a stripped
+#: container), which reads as 40 broken tests instead of one absent tool.
+requires_posix_shell = pytest.mark.skipif(
+    not HAS_POSIX_SHELL,
+    reason="needs a POSIX shell (no working `bash` on PATH)",
+)
+
 
 @functools.lru_cache(maxsize=1)
 def _cygpath() -> str | None:
@@ -224,6 +234,7 @@ __all__ = [
     "posix_modebits_available",
     "posix_shell",
     "requires_posix_paths",
+    "requires_posix_shell",
     "set_fake_home",
     "sh_path",
     "symlinks_available",

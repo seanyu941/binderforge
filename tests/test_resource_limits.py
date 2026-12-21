@@ -15,7 +15,13 @@ import subprocess
 
 import pytest
 
-from _platform import make_sparse, requires_posix_paths, set_fake_home, sh_path
+from _platform import (
+    make_sparse,
+    requires_posix_paths,
+    requires_posix_shell,
+    set_fake_home,
+    sh_path,
+)
 from binderforge.schedulers.slurm_sched import SlurmScheduler
 from binderforge.settings import Settings
 from binderforge.units import parse_size
@@ -231,6 +237,7 @@ def test_worker_failure_is_software_not_config():
     assert "$2 is" in seg, "guard against reading the message as a code"
 
 
+@requires_posix_shell
 def test_bf_fail_does_not_treat_the_message_as_an_exit_code(tmp_path):
     """bf_fail <stage> <message...> -- $2 is a word, not a code."""
     import subprocess

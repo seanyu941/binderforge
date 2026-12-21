@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from _platform import sh_path
+from _platform import requires_posix_shell, sh_path
 from binderforge import pipeline, runs
 from binderforge.design import scaffold
 from binderforge.errors import NotReadyError, UserError
@@ -85,6 +85,7 @@ def test_target_json_is_written_and_readable(env):
     assert t.sequence == TARGET.sequence and t.pdb_id == "1mkc"
 
 
+@requires_posix_shell
 def test_all_three_contracts_are_valid_bash(env, tmp_path):
     s, jobs = env
     r = pipeline.submit(base_request(), s, RecordingScheduler(), jobs_dir=jobs)

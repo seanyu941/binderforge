@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_paths, sh_path
+from _platform import requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.schedulers.protocol import JobSpec, State
@@ -38,6 +38,7 @@ def test_generated_wrapper_invokes_through_bash():
     assert "\nexec /x/" not in text, "must not exec the script directly"
 
 
+@requires_posix_shell
 def test_non_executable_script_still_runs(tmp_path, posix_modebits):
     """The whole point: a script with mode 644 must still work."""
     script = tmp_path / "stage.sbatch"
@@ -61,6 +62,7 @@ def test_local_scheduler_also_ignores_the_bit(tmp_path):
     assert sched.states([job.job_id])[job.job_id] is State.SUCCESS
 
 
+@requires_posix_shell
 def test_quoting_survives_the_bash_indirection(tmp_path):
     script = tmp_path / "s.sbatch"
     script.write_text('#!/bin/bash\nprintf "%s" "$1"\n')
@@ -134,11 +136,13 @@ def test_shipped_scripts_are_executable_in_the_repo(posix_modebits):
     assert not missing, f"not executable in the repo: {missing}"
 
 
+@requires_posix_shell
 def test_every_shipped_script_parses_as_bash():
     for p in [*sorted(JOBS.glob("*.sbatch")), JOBS / "_common.sh"]:
         assert subprocess.run(["bash", "-n", str(p)]).returncode == 0, p
 
 
+@requires_posix_shell
 def test_shipped_scripts_reject_a_missing_run_dir():
     """_common.sh must fail cleanly rather than acting on an empty path."""
     out = subprocess.run(["bash", str(JOBS / "04_triage.sbatch")],
@@ -209,6 +213,7 @@ def _harness(tmp_path, body: str, env: dict | None = None):
                           capture_output=True, text=True)
 
 
+@requires_posix_shell
 def test_bf_core_python_uses_the_recorded_interpreter(tmp_path):
     out = _harness(tmp_path, 'bf_core_python\necho "PICKED=$BF_PY"',
                    {"BINDERFORGE_PYTHON": _sys.executable})
@@ -216,6 +221,7 @@ def test_bf_core_python_uses_the_recorded_interpreter(tmp_path):
     assert f"PICKED={_sys.executable}" in out.stdout
 
 
+@requires_posix_shell
 def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path, symlinks):
     """The failure mode a module Python earlier on PATH."""
     fake_bin = tmp_path / "fakemod" / "bin"
@@ -243,6 +249,7 @@ def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path, symlinks):
     assert "wrong interpreter" not in out.stderr
 
 
+@requires_posix_shell
 def test_missing_binderforge_gives_an_actionable_error(tmp_path):
     """Not a bare ModuleNotFoundError from an interpreter nobody chose."""
     fake = tmp_path / "python"
@@ -256,6 +263,7 @@ def test_missing_binderforge_gives_an_actionable_error(tmp_path):
 
 
 @requires_posix_paths
+@requires_posix_shell
 def test_repo_src_is_added_to_pythonpath(tmp_path):
     out = _harness(tmp_path, 'bf_core_python\necho "PP=$PYTHONPATH"',
                    {"BINDERFORGE_PYTHON": _sys.executable})
@@ -334,6 +342,7 @@ def test_preflight_quiet_when_pythonpath_unset(monkeypatch):
 
 
 @requires_posix_paths
+@requires_posix_shell
 def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     """An inherited PYTHONPATH must not survive into the job."""
     run_dir = tmp_path / "run"

@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from _platform import requires_posix_shell
 from binderforge.errors import ExternalError
 from binderforge.schedulers.protocol import (
     Dependency,
@@ -73,6 +74,7 @@ def test_parse_sacct_empty():
 
 # ------------------------------------------------------------ script render
 
+@requires_posix_shell
 def test_build_script_is_valid_bash(tmp_path):
     spec = JobSpec(
         name="bforge-msa", script=Path("/x/01_msa.sbatch"), args=[str(tmp_path)],
@@ -95,6 +97,7 @@ def test_build_script_array_uses_array_log_pattern(tmp_path):
     assert "%A_%a" in text
 
 
+@requires_posix_shell
 def test_build_script_quotes_arguments(tmp_path):
     spec = JobSpec(name="j", script=Path("/x/s.sbatch"),
                    args=["/a path/with spaces", 'evil"; rm -rf /'])
@@ -155,6 +158,7 @@ def test_submit_failure_is_explained():
         SlurmScheduler(runner=r).submit(JobSpec(name="j", script=Path("/x")))
 
 
+@requires_posix_shell
 def test_submit_writes_script_when_dir_given(tmp_path):
     r = FakeRunner([(0, "1\n", "")])
     s = SlurmScheduler(runner=r, script_dir=tmp_path)
