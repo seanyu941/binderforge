@@ -3,6 +3,7 @@ import subprocess
 
 import pytest
 
+from _platform import sh_path
 from binderforge import pipeline, runs
 from binderforge.design import scaffold
 from binderforge.errors import NotReadyError, UserError
@@ -90,7 +91,7 @@ def test_all_three_contracts_are_valid_bash(env, tmp_path):
     for name in ("run.env", "design.env", "screen.env"):
         p = r.run_dir / name
         assert p.exists(), name
-        out = subprocess.run(["bash", "-c", f"set -euo pipefail; source {p}"],
+        out = subprocess.run(["bash", "-c", f"set -euo pipefail; source {sh_path(p)}"],
                              capture_output=True, text=True)
         assert out.returncode == 0, f"{name}: {out.stderr}"
 
@@ -242,9 +243,11 @@ def test_design_is_not_blocked_behind_the_msa(env):
     s, jobs = env
     sched = RecordingScheduler()
     pipeline.submit(base_request(), s, sched, jobs_dir=jobs)
-    design = next(sp for sp in sched.specs if "-design-" in sp.name)
+    design = next((sp for sp in sched.specs if "-design-" in sp.name), None)
+    assert design is not None, [sp.name for sp in sched.specs]
     assert design.depends_on == []
-    prepare = next(sp for sp in sched.specs if "-prepare-" in sp.name)
+    prepare = next((sp for sp in sched.specs if "-prepare-" in sp.name), None)
+    assert prepare is not None, [sp.name for sp in sched.specs]
     assert len(prepare.depends_on) == 2, "the halves rejoin at prepare"
 
 
@@ -253,7 +256,8 @@ def test_modal_backend_uses_proxy_job_not_an_array(env):
     s = s.with_overrides(design={"backend": "modal"})
     sched = RecordingScheduler()
     pipeline.submit(base_request(n_designs=60), s, sched, jobs_dir=jobs)
-    design = next(sp for sp in sched.specs if "-design-" in sp.name)
+    design = next((sp for sp in sched.specs if "-design-" in sp.name), None)
+    assert design is not None, [sp.name for sp in sched.specs]
     assert design.array is None, "the Modal proxy is one job, not an array"
     assert design.script.name == "03_design_modal.sbatch"
     # and the graph is otherwise unchanged

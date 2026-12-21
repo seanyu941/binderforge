@@ -30,6 +30,8 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+import pytest
+
 WINDOWS = os.name == "nt"
 
 
@@ -168,6 +170,22 @@ def posix_modebits_available() -> bool:
         return bool(p.stat().st_mode & stat.S_IXUSR)
 
 
+# --------------------------------------------------------------- path syntax
+# Probed capabilities get a fixture; this one is a compile-time fact about the
+# interpreter, so it is a marker. The tests behind it compare a POSIX literal
+# -- '/apps/software/...', or the repo root as bash spells it -- against a
+# constructed `Path`. On Windows `str(Path("/apps/x"))` is '\\apps\\x' and
+# `pwd` reports '/c/...', so neither side can be made to match the other
+# without changing what the test asserts. They run on POSIX, including CI.
+
+requires_posix_paths = pytest.mark.skipif(
+    os.sep != "/",
+    reason="needs POSIX path syntax (os.sep == '/'): a POSIX literal such as "
+           "'/apps/...' stringifies as '\\apps\\...' here, and the shell spells "
+           "the repo root '/c/...', so the comparison cannot hold",
+)
+
+
 # ------------------------------------------------------------- sparse files
 
 def make_sparse(path, size: int) -> None:
@@ -205,6 +223,7 @@ __all__ = [
     "make_sparse",
     "posix_modebits_available",
     "posix_shell",
+    "requires_posix_paths",
     "set_fake_home",
     "sh_path",
     "symlinks_available",

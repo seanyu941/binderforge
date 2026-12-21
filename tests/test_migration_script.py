@@ -16,14 +16,15 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.integration
-
 SCRIPT = Path(__file__).resolve().parent.parent / "env" / "migrate_home_to_project.sh"
 
-pytestmark = pytest.mark.skipif(
-    not shutil.which("rsync") or not Path("/dev/shm").is_dir(),
-    reason="needs rsync and a second device (/dev/shm) to be meaningful",
-)
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(
+        not shutil.which("rsync") or not Path("/dev/shm").is_dir(),
+        reason="needs rsync and a second device (/dev/shm) to be meaningful",
+    ),
+]
 
 
 def run(home: Path, *args, expect_ok: bool = True):

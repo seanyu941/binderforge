@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from _platform import sh_path
 from binderforge import runs
 from binderforge.errors import NotFoundError, StateError
 
@@ -19,8 +20,14 @@ def test_allocate_creates_full_skeleton(tmp_path):
     assert rd.run_id.startswith("1mkc_")
 
 
+@pytest.mark.slow
 def test_allocate_is_atomic_under_concurrency(tmp_path):
-    """Two processes allocating at the same instant must not share a directory."""
+    """Two processes allocating at the same instant must not share a directory.
+
+    Marked slow on measurement, not on suspicion: 4-12s, all of it spawning
+    twelve interpreters. It is the only test in the suite whose cost is
+    intrinsic rather than a platform artefact.
+    """
     src = str(Path(__file__).parent.parent / "src")
     code = (
         f"import sys; sys.path.insert(0, {src!r});"
@@ -54,7 +61,7 @@ def test_env_file_quotes_dangerous_values(tmp_path):
     assert runs.read_env_file(p)["LABEL"] == evil
     # And bash itself must agree with our parser.
     out = subprocess.run(
-        ["bash", "-c", f'set -euo pipefail; source {p}; printf "%s" "$LABEL"'],
+        ["bash", "-c", f'set -euo pipefail; source {sh_path(p)}; printf "%s" "$LABEL"'],
         capture_output=True, text=True,
     )
     assert out.returncode == 0, out.stderr
@@ -65,7 +72,8 @@ def test_env_file_survives_spaces_and_newlines_in_paths(tmp_path):
     p = tmp_path / "run.env"
     runs.write_env_file(p, {"DIR": "/a path/with spaces"})
     out = subprocess.run(
-        ["bash", "-c", f'source {p}; printf "%s" "$DIR"'], capture_output=True, text=True
+        ["bash", "-c", f'source {sh_path(p)}; printf "%s" "$DIR"'],
+        capture_output=True, text=True,
     )
     assert out.stdout == "/a path/with spaces"
 
