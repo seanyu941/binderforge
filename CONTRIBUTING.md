@@ -11,6 +11,42 @@ The suite needs no cluster and no GPU. The end-to-end tests run all seven
 stages through the local scheduler with stubbed model calls, which is enough to
 catch a stage writing where the next stage does not look.
 
+### What costs what
+
+Every test carries exactly one of two kind markers, checked at collection time
+by `tests/test_markers.py`:
+
+| Marker | Meaning |
+|---|---|
+| `unit` | pure in-process Python; no subprocess, no scheduler |
+| `integration` | spawns a real `bash` or a second interpreter, or drives a scheduler end to end |
+
+`slurm`, `gpu` and `slow` are additive and name a resource rather than a kind.
+Nothing needs Slurm or a GPU today; the markers exist so the first test that
+does cannot be mistaken for a free one.
+
+```bash
+pytest -q -m unit       # the inner loop: a few seconds
+pytest -q               # everything except `slow`
+pytest -q --runslow     # everything, which is what CI runs
+```
+
+`slow` is applied on *measurement*, never on suspicion. One test carries it.
+
+### Running off POSIX
+
+Most of the suite drives `jobs/_common.sh` through a real `bash`, deliberately:
+the historical bugs in this project lived in shell, and only a test that *runs
+the script* would have caught them. Git Bash satisfies that on Windows, so
+those tests do run there — `tests/_platform.py` converts each path at the point
+it is handed to the shell, because a Windows path inside a shell word loses its
+backslashes to escape processing.
+
+Three capabilities cannot be borrowed, and the tests that need them skip with
+the capability named in the skip reason: POSIX permission bits, `os.sep == "/"`,
+and the privilege to create symlinks. Use `pytest -rs` to see them. Anything
+skipped locally is covered by the ubuntu CI job.
+
 Before opening a pull request:
 
 ```bash
