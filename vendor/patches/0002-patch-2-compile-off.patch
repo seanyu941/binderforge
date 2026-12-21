@@ -1,0 +1,19 @@
+diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
+index cc5c1c4..86c1fd2 100644
+--- a/src/binderforge/design/esmfold2.py
++++ b/src/binderforge/design/esmfold2.py
+@@ -102,7 +102,13 @@ ESMC_MASK_FRACTION = 0.15
+ LM_LOSS_BATCH_SIZE = 128
+ LM_MASK_PASSES = 4
+ BYTES_PER_GIB = 1024**3
+-COMPILE = True
++# BINDERFORGE PATCH 2: compilation defaults OFF. Disabling shape padding only
++# moved the same bf16/fp32 addmm mismatch from compile-time benchmarking into
++# the generated kernel: Dynamo graph-breaks inside _fused_trimul_with_residual
++# and autocast state does not propagate into the resumed frames. Measured cost
++# of leaving it off: peak VRAM 22 GiB at batch_size=1, and step time drifting
++# from 1.67 to 2.5 s past step 130. binderforge sets this from design.env.
++COMPILE = False
+ # NOTE - This significantly reduces VRAM usage.
+ # On config (target_name="cd45", binder_name="trastuzumab_framework_vhvl", batch_size=1)
+ # this reduces VRAM from 51GB -> 27GB.  And enables increasing batch size up to 6.

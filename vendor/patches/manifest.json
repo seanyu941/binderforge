@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "upstream": {
+    "repository": "https://github.com/Biohub/esm",
+    "commit": "917af90b624535eed1e072d343c717e3ec11fef4",
+    "commit_date": "2026-07-23T20:49:12-04:00",
+    "path": "cookbook/tutorials/binder_design.py",
+    "licence": "MIT, Copyright 2026 Chan Zuckerberg Biohub, Inc. (vendor/esmfold2/LICENSE.md)",
+    "paper": "https://www.biorxiv.org/content/10.64898/2026.06.03.729735"
+  },
+  "baseline": {
+    "path": "vendor/esmfold2/binder_design.py",
+    "sha256": "80d0649ded6c6595b7d2f171a4a813c4873af83d11e8ed00be762d414ed203f3"
+  },
+  "target": {
+    "path": "src/binderforge/design/esmfold2.py",
+    "sha256": "24fa97e922557967b48e657c16b8f64d7fb1588e80fe6124008544eba132122b"
+  },
+  "apply": "In list order, with `git apply -p1`, starting from the baseline. scripts/vendor.sh does this.",
+  "patches": [
+    {
+      "id": "0001-patch-1-inductor-config",
+      "file": "0001-patch-1-inductor-config.patch",
+      "kind": "patch",
+      "marker": 1,
+      "hunks": 1,
+      "summary": "_apply_torch_compile imports torch._inductor.config explicitly and disables shape_padding.",
+      "why": "torch._inductor is not always imported by `import torch`, so the attribute access fails depending on import order."
+    },
+    {
+      "id": "0002-patch-2-compile-off",
+      "file": "0002-patch-2-compile-off.patch",
+      "kind": "patch",
+      "marker": 2,
+      "hunks": 1,
+      "summary": "COMPILE defaults to False.",
+      "why": "Compilation is not safe on the pure-PyTorch fallback path, which is where the autocast dtype bug lives."
+    },
+    {
+      "id": "0003-patch-3-autocast",
+      "file": "0003-patch-3-autocast.patch",
+      "kind": "patch",
+      "marker": 3,
+      "hunks": 1,
+      "summary": "fold_and_get_distogram wraps model(**inputs) in torch.autocast.",
+      "why": "Without it every design task dies in confidence_head with an addmm bf16/fp32 mismatch, after the full model load."
+    },
+    {
+      "id": "0004-patch-4-float-before-numpy",
+      "file": "0004-patch-4-float-before-numpy.patch",
+      "kind": "patch",
+      "marker": 4,
+      "hunks": 2,
+      "summary": ".float() before .cpu().numpy() on the two autocast-affected tensors.",
+      "why": "NumPy has no bfloat16, so the conversion raises without it."
+    },
+    {
+      "id": "0005-replace-module-header",
+      "file": "0005-replace-module-header.patch",
+      "kind": "removal",
+      "marker": null,
+      "hunks": 2,
+      "summary": "Removes the PEP 723 script header and replaces the module docstring with the attribution, licence notice and a pointer to this manifest.",
+      "why": "binderforge owns dependency resolution; the MIT notice must accompany the copy, and the upstream file carries none of its own."
+    },
+    {
+      "id": "0006-remove-import-modal",
+      "file": "0006-remove-import-modal.patch",
+      "kind": "removal",
+      "marker": null,
+      "hunks": 1,
+      "summary": "Removes `import modal`.",
+      "why": "binderforge owns deployment; modal is an optional extra, not a design-environment requirement."
+    },
+    {
+      "id": "0007-remove-modal-section",
+      "file": "0007-remove-modal-section.patch",
+      "kind": "removal",
+      "marker": null,
+      "hunks": 1,
+      "summary": "Removes the `# ---- Modal ----` section (app, image, ESMFold2DesignModal, main).",
+      "why": "Deployment lives in design/modal_proxy.py and jobs/03_design_modal.sbatch."
+    },
+    {
+      "id": "0008-drop-blank-line-after-docstrings",
+      "file": "0008-drop-blank-line-after-docstrings.patch",
+      "kind": "cosmetic",
+      "marker": null,
+      "hunks": 13,
+      "summary": "Removes the blank line after 13 function docstrings.",
+      "why": "Not a deliberate change: a formatter pass applied to the vendored copy at some point and never recorded. Kept as its own patch so the series reproduces the shipped file byte for byte."
+    }
+  ]
+}

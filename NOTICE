@@ -11,10 +11,17 @@ former says nothing about the latter.
 ------------------
 
 src/binderforge/design/esmfold2.py
+vendor/esmfold2/binder_design.py (pristine upstream copy)
 
 Reference implementation accompanying "Language Modeling Materializes a World
 Model of Protein Biology" (Chan Zuckerberg Biohub).
 https://www.biorxiv.org/content/10.64898/2026.06.03.729735
+
+Upstream: https://github.com/Biohub/esm
+          cookbook/tutorials/binder_design.py
+          at commit 917af90b624535eed1e072d343c717e3ec11fef4
+Modifications are enumerated in vendor/patches/manifest.json. Upstream's
+licence is reproduced verbatim in vendor/esmfold2/LICENSE.md.
 
     MIT License
 

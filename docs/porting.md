@@ -52,10 +52,11 @@ on the GPU node so the large objects are built once and never travel further.
 If your function names differ, change the adapter, not your file. Keeping your
 code byte-identical to what you ran elsewhere is the point of this split.
 
-## The four fixes
+## The patches a replacement must keep
 
 These are already applied in the vendored engine; this section exists so a
-replacement keeps them. Each is marked `BINDERFORGE PATCH <n>` in place, so the
+replacement keeps them. The authoritative list is the entries with a `marker`
+in [`vendor/patches/manifest.json`](../vendor/patches/manifest.json). Each is marked `BINDERFORGE PATCH <n>` in place, so the
 markers are greppable and `verify_layout.sh` counts them. `preflight` reports any that are missing by
 number before a run starts, rather than letting the job fail on a GPU node.
 

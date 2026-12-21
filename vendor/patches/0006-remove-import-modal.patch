@@ -1,0 +1,12 @@
+diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
+index 3ed71f9..5137444 100644
+--- a/src/binderforge/design/esmfold2.py
++++ b/src/binderforge/design/esmfold2.py
+@@ -58,7 +58,6 @@ from typing import Any
+ os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
+ 
+ import biotite.structure
+-import modal
+ import numpy as np
+ import torch
+ import torch.nn.functional as F

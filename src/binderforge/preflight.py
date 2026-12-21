@@ -10,6 +10,7 @@ useful message on a cluster where the same symptom has four causes.
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import site
@@ -502,6 +503,25 @@ def check_af3(s: Settings) -> list[Problem]:
     return out
 
 
+#: Mirrors the ``marker`` fields of vendor/patches/manifest.json, which is the
+#: one authoritative enumeration of the vendored patch set. Kept here so an
+#: install without the repository alongside still checks; tests/test_vendor.py
+#: fails if the two disagree.
+VENDOR_PATCH_MARKERS: tuple[int, ...] = (1, 2, 3, 4)
+_VENDOR_MANIFEST = (Path(__file__).resolve().parents[2]
+                    / "vendor" / "patches" / "manifest.json")
+
+
+def vendor_patch_markers() -> tuple[int, ...]:
+    """The BINDERFORGE PATCH numbers the shipped engine must carry."""
+    try:
+        data = json.loads(_VENDOR_MANIFEST.read_text(encoding="utf-8"))
+        markers = tuple(p["marker"] for p in data["patches"] if p.get("marker"))
+    except (OSError, ValueError, KeyError, TypeError):
+        return VENDOR_PATCH_MARKERS
+    return markers or VENDOR_PATCH_MARKERS
+
+
 def check_design_engine() -> list[Problem]:
     """The design engine source must be present before any GPU is requested.
 
@@ -540,11 +560,12 @@ def check_design_engine() -> list[Problem]:
             "the adapter in design/engine.py expects that class -- see "
             "docs/porting.md for the interface",
         ))
-    missing = [n for n in (1, 2, 3, 4) if f"BINDERFORGE PATCH {n}" not in text]
+    missing = [n for n in vendor_patch_markers() if f"BINDERFORGE PATCH {n}" not in text]
     if missing:
         out.append(Problem(
             f"design engine is missing patch(es) {missing}.",
-            "see docs/porting.md. Patch 3 (autocast around the fold call) is the "
+            "see docs/vendoring.md, or docs/porting.md if you replaced the engine "
+            "with your own. Patch 3 (autocast around the fold call) is the "
             "one without which every design task dies in confidence_head with an "
             "addmm dtype mismatch.",
             fatal=3 in missing,

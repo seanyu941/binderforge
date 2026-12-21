@@ -1,0 +1,21 @@
+diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
+index 86c1fd2..27131d6 100644
+--- a/src/binderforge/design/esmfold2.py
++++ b/src/binderforge/design/esmfold2.py
+@@ -712,7 +712,15 @@ def fold_and_get_distogram(
+         (target_one_hot.repeat(design.size(0), 1, 1), padded_design), dim=1
+     )
+ 
+-    with seed_context(seed):
++    # BINDERFORGE PATCH 3: THE ROOT CAUSE. The model keeps fp32 weights and
++    # relies on autocast to downcast at each matmul. Called bare, addmm gets a
++    # bf16 activation and an fp32 weight and raises, in confidence_head ->
++    # folding_trunk -> pair_transition -> _addmm_residual. The main trunk is
++    # fine; only this fallback path trips, and it is live because
++    # TRITON_KERNELS_AVAILABLE refers to the separate `triton_kernels` package
++    # (not the pinned triton==3.4.0) and cuequivariance is absent, so
++    # kernel_backend resolves to None. Mirrors how ESMC is handled below.
++    with seed_context(seed), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
+         output = model(
+             **inputs,
+             num_diffusion_samples=1,
