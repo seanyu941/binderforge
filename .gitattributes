@@ -12,3 +12,9 @@ Makefile  text eol=lf
 *.sif     binary
 *.pdb     text
 *.cif     text
+
+# The vendored engine is checked byte for byte against baseline + patches
+# (scripts/vendor.sh --check), so it and everything that rebuilds it must be
+# LF on every platform. A CRLF checkout would fail the check for no reason.
+src/binderforge/design/esmfold2.py  text eol=lf
+vendor/**                           text eol=lf

@@ -2,6 +2,7 @@
 return shape: (design x critic) rows carrying complex objects and tensors."""
 from __future__ import annotations
 
+import json
 import sys
 import types
 
@@ -252,9 +253,14 @@ def test_vendored_file_keeps_upstream_attribution():
     assert "biorxiv.org" in text
 
 
-def test_all_four_patches_are_present():
+def test_every_marked_patch_in_the_manifest_is_present():
+    """The manifest enumerates the patch set; this file must not re-count it."""
+    manifest = json.loads((VENDORED.parents[3] / "vendor" / "patches" / "manifest.json")
+                          .read_text(encoding="utf-8"))
+    markers = [p["marker"] for p in manifest["patches"] if p["marker"]]
+    assert markers, "the manifest lists no marked patches"
     text = VENDORED.read_text()
-    for n in (1, 2, 3, 4):
+    for n in markers:
         assert f"BINDERFORGE PATCH {n}" in text, f"patch {n} missing"
 
 

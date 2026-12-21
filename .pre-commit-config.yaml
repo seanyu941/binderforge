@@ -7,9 +7,9 @@ repos:
     rev: v5.0.0
     hooks:
       - id: trailing-whitespace
-        exclude: '^src/binderforge/design/esmfold2\.py$'
+        exclude: '^(src/binderforge/design/esmfold2\.py|vendor/.*)$'
       - id: end-of-file-fixer
-        exclude: '^src/binderforge/design/esmfold2\.py$'
+        exclude: '^(src/binderforge/design/esmfold2\.py|vendor/.*)$'
       - id: check-added-large-files
         args: ['--maxkb=512']
       - id: check-merge-conflict
@@ -17,6 +17,9 @@ repos:
       - id: check-yaml
       - id: mixed-line-ending
         args: ['--fix=lf']
+        # vendor/ is byte-exact: scripts/vendor.sh --check would catch an edit,
+        # but only after a hook had already corrupted the baseline or a patch.
+        exclude: '^(src/binderforge/design/esmfold2\.py|vendor/.*)$'
 
   # Pinned to the same version as the dev extra in pyproject.toml. If you bump
   # one, bump both -- an unpinned linter makes CI fail commits that changed

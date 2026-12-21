@@ -27,19 +27,13 @@ https://www.biorxiv.org/content/10.64898/2026.06.03.729735
     DEALINGS IN THE SOFTWARE.
 
 ===========================================================================
-MODIFICATIONS for binderforge. Each is marked BINDERFORGE PATCH in place.
-
-  1. _apply_torch_compile imports torch._inductor.config explicitly and
-     disables shape_padding.
-  2. COMPILE defaults to False.
-  3. fold_and_get_distogram wraps model(**inputs) in torch.autocast.
-     Without this the run dies in confidence_head with an addmm bf16/fp32
-     mismatch. This is the fix that matters; the other three are hygiene.
-  4. .float() before .cpu().numpy() on the two autocast-affected tensors.
-
-REMOVED: the "# ---- Modal ----" section (app, image, ESMFold2DesignModal,
-main), the PEP 723 script header, and `import modal`. binderforge owns
-deployment -- see design/modal_proxy.py and jobs/03_design_modal.sbatch.
+MODIFICATIONS for binderforge are enumerated, with the reason for each, in
+vendor/patches/manifest.json -- the one authoritative list. The functional
+ones are marked BINDERFORGE PATCH <n> in place; the others remove upstream's
+Modal deployment and PEP 723 header, because binderforge owns deployment (see
+design/modal_proxy.py and jobs/03_design_modal.sbatch). `scripts/vendor.sh
+--check` proves this file is the pinned upstream baseline plus exactly those
+patches, byte for byte.
 
 KEPT BUT UNUSED: TARGET_SEQUENCES and BINDER_PROMPT_FACTORIES. design_binder()
 looks them up at runtime, so removing them would be a NameError. binderforge
@@ -48,8 +42,7 @@ explicit sequence, and neither name is a preset key. Targets come from
 targets/resolver.py (RCSB, with provenance) and prompts from design/scaffold.py
 (sampled on the login node so the exact string lands in the ledger).
 
-To take an upstream update: re-copy the file, re-apply these four patches, and
-delete the Modal section again. The diff is deliberately small.
+To take an upstream update, follow docs/vendoring.md.
 """
 
 import logging

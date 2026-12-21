@@ -1,23 +1,42 @@
 # Vendoring the design engine
 
-`src/binderforge/design/esmfold2.py` is vendored code: it originates outside
-this repository and carries local modifications. This document covers taking an
-upstream update without losing them. For first-time placement and the adapter
-contract, see [docs/porting.md](porting.md).
+`src/binderforge/design/esmfold2.py` is vendored: it is upstream's
+`cookbook/tutorials/binder_design.py` from [Biohub/esm](https://github.com/Biohub/esm)
+with binderforge's changes applied. This page covers how that is recorded and
+how to take an upstream update. For replacing the engine with your own code,
+see [docs/porting.md](porting.md).
+
+## Layout
+
+```
+vendor/
+  esmfold2/
+    binder_design.py      pristine upstream, at the pinned commit
+    LICENSE.md            upstream's MIT licence, verbatim
+  patches/
+    manifest.json         THE list: upstream commit, hashes, patches in order
+    0001-*.patch ...      one change each, `git apply -p1` format
+scripts/vendor.sh         --check / --apply
+```
+
+**`vendor/patches/manifest.json` is the one place the patch set is
+enumerated** -- order, purpose, and which patches carry a `BINDERFORGE PATCH n`
+marker. Nothing else in the repository states how many patches there are;
+other places point here. `preflight`, `verify_layout.sh` and the tests all read
+it.
 
 ## What must survive any re-vendor
 
-`verify_layout.sh` checks all three on every run, so a re-vendor that drops one
-fails before `pip install -e .`:
-
-1. **The upstream copyright notice.** It is MIT-licensed; the notice is a
-   licence condition, not a courtesy. Removing it makes distribution a
-   violation.
-2. **All four `BINDERFORGE PATCH` markers.** They are the only machine-readable
-   record of what was changed. `preflight` reports missing patches by number
-   before a run is queued.
-3. **`COMPILE = False` at module scope.** Asserted as literal source text, not
-   just as adapter behaviour.
+1. **The upstream copyright notice**, in the shipped file and as
+   `vendor/esmfold2/LICENSE.md`. It is MIT-licensed; the notice is a licence
+   condition. The upstream file carries no notice of its own, which is why
+   the header patch adds one.
+2. **Every marked patch the manifest lists.** `preflight` reports a missing
+   marker by number before a run is queued.
+3. **Byte-for-byte reproducibility.** `scripts/vendor.sh --check` rebuilds the
+   file from the baseline plus the patches and compares. `COMPILE = False` and
+   the attribution are therefore guaranteed by the patches themselves, not by
+   separate greps.
 
 ## The autocast dtype bug
 
@@ -26,38 +45,48 @@ reason `compile_model` defaults to `False`.
 
 The model keeps fp32 weights with bf16 activations. On the pure-PyTorch path,
 `model(**inputs)` without a `torch.autocast` wrapper dies inside
-`confidence_head` with an `addmm` bf16/fp32 mismatch — after the full model
-load, so the cost is paid before the failure appears. `BINDERFORGE PATCH 3`
-is that wrapper, and it is the patch that must never be lost.
+`confidence_head` with an `addmm` bf16/fp32 mismatch -- after the full model
+load, so the cost is paid before the failure appears. The patch with marker 3
+is that wrapper, and it is the one that must never be lost.
 
 Compilation interacts with the same path: it is off by default, and
 `_report_backend()` prints the resolved backend and torch ABI every run so the
 choice is visible rather than silent. If `CUE_AVAILABLE` is true the fused
 cuequivariance kernels run instead, the fallback path is not taken, and
-re-enabling compilation is worth testing again.
+re-enabling compilation is worth testing again. See
+[docs/design-engine.md](design-engine.md) for the full account.
 
-## Procedure
+## Taking an upstream update
 
-1. Record the upstream revision you are taking — DOI, commit or release tag.
-2. Diff the new upstream against the *unpatched* baseline, not against the
-   vendored file, so your own changes do not read as upstream changes.
-3. Re-apply each `BINDERFORGE PATCH` by number. If a patch no longer applies
-   because upstream fixed it, delete the marker and say so in `CHANGELOG.md` —
-   do not leave a marker over code that no longer needs it.
-4. Re-apply the removals: the `# ---- Modal ----` section (app, image,
-   `ESMFold2DesignModal`, `main`), the PEP 723 script header, and
-   `import modal`. binderforge owns deployment — see `design/modal_proxy.py`
-   and `jobs/03_design_modal.sbatch`.
-5. Keep `TARGET_SEQUENCES` and `BINDER_PROMPT_FACTORIES`, which are unused but
-   looked up at runtime. See [docs/porting.md](porting.md).
-6. Run `bash verify_layout.sh`, then `binderforge doctor`, then the suite.
-7. Record the new revision and the patch outcome in `CHANGELOG.md`.
+1. Fetch the new upstream file and note its full commit hash.
+2. Replace the **baseline**, never the shipped file:
+   `cp new/binder_design.py vendor/esmfold2/binder_design.py`
+3. Run `scripts/vendor.sh --check`. It applies the patches in manifest order
+   and stops at the first that no longer applies, naming it (exit 65).
+4. For each patch that fails: if upstream fixed the problem, delete the patch
+   file and its manifest entry; otherwise re-make it against the new baseline
+   with `git diff --no-index --no-prefix a/<path> b/<path>` so it stays in
+   `-p1` form.
+5. `scripts/vendor.sh --apply` writes the rebuilt engine.
+6. In the manifest, update `upstream.commit`, `upstream.commit_date`, and both
+   `sha256` fields. If a marked patch was added or removed, update
+   `VENDOR_PATCH_MARKERS` in `preflight.py`; `tests/test_vendor.py` fails until
+   the two agree.
+7. Run `bash verify_layout.sh`, the suite, and record the update in
+   `CHANGELOG.md`.
 
-## Known gap
+## Changing the vendored file deliberately
 
-The vendored file cites only a bioRxiv DOI — not a commit, tag or retrieval
-date — so step 2 cannot currently be performed against a known baseline. Until
-that provenance is pinned, a re-vendor is a manual re-read of the whole file
-rather than a diff. Closing this is tracked as the vendor-extraction work and
-is the reason the patch inventory is being moved out of prose and into a
-machine-readable manifest.
+Do not edit `esmfold2.py` directly and stop there: `vendor.sh --check` will
+fail, by design. Make the edit, then capture it as a new patch at the end of
+the series and add a manifest entry saying what it does and why. A change that
+is not in the manifest is a change nobody can find at the next re-vendor.
+
+## History
+
+Until the baseline was pinned, the file cited only a bioRxiv DOI, and the
+prose described four patches. Pinning it found the real series: four marked
+patches, the header replacement, two removals of upstream's Modal deployment,
+and one unrecorded formatter pass that had deleted the blank line after
+thirteen docstrings. That last one is why a count in prose is not trusted
+here.

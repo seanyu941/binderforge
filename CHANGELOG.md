@@ -23,6 +23,15 @@ default, a moved path, a new required step — not every commit.
 - Platform capability gates and cost markers in the test suite; `-m unit`
   runs in seconds.
 
+- `vendor/`: the design engine's upstream is pinned -- Biohub/esm
+  `cookbook/tutorials/binder_design.py` at `917af90b6245` -- with a pristine copy,
+  upstream's licence, and the patch series in `vendor/patches/`.
+  `vendor/patches/manifest.json` is the one enumeration of what binderforge
+  changed and why.
+- `scripts/vendor.sh --check`, which rebuilds `design/esmfold2.py` from the
+  baseline plus patches and compares byte for byte; it runs in the test suite.
+  `--apply` writes the rebuilt file.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -38,7 +47,15 @@ default, a moved path, a new required step — not every commit.
   last told you to paste it over `design/engine.py`, binderforge's adapter.
   A missing engine now reads as a damaged checkout, with the restore command.
 
+- Prose no longer counts the vendored patches; it points at the manifest.
+  `verify_layout.sh` runs `vendor.sh --check` instead of counting markers, and
+  `preflight` reads the marker list from the manifest.
+
 ### Fixed
+
+- The vendored engine's change record was incomplete: a formatter pass had
+  removed the blank line after 13 docstrings and was never recorded. It is now
+  its own patch, so the series reproduces the shipped file exactly.
 
 - Job and env scripts are `100755` in the index. They were `100644`, so a
   fresh clone failed `test_job_invocation.py` on any platform with permission

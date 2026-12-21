@@ -471,6 +471,36 @@ Ahead of lockfiles and containers, because both bake in the vendored engine.
 - **Acceptance:** `scripts/vendor.sh --check` exits 0 locally, reproducing the
   shipped file byte for byte from baseline plus patches.
 
+**Executed.** Acceptance met: `scripts/vendor.sh --check` exits 0 and runs in
+the suite (`tests/test_vendor.py`), alongside tests proving it can fail.
+
+- **The spike took under an hour; the fallback was not needed.** Upstream is
+  Biohub/esm `cookbook/tutorials/binder_design.py` at `917af90b624535eed1e072d343c717e3ec11fef4`. Every other
+  historical revision differs from the shipped file by 282-690 lines; this one
+  by 264, all accounted for.
+- **The re-derived series is eight patches, not seven modifications.** The
+  docstring's seven (four marked patches, the Modal section, the PEP 723 header,
+  `import modal`) were all real, with the header replacement and PEP 723 removal
+  in one patch. The eighth was **undocumented**: a formatter pass had deleted
+  the blank line after 13 docstrings. Without it, baseline + patches could not
+  reproduce the shipped file, which is the strongest argument yet for the
+  manifest over prose.
+- **"Update the patch count in all eight places" became "replace each with a
+  pointer".** No prose outside the manifest now states the size of the set.
+  `CONTRIBUTING.md:30` ("all four markers") is left as the plan says; it
+  counts markers, which remain four.
+- **`preflight` keeps a mirror** of the manifest's marker list, because tests
+  fabricate engine files away from the repository and a wheel install has no
+  `vendor/`. A test fails if mirror and manifest disagree -- the same pattern
+  as `cmd_status.py` and `_common.sh`.
+- **`design-engine.md`'s update section is written against `vendor.sh`**, which
+  is the checker that survives Phase 7 (Phase 7 deletes `verify_layout.sh`,
+  not this). `verify_layout.sh` now delegates to it rather than counting.
+- **Found while building it:** `git apply` honours the global
+  `core.autocrlf=true` even outside a repository and writes CRLF, so
+  `vendor.sh` pins it off; and `.gitattributes` pins the engine and `vendor/**`
+  to LF so the byte comparison holds on a Windows checkout.
+
 ### Phase 4 — decouple the site
 - `config/sites/*.toml` (`bouchet`, `generic-slurm`, `local`, `kubernetes`);
   precedence defaults → site file → env → CLI.

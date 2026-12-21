@@ -8,22 +8,24 @@ with the copyright notice preserved in the file and in `NOTICE`.
 You do not have to copy anything in. `binderforge run` works out of the box
 once the design conda environment exists.
 
-## What was changed, and why the diff is small
+## What was changed
 
-Five edited lines and one deleted block, out of ~1,490. Deliberately minimal,
-because the smaller the diff the cheaper it is to take an upstream update.
+The upstream file is pinned: `cookbook/tutorials/binder_design.py` in
+[Biohub/esm](https://github.com/Biohub/esm), at the commit recorded in
+[`vendor/patches/manifest.json`](../vendor/patches/manifest.json). A pristine
+copy lives at `vendor/esmfold2/binder_design.py` with upstream's licence beside
+it.
 
-| change | why |
-|---|---|
-| `import torch._inductor.config` explicitly, `shape_padding = False` | the attribute access fails depending on import order |
-| `COMPILE = False` | see below; this is a workaround, not a preference |
-| `torch.autocast` around `model(**inputs)` | **the root cause**; without it the run dies |
-| `.float()` before two `.cpu().numpy()` calls | NumPy has no bfloat16 |
-| deleted the `# ---- Modal ----` section | binderforge owns deployment |
+**The manifest is the one authoritative list of what binderforge changed**,
+with the reason for each, in the order they apply. This page deliberately does
+not repeat the count, which was wrong in four consecutive revisions of the
+plan while it lived in prose. The functional changes carry a
+`BINDERFORGE PATCH n` marker in place and are explained below; the rest remove
+upstream's Modal deployment and its PEP 723 header, which binderforge owns.
 
-Each is marked `BINDERFORGE PATCH n` in place. `verify_layout.sh` fails the
-build if any of them goes missing, if `COMPILE` flips back to `True`, or if
-the Biohub copyright notice is removed.
+`scripts/vendor.sh --check` rebuilds the file from the baseline plus the
+patches and compares byte for byte. It runs in the test suite, so any change to
+the shipped file that is not recorded as a patch fails CI.
 
 `TARGET_SEQUENCES` and `BINDER_PROMPT_FACTORIES` are **kept but unreachable**.
 `design_binder()` looks them up at runtime, so deleting them would be a
@@ -113,15 +115,16 @@ conversion elsewhere cannot lose a finished GPU job.
 
 ## Taking an upstream update
 
+Replace the baseline, not the shipped file, then let the patch series tell you
+what no longer applies:
+
 ```bash
-cp /path/to/new/binder_design.py src/binderforge/design/esmfold2.py
-# re-apply the four patches and delete the Modal section
-./verify_layout.sh          # tells you which patch is missing
-pytest tests/test_engine_adapter.py -q
+cp /path/to/new/binder_design.py vendor/esmfold2/binder_design.py
+scripts/vendor.sh --check   # names the first patch that no longer applies
 ```
 
-The file's own module docstring lists all six changes, so it is
-self-documenting for whoever does this next.
+The full procedure, including how to record the new commit, is in
+[docs/vendoring.md](vendoring.md).
 
 Upstream's own comment says *"In an update coming soon, scaling critics will be
 loaded on demand to avoid needing this large amount of RAM."* When that lands,

@@ -1,0 +1,161 @@
+diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
+index 5137444..e1e6e08 100644
+--- a/src/binderforge/design/esmfold2.py
++++ b/src/binderforge/design/esmfold2.py
+@@ -1406,156 +1406,3 @@ class ESMFold2Design:
+             target_hotspot_ids=target_hotspot_ids,
+             epitope_contact_distance=epitope_contact_distance,
+         )
+-
+-
+-# ---- Modal ----
+-
+-
+-def get_base_image():
+-    return (
+-        modal.Image.micromamba(python_version="3.12")
+-        .run_commands("apt update && apt install -y git build-essential")
+-        .micromamba_install(
+-            "anarci>=2020.04.03",
+-            "hmmer=3.4",
+-            "cuda-version=12.8",
+-            "cuda-libraries-dev=12.8",
+-            "cuda-nvcc=12.8",
+-            "cmake",
+-            "ninja",
+-            channels=["conda-forge", "bioconda"],
+-        )
+-        .pip_install(
+-            "torch==2.8.0",
+-            "triton==3.4.0",
+-            index_url="https://download.pytorch.org/whl/cu128",
+-        )
+-        .pip_install(
+-            "flash-attn==2.8.3",
+-            "transformer-engine[core-cu12,pytorch]==2.13.0",
+-            "xformers==0.0.32.post1",
+-            extra_options="--no-build-isolation",
+-            env={
+-                "CPATH": (
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/cudnn/include:"
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/nccl/include:"
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/nvtx/include"
+-                ),
+-                "LIBRARY_PATH": (
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/cudnn/lib:"
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/nccl/lib:"
+-                    "/opt/conda/lib/python3.12/site-packages/nvidia/nvtx/lib"
+-                ),
+-                "MAX_JOBS": "8",
+-                "NVTE_FRAMEWORK": "pytorch",
+-            },
+-        )
+-        .pip_install(
+-            "abnumber", "esm@git+https://github.com/Biohub/esm.git@main", "modal"
+-        )
+-        .env(
+-            {
+-                "HF_HOME": "/models",
+-                "HF_XET_HIGH_PERFORMANCE": "1",
+-                "XFORMERS_IGNORE_FLASH_VERSION_CHECK": "1",
+-            }
+-        )
+-    )
+-
+-
+-app = modal.App(
+-    name="esmfold2-design",
+-    image=get_base_image(),
+-    volumes={
+-        "/models": modal.Volume.from_name("esmfold2-models", create_if_missing=True)
+-    },
+-)
+-
+-
+-# NOTE - Currently the memory usage is quite high, inflating costs.
+-# In an update coming soon, scaling critics will be loaded on demand
+-# to avoid needing this large amount of RAM.
+-@app.cls(gpu="H100", timeout=60 * 60, cpu=16, memory=80 * 1024)
+-class ESMFold2DesignModal(ESMFold2Design):
+-    """Modal entrypoint. Hero critics are HF experimental exports with
+-    confidence heads. Set ``use_scaling_critics=True`` to also load the
+-    15-checkpoint scaling-experiment ensemble (distogram binding confidence only).
+-    """
+-
+-    use_scaling_critics: bool = modal.parameter(default=True)
+-    deterministic: bool = modal.parameter(default=False)
+-
+-    @modal.enter()
+-    def load(self):
+-        if self.deterministic:
+-            torch.use_deterministic_algorithms(True, warn_only=True)
+-        return super().load(self.use_scaling_critics)
+-
+-    @modal.method()
+-    def design(self, *args, **kws):
+-        return super().design(*args, **kws)
+-
+-
+-@app.local_entrypoint()
+-def main(
+-    target_name: str,
+-    binder_name: str,
+-    target_sequence: str | None = None,
+-    binder_sequence: str | None = None,
+-    use_scaling_critics: bool = True,
+-    is_antibody: bool | None = None,
+-    local: bool = False,
+-    seed: int = 0,
+-    batch_size: int = 1,
+-    target_hotspot_ids: list[str] | None = None,
+-    epitope_contact_distance: float = 12.0,
+-):
+-    if local:
+-        assert not use_scaling_critics, (
+-            "'abnumber' will fail if running this script with uv run. "
+-            "It requires conda packages.  To be addressed soon."
+-        )
+-        app = ESMFold2Design()
+-        app.load(use_scaling_critics)
+-        run_fn = app.design
+-    else:
+-        app = ESMFold2DesignModal(
+-            use_scaling_critics=use_scaling_critics  # ty:ignore[unknown-argument]
+-        )
+-        run_fn = app.design.remote
+-
+-    seq, trajectory, results = run_fn(
+-        target_name=target_name,
+-        target_sequence=target_sequence,
+-        binder_name=binder_name,
+-        binder_sequence=binder_sequence,
+-        is_antibody=is_antibody,
+-        seed=seed,
+-        batch_size=batch_size,
+-        target_hotspot_ids=target_hotspot_ids,
+-        epitope_contact_distance=epitope_contact_distance,
+-    )
+-
+-    avg_final_loss = sum(r["final_loss"] for r in results) / len(results)
+-    logger.info(f"\nDesigned sequence: {seq}")
+-    logger.info(f"Trajectory length: {len(trajectory)} steps")
+-    logger.info(f"Average final loss: {avg_final_loss:.4f}")
+-
+-
+-if __name__ == "__main__":
+-    # Run a single local design.
+-    main(
+-        # Example case 1
+-        target_name="pd-l1",
+-        binder_name="minibinder",
+-        is_antibody=False,
+-        # Example case 2
+-        # target_name="cd45",
+-        # binder_name="trastuzumab_framework_vhvl",
+-        # is_antibody=True,
+-        # Common settings
+-        seed=0,
+-        batch_size=1,
+-        local=True,
+-        use_scaling_critics=True,
+-    )

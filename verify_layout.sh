@@ -60,12 +60,12 @@ head -1 src/binderforge/__init__.py 2>/dev/null | grep -q "de novo binder genera
   || { echo "WRONG CONTENT: src/binderforge/__init__.py"; fail=1; }
 
 # The vendored file must keep its upstream copyright notice (MIT requires it)
-# and all four patches.
+# and must be exactly the pinned baseline plus the recorded patches. The patch
+# set is enumerated once, in vendor/patches/manifest.json; this does not count.
 grep -q "Chan Zuckerberg Biohub" src/binderforge/design/esmfold2.py \
   || { echo "MISSING ATTRIBUTION in design/esmfold2.py -- the MIT licence requires it"; fail=1; }
-n_patches=$(grep -c "BINDERFORGE PATCH [0-9]" src/binderforge/design/esmfold2.py || echo 0)
-[[ "$n_patches" -eq 4 ]] \
-  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/vendoring.md)"; fail=1; }
+bash scripts/vendor.sh --check >/dev/null \
+  || { echo "design/esmfold2.py is not baseline + patches -- run scripts/vendor.sh --check (see docs/vendoring.md)"; fail=1; }
 grep -q "^COMPILE = False" src/binderforge/design/esmfold2.py \
   || { echo "design/esmfold2.py: COMPILE must default to False"; fail=1; }
 # ^import at line start only: the docstring legitimately mentions the removal.

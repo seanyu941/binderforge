@@ -1,0 +1,19 @@
+diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
+index c6a540e..cc5c1c4 100644
+--- a/src/binderforge/design/esmfold2.py
++++ b/src/binderforge/design/esmfold2.py
+@@ -1255,6 +1255,14 @@ def _load_hf_model(
+ 
+ def _apply_torch_compile(model: torch.nn.Module) -> None:
+     """A helper for torch compiling the model."""
++    # BINDERFORGE PATCH 1: torch._inductor is not always pulled in by
++    # `import torch`, so the attribute access below fails depending on import
++    # order. Inductor's shape-padding pass re-executes op(input, mat1, mat2)
++    # OUTSIDE the autocast context to decide whether padding a matmul is
++    # worthwhile -- no autocast, no cast, dtype mismatch at compile time.
++    import torch._inductor.config as inductor_config
++
++    inductor_config.shape_padding = False
+     torch._dynamo.config.cache_size_limit = 512
+     torch._dynamo.config.accumulated_cache_size_limit = 512
+ 
