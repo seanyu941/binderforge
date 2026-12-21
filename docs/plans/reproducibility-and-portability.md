@@ -307,11 +307,25 @@ not by symptom** — revision 4's categories were not disjoint, since a bash
 subprocess failing on Windows surfaces *as* `assert out.returncode == 0`:
 - *shell-path artefact*: stderr shows a Windows path handed to `bash`, or
   `/bin/sh: not found`
-- *privilege artefact*: `OSError: [WinError 1314]` (4 known)
-- *harness interaction*: `RuntimeError: generator raised StopIteration`
-  (6 known, a `_pytest.capture` interaction)
+- *privilege artefact*: `OSError: [WinError 1314]` (4, confirmed exact)
 - *real defect*: the process ran to completion and the asserted value was
   wrong
+
+**Executed. Result: 67 failures, not 70** — `biopython` fixed 3, not 2. Final
+categories, disjoint by root cause: shell-path 42 (re-derived from the "~49"
+estimate), posix-home 9, posix-pathsyntax 6, posix-modebits 5, privilege 4,
+**real defect 1**. Nothing undetermined — every failing shell body was re-run
+with `cygpath`-converted paths and nothing else changed.
+
+**"Harness interaction" was not a category and is struck.** The count of 6 was
+right and the diagnosis wrong: each is a plain `StopIteration` on the test's
+own `next()` over an exhausted generator, which PEP 479 relabels as it crosses
+pytest's generator hook wrapper. A traceback *presentation* artefact, not a
+cause — no `conftest.py` change would have fixed one. Real causes: posix-home
+×4, posix-modebits ×1, shell-path ×1.
+
+The one real defect — `jobs/*.sbatch` committed `100644`, failing
+`test_job_invocation.py:124` on any fresh clone — is issue #4, fixed.
 - **Acceptance:** `docs/audits/test-triage.md` classifies every failure in the
   post-install re-measure and records the before/after counts; every failure
   classified as an artefact **names the platform capability it needs**; every
@@ -330,7 +344,25 @@ subprocess failing on Windows surfaces *as* `assert out.returncode == 0`:
   ubuntu only. The fourth audit's argument: Phases 4, 5 and 6 are the three
   largest and would otherwise all merge with no cross-OS signal at all, on the
   strength of a Windows-local suite. One file now, grown in Phase 7, changes
-  the risk profile of all three.
+  the risk profile of all three. It also settles the eight exec-bit tests,
+  which should pass on Linux now that issue #4 is fixed.
+- **Cost markers, sized against the measured cause.** Revision 4 attributed
+  the 2m→6m21s runtime to code paths no longer short-circuiting on
+  `ImportError`. **That was wrong.** 115s of it is five tests in
+  `test_resource_limits.py` calling `_sparse()` → `truncate(3_000_000_000)`
+  (`:281–284`, called at `:291,311,321,636,649`); NTFS does not honour the
+  sparse request, so the suite physically writes ~17 GB. Those tests import
+  only `binderforge.preflight` and never needed `biopython`, so they cost the
+  same before the install, and on ext4 the calls are free. **Do not mark them
+  `slow`** — that would hide 115s of coverage from the only OS where it is
+  cheap. Mark them by *platform cost*, or give `_sparse()` a Windows path that
+  skips the allocation. The one genuine `slow` candidate is
+  `test_runs.py::test_allocate_is_atomic_under_concurrency` (11.7s, spawns
+  interpreters); the bash-spawning files total 3–6s each, so per-process
+  `bash` startup is not the cost it was assumed to be.
+- **Do not broaden `filterwarnings`.** The run currently emits no warnings
+  summary at all, so `error::DeprecationWarning:binderforge.*` is a live
+  tripwire masking nothing.
 - **Acceptance:** on a Windows developer machine with developer mode off
   (which is what makes the 4 symlink failures reproducible), green, xfailed or
   skipped, with every **newly added** skip naming the capability it lacks.
