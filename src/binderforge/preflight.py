@@ -566,7 +566,11 @@ def check_design_env(s: Settings) -> list[Problem]:
                 "bash env/design_bouchet.sh   (run it inside an interactive GPU job; "
                 "flash-attn compiles from source and login nodes forbid that)",
             ))
-    elif s.design.env_mode == "apptainer":
+    # SIM102 is suppressed: the env_mode chain dispatches, the inner test
+    # validates.
+    # Folding them together would merge those two jobs into one condition
+    # and break the symmetry with the conda branch above.
+    elif s.design.env_mode == "apptainer":  # noqa: SIM102
         if not s.design.sif_path or not Path(s.design.sif_path).exists():
             out.append(Problem(
                 f"Apptainer image not found: {s.design.sif_path}",

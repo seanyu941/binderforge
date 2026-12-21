@@ -28,7 +28,10 @@ dependencies = [
 [project.optional-dependencies]
 parquet = ["pyarrow"]
 modal = ["modal>=1.5"]
-dev = ["pytest>=8", "ruff"]
+# ruff is pinned exactly: an unpinned linter makes CI nondeterministic,
+# since a new release can fail a commit that changed nothing. Bump it
+# deliberately, with the fixes its new rules demand in the same commit.
+dev = ["pytest>=8", "ruff==0.17.8"]
 
 [project.scripts]
 binderforge = "binderforge.cli.app:main"
