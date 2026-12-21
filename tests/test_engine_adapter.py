@@ -10,6 +10,8 @@ import pytest
 
 from binderforge.design.engine import DesignEngine, DesignEngineNotInstalled, regroup
 
+pytestmark = pytest.mark.unit
+
 
 class FakeComplex:
     def __init__(self, tag):

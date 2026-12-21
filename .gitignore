@@ -1,0 +1,38 @@
+# Run outputs and large irreplaceable state.
+#
+# These are the reason this file exists. docs/hpc.md tells users to keep the
+# checkout and the data root apart, and `preflight` treats an overlap as a
+# blocker, precisely because `git clean -fdx` removes ignored files -- a
+# checkout placed on top of a data root turns one routine clean into the loss
+# of AF3 parameters that had to be requested by name.
+runs/
+models/
+cache/
+
+# Apptainer images, built per-site and several GB each.
+*.sif
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+
+# Environments. The design environment lives in conda, not here, but a stray
+# venv in the checkout would otherwise be committed.
+.venv/
+venv/
+
+# Editor and OS noise
+.DS_Store
+Thumbs.db
+*.swp
+.idea/
+.vscode/

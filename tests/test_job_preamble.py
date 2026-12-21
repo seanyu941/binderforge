@@ -23,8 +23,11 @@ from pathlib import Path
 
 import pytest
 
+from _platform import requires_posix_shell, sh_path
 from binderforge import runs
 from binderforge.targets.resolver import Target
+
+pytestmark = pytest.mark.integration
 
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 SRC = Path(__file__).resolve().parent.parent / "src"
@@ -78,7 +81,8 @@ def run_dir(tmp_path):
 # ------------------------------------------------------------- bf_mark
 
 def _sh(run_dir, body: str, extra_path: str = ""):
-    script = f'set -euo pipefail\nsource {JOBS / "_common.sh"} "$1"\n{body}\n'
+    script = (f'set -euo pipefail\nsource {sh_path(JOBS / "_common.sh")} "$1"\n'
+              f'{body}\n')
     p = Path(run_dir.path) / "t.sh"
     p.write_text(script)
     env = {"PATH": (extra_path + ":" if extra_path else "") + "/usr/bin:/bin",
@@ -93,6 +97,7 @@ def _sh(run_dir, body: str, extra_path: str = ""):
     "bf_mark msa failed",
     'bf_mark msa failed "with a reason"',
 ])
+@requires_posix_shell
 def test_bf_mark_returns_zero_under_set_e(run_dir, call):
     """The exact bug: a false `[[ ]] &&` made bf_mark return 1."""
     out = _sh(run_dir, f'{call}\necho SURVIVED')
@@ -100,12 +105,14 @@ def test_bf_mark_returns_zero_under_set_e(run_dir, call):
     assert "SURVIVED" in out.stdout
 
 
+@requires_posix_shell
 def test_bf_mark_running_then_ok_leaves_only_ok(run_dir):
     out = _sh(run_dir, "bf_mark msa running\nbf_mark msa ok\necho DONE")
     assert out.returncode == 0, out.stderr
     assert run_dir.stage_state("msa") == "ok"
 
 
+@requires_posix_shell
 def test_set_e_failure_is_not_silent_anymore(run_dir):
     """A script that dies must leave a marker even with no stderr."""
     out = _sh(run_dir, "bf_trap msa\nbf_mark msa running\nfalse\necho UNREACHABLE")
@@ -135,6 +142,7 @@ def test_msa_input_redirect_target_exists(run_dir):
 # ------------------------------------------------------- script preambles
 
 @pytest.mark.parametrize("name", sorted(STAGE_CONTRACT))
+@requires_posix_shell
 def test_preamble_runs_without_dying(run_dir, name, tmp_path):
     """Source, load the contract, resolve python, mark running -- for real.
 
@@ -183,7 +191,7 @@ def test_no_helper_ends_in_a_conditional_and(name=None):
 # ------------------------------------------------------- doctor --fix scope
 
 
-def test_fix_job_script_modes_restores_and_is_idempotent(tmp_path):
+def test_fix_job_script_modes_restores_and_is_idempotent(tmp_path, posix_modebits):
     from binderforge import preflight
 
     d = tmp_path / "jobs"
@@ -219,7 +227,7 @@ def test_fix_handles_a_missing_directory(tmp_path):
     assert preflight.fix_job_script_modes(tmp_path / "nope") == []
 
 
-def test_exec_bit_warning_offers_both_a_now_and_a_permanent_fix(tmp_path):
+def test_exec_bit_warning_offers_both_a_now_and_a_permanent_fix(tmp_path, posix_modebits):
     """Restoring the mode locally does not survive the next clone."""
     from binderforge import preflight
     from binderforge.stages import build_plan
@@ -233,7 +241,9 @@ def test_exec_bit_warning_offers_both_a_now_and_a_permanent_fix(tmp_path):
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o644)
     problems = preflight.check_job_scripts(d, build_plan())
-    fix = next(p for p in problems if "not executable" in p.what).fix
+    problem = next((p for p in problems if "not executable" in p.what), None)
+    assert problem is not None, f"no 'not executable' problem among {problems}"
+    fix = problem.fix
     assert "doctor --fix" in fix
     assert "git update-index --chmod=+x" in fix, "otherwise it returns on every clone"
 
@@ -252,6 +262,7 @@ def test_doctor_fix_covers_weights_and_scripts():
 # `ok` erased whatever was left.
 
 
+@requires_posix_shell
 def test_failure_survives_a_later_task_starting(run_dir):
     out = _sh(run_dir,
               'bf_mark design running\n'          # task 0
@@ -263,6 +274,7 @@ def test_failure_survives_a_later_task_starting(run_dir):
     assert "task 5 died" in run_dir.failure_reason("design")
 
 
+@requires_posix_shell
 def test_failure_survives_the_last_task_marking_ok(run_dir):
     out = _sh(run_dir,
               'bf_mark design failed "task 5 died"\n'
@@ -273,6 +285,7 @@ def test_failure_survives_the_last_task_marking_ok(run_dir):
         "the array's last task must not paper over an earlier failure"
 
 
+@requires_posix_shell
 def test_a_clean_array_still_reaches_ok(run_dir):
     out = _sh(run_dir,
               'bf_mark design running\nbf_mark design running\n'
@@ -281,12 +294,14 @@ def test_a_clean_array_still_reaches_ok(run_dir):
     assert run_dir.stage_state("design") == "ok"
 
 
+@requires_posix_shell
 def test_running_does_not_overwrite_a_finished_stage(run_dir):
     _sh(run_dir, 'bf_mark design ok')
     _sh(run_dir, 'bf_mark design running')
     assert run_dir.stage_state("design") == "ok"
 
 
+@requires_posix_shell
 def test_failure_still_wins_after_ok(run_dir):
     """A task that fails late must still be recorded."""
     _sh(run_dir, 'bf_mark design ok')

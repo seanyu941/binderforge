@@ -16,15 +16,21 @@ import stat
 import subprocess
 from pathlib import Path
 
+import pytest
+
+from _platform import requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.schedulers.protocol import JobSpec, State
 from binderforge.schedulers.slurm_sched import build_script
 from binderforge.stages import Stage, build_plan
 
+pytestmark = pytest.mark.integration
+
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 
 
+@requires_posix_paths
 def test_generated_wrapper_invokes_through_bash():
     spec = JobSpec(name="j", script=Path("/x/03_design_array.sbatch"), args=["/run"])
     text = build_script(spec)
@@ -32,7 +38,8 @@ def test_generated_wrapper_invokes_through_bash():
     assert "\nexec /x/" not in text, "must not exec the script directly"
 
 
-def test_non_executable_script_still_runs(tmp_path):
+@requires_posix_shell
+def test_non_executable_script_still_runs(tmp_path, posix_modebits):
     """The whole point: a script with mode 644 must still work."""
     script = tmp_path / "stage.sbatch"
     script.write_text("#!/bin/bash\necho ran with arg=$1\n")
@@ -55,6 +62,7 @@ def test_local_scheduler_also_ignores_the_bit(tmp_path):
     assert sched.states([job.job_id])[job.job_id] is State.SUCCESS
 
 
+@requires_posix_shell
 def test_quoting_survives_the_bash_indirection(tmp_path):
     script = tmp_path / "s.sbatch"
     script.write_text('#!/bin/bash\nprintf "%s" "$1"\n')
@@ -83,7 +91,7 @@ def test_preflight_flags_missing_directory(tmp_path):
     assert len(problems) == 1 and problems[0].fatal
 
 
-def test_preflight_warns_but_does_not_block_on_lost_exec_bit(tmp_path):
+def test_preflight_warns_but_does_not_block_on_lost_exec_bit(tmp_path, posix_modebits):
     """Not fatal: we run them through bash. Still worth saying."""
     for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
                  "05_prepare_screen.sbatch", "06_fold_array.sbatch",
@@ -121,18 +129,20 @@ def test_preflight_only_checks_scripts_the_plan_uses(tmp_path):
 
 # --------------------------------------------------------- shipped scripts
 
-def test_shipped_scripts_are_executable_in_the_repo():
+def test_shipped_scripts_are_executable_in_the_repo(posix_modebits):
     """They should ship with the bit set even though we no longer need it."""
     missing = [p.name for p in sorted(JOBS.glob("*.sbatch"))
                if not (p.stat().st_mode & stat.S_IXUSR)]
     assert not missing, f"not executable in the repo: {missing}"
 
 
+@requires_posix_shell
 def test_every_shipped_script_parses_as_bash():
     for p in [*sorted(JOBS.glob("*.sbatch")), JOBS / "_common.sh"]:
         assert subprocess.run(["bash", "-n", str(p)]).returncode == 0, p
 
 
+@requires_posix_shell
 def test_shipped_scripts_reject_a_missing_run_dir():
     """_common.sh must fail cleanly rather than acting on an empty path."""
     out = subprocess.run(["bash", str(JOBS / "04_triage.sbatch")],
@@ -154,6 +164,7 @@ def test_shipped_scripts_reject_a_missing_run_dir():
 import sys as _sys
 
 
+@requires_posix_paths
 def test_contracts_record_the_submitting_interpreter(tmp_path, monkeypatch):
     from binderforge import runs
     from binderforge.api import Service
@@ -196,12 +207,13 @@ def _harness(tmp_path, body: str, env: dict | None = None):
     (run_dir / "test.env").write_text("\n".join(lines) + "\n")
     script = tmp_path / "t.sh"
     script.write_text(
-        f'source {JOBS / "_common.sh"} "$1"\nbf_load test.env\n{body}\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n{body}\n'
     )
     return subprocess.run(["bash", str(script), str(run_dir)],
                           capture_output=True, text=True)
 
 
+@requires_posix_shell
 def test_bf_core_python_uses_the_recorded_interpreter(tmp_path):
     out = _harness(tmp_path, 'bf_core_python\necho "PICKED=$BF_PY"',
                    {"BINDERFORGE_PYTHON": _sys.executable})
@@ -209,7 +221,8 @@ def test_bf_core_python_uses_the_recorded_interpreter(tmp_path):
     assert f"PICKED={_sys.executable}" in out.stdout
 
 
-def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path):
+@requires_posix_shell
+def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path, symlinks):
     """The failure mode a module Python earlier on PATH."""
     fake_bin = tmp_path / "fakemod" / "bin"
     fake_bin.mkdir(parents=True)
@@ -224,8 +237,8 @@ def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path):
         f'BINDERFORGE_PYTHON="{_sys.executable}"\n')
     script = tmp_path / "t.sh"
     script.write_text(
-        f'export PATH="{fake_bin}:$PATH"\n'
-        f'source {JOBS / "_common.sh"} "$1"\nbf_load test.env\n'
+        f'export PATH="{sh_path(fake_bin)}:$PATH"\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n'
         'bf_core_python\nbf_py -c "print(\'imported fine\')"\n'
     )
     out = subprocess.run(["bash", str(script), str(run_dir)],
@@ -236,6 +249,7 @@ def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path):
     assert "wrong interpreter" not in out.stderr
 
 
+@requires_posix_shell
 def test_missing_binderforge_gives_an_actionable_error(tmp_path):
     """Not a bare ModuleNotFoundError from an interpreter nobody chose."""
     fake = tmp_path / "python"
@@ -248,11 +262,12 @@ def test_missing_binderforge_gives_an_actionable_error(tmp_path):
     assert "module purge" in out.stderr or "--export=NONE" in out.stderr
 
 
+@requires_posix_shell
 def test_repo_src_is_added_to_pythonpath(tmp_path):
     out = _harness(tmp_path, 'bf_core_python\necho "PP=$PYTHONPATH"',
                    {"BINDERFORGE_PYTHON": _sys.executable})
     assert out.returncode == 0, out.stderr
-    assert str(JOBS.parent / "src") in out.stdout
+    assert sh_path(JOBS.parent / "src") in out.stdout
 
 
 def test_design_env_purges_inherited_modules():
@@ -295,6 +310,7 @@ def test_core_stages_call_bf_core_python_before_using_it():
 # clear it; the read-only tree stays on sys.path inside the env.
 
 
+@requires_posix_paths
 def test_preflight_detects_pythonpath_into_a_module_tree(monkeypatch):
     from binderforge import preflight
 
@@ -324,6 +340,7 @@ def test_preflight_quiet_when_pythonpath_unset(monkeypatch):
                    for p in preflight.check_module_contamination())
 
 
+@requires_posix_shell
 def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     """An inherited PYTHONPATH must not survive into the job."""
     run_dir = tmp_path / "run"
@@ -332,7 +349,7 @@ def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     script = tmp_path / "t.sh"
     script.write_text(
         'export PYTHONPATH=/apps/software/2024a/lib/python3.12/site-packages\n'
-        f'source {JOBS / "_common.sh"} "$1"\nbf_load test.env\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n'
         'bf_core_python\necho "FINAL=$PYTHONPATH"\n'
     )
     out = subprocess.run(["bash", str(script), str(run_dir)],
@@ -340,7 +357,7 @@ def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
     assert out.returncode == 0, out.stderr
     assert "/apps/" not in out.stdout.split("FINAL=")[1], \
         "the inherited module tree survived into the job"
-    assert str(JOBS.parent / "src") in out.stdout
+    assert sh_path(JOBS.parent / "src") in out.stdout
     assert "dropping inherited PYTHONPATH" in out.stdout, "should say what it dropped"
 
 

@@ -16,6 +16,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from _platform import requires_posix_shell, sh_path
 from binderforge import ids, runs
 from binderforge.api import Service
 from binderforge.fold import screening
@@ -24,7 +25,19 @@ from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.settings import Settings
 from binderforge.targets.resolver import Target
 
+# Every test here drives LocalScheduler, which runs each stage as
+# `bash <script>` by design (local_sched.py:57-59).
+pytestmark = [pytest.mark.integration, requires_posix_shell]
+
 SRC = str(Path(__file__).resolve().parent.parent / "src")
+
+#: `sys.executable` as a word the stage stubs' shell will resolve. The stubs
+#: below are bash, and a Windows interpreter path interpolated into a shell
+#: word loses its backslashes to escape processing -- every stage log then
+#: reads `C:Usersseanyanaconda3python.exe: command not found`. The Python-side
+#: subprocess calls keep the native `sys.executable`: CreateProcess cannot
+#: resolve the shell's spelling.
+SH_PYTHON = sh_path(sys.executable)
 
 TARGET = Target(id="rcsb:1mkc:1", label="1mkc", sequence="MKTVRQERLK" * 12,
                 source="RCSB 1mkc", pdb_id="1mkc", entity_id=1)
@@ -47,8 +60,8 @@ def repo(tmp_path, monkeypatch):
     _stub(jobs / "01_msa.sbatch", f"""
 RUN_DIR="$1"
 mkdir -p "$RUN_DIR/msa/$(basename "$RUN_DIR")" "$RUN_DIR/input"
-{sys.executable} -m binderforge.fold.msa_cli input --run-dir "$RUN_DIR" > "$RUN_DIR/input/target.json"
-{sys.executable} - "$RUN_DIR" <<'PY'
+{SH_PYTHON} -m binderforge.fold.msa_cli input --run-dir "$RUN_DIR" > "$RUN_DIR/input/target.json"
+{SH_PYTHON} - "$RUN_DIR" <<'PY'
 import json, sys
 from pathlib import Path
 rd = Path(sys.argv[1]); rid = rd.name
@@ -66,7 +79,7 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/msa.ok"
     # stage 3: write a task parquet exactly as the real worker would
     _stub(jobs / "03_design_array.sbatch", f"""
 RUN_DIR="$1"
-{sys.executable} - "$RUN_DIR" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+{SH_PYTHON} - "$RUN_DIR" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
 import sys
 from pathlib import Path
 import pandas as pd
@@ -92,18 +105,18 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/design.ok"
 """)
 
     _stub(jobs / "04_triage.sbatch",
-          f'RUN_DIR="$1"\n{sys.executable} -m binderforge.design.triage_cli --run-dir "$RUN_DIR"\n'
+          f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.design.triage_cli --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/triage.ok"\n')
 
     _stub(jobs / "05_prepare_screen.sbatch",
-          f'RUN_DIR="$1"\n{sys.executable} -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"\n'
+          f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/prepare.ok"\n')
 
     # stage 6: pretend AF3 folded each complex
     _stub(jobs / "06_fold_array.sbatch", f"""
 RUN_DIR="$1"
-JOB_JSON="$({sys.executable} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{SLURM_ARRAY_TASK_ID:-0}}")"
-{sys.executable} - "$RUN_DIR" "$JOB_JSON" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+JOB_JSON="$({SH_PYTHON} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{SLURM_ARRAY_TASK_ID:-0}}")"
+{SH_PYTHON} - "$RUN_DIR" "$JOB_JSON" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
 import json, sys
 from pathlib import Path
 rd, job_json, idx = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
@@ -121,7 +134,7 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/fold.ok"
 """)
 
     _stub(jobs / "07_score.sbatch",
-          f'RUN_DIR="$1"\n{sys.executable} -m binderforge.fold.score_cli --run-dir "$RUN_DIR"\n'
+          f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.score_cli --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/score.ok"\n')
 
     for extra in ("02_apo_predict.sbatch", "03_design_modal.sbatch"):
@@ -208,7 +221,9 @@ def test_complex_json_has_blank_binder_msa(repo):
     they must be present and empty rather than absent."""
     result = _run(repo)
     rd = runs.RunDir(run_id=result.run_id, path=result.run_dir)
-    doc = json.loads(next((rd.path / "screen" / "jobs").glob("*.json")).read_text())
+    job = next(iter((rd.path / "screen" / "jobs").glob("*.json")), None)
+    assert job is not None, "no complex JSON was written to screen/jobs"
+    doc = json.loads(job.read_text())
     binder = doc["sequences"][1]["protein"]
     assert binder["id"] == "B"
     assert binder["unpairedMsa"] == "" and binder["pairedMsa"] == ""

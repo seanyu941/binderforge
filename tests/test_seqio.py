@@ -3,6 +3,8 @@ import pytest
 from binderforge import seqio
 from binderforge.errors import UserError
 
+pytestmark = pytest.mark.unit
+
 
 def test_clean_strips_wrapping():
     assert seqio.clean("MKT\nVRQ\r\n ") == "MKTVRQ"

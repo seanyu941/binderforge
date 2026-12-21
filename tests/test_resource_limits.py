@@ -15,9 +15,18 @@ import subprocess
 
 import pytest
 
+from _platform import (
+    make_sparse,
+    requires_posix_paths,
+    requires_posix_shell,
+    set_fake_home,
+    sh_path,
+)
 from binderforge.schedulers.slurm_sched import SlurmScheduler
 from binderforge.settings import Settings
 from binderforge.units import parse_size
+
+pytestmark = pytest.mark.integration
 
 # ------------------------------------------------------------ the settings bug
 
@@ -228,6 +237,7 @@ def test_worker_failure_is_software_not_config():
     assert "$2 is" in seg, "guard against reading the message as a code"
 
 
+@requires_posix_shell
 def test_bf_fail_does_not_treat_the_message_as_an_exit_code(tmp_path):
     """bf_fail <stage> <message...> -- $2 is a word, not a code."""
     import subprocess
@@ -237,7 +247,8 @@ def test_bf_fail_does_not_treat_the_message_as_an_exit_code(tmp_path):
     rd = runs.allocate(tmp_path, "t")
     s = tmp_path / "t.sh"
     s.write_text(
-        f'source {COMMON} "$1"\nbf_fail design "77 things went wrong"\n')
+        f'source {sh_path(COMMON)} "$1"\n'
+        'bf_fail design "77 things went wrong"\n')
     out = subprocess.run(["bash", str(s), str(rd.path)],
                          capture_output=True, text=True)
     assert out.returncode == 70, "a message starting with a number must not set the code"
@@ -272,16 +283,23 @@ from pathlib import Path as _Path
 
 
 def _fake_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path))
+    # set_fake_home, not setenv("HOME"): on Windows `expanduser` -- and so
+    # `Path.home()`, which is what check_home_storage calls -- reads
+    # USERPROFILE and then HOMEDRIVE+HOMEPATH, and ignores HOME entirely. A
+    # test that sets only HOME measures the developer's real home directory.
+    set_fake_home(monkeypatch, tmp_path)
     monkeypatch.delenv("PIP_CACHE_DIR", raising=False)
     monkeypatch.delenv("HF_HOME", raising=False)
     return tmp_path
 
 
 def _sparse(path: _Path, size: int):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "wb") as f:
-        f.truncate(size)
+    # The name is a POSIX assumption: truncate() is free on ext4 and xfs, but
+    # CPython's goes through _chsize_s on Windows, which zero-fills, so these
+    # five tests physically wrote ~17 GB and cost over half the suite's wall
+    # time. make_sparse asks NTFS for a sparse file instead. Not marked slow:
+    # that would hide the coverage from Linux, where it was never slow.
+    make_sparse(path, size)
 
 
 def test_large_pip_cache_in_home_is_flagged(tmp_path, monkeypatch):
@@ -291,7 +309,8 @@ def test_large_pip_cache_in_home_is_flagged(tmp_path, monkeypatch):
     _sparse(home / ".cache" / "pip" / "big.whl", 3_000_000_000)
     problems = preflight.check_home_storage()
     assert any("wheel cache" in p.what for p in problems)
-    fix = next(p.fix for p in problems if "wheel cache" in p.what)
+    fix = next((p.fix for p in problems if "wheel cache" in p.what), None)
+    assert fix is not None, f"no wheel-cache problem among {problems}"
     assert "pip cache purge" in fix and "PIP_CACHE_DIR" in fix
 
 
@@ -348,7 +367,7 @@ def test_usage_is_capped_so_it_cannot_hang(tmp_path):
     assert capped and files > 10
 
 
-def test_usage_does_not_follow_symlinks_out_of_home(tmp_path):
+def test_usage_does_not_follow_symlinks_out_of_home(tmp_path, symlinks):
     """A ~/.conda/envs symlinked into project costs home nothing."""
     from binderforge.preflight import _dir_usage
 
@@ -368,7 +387,8 @@ def test_working_in_home_is_mentioned(tmp_path, monkeypatch):
     home = _fake_home(tmp_path, monkeypatch)
     monkeypatch.chdir(home)
     problems = preflight.check_home_storage()
-    p = next(x for x in problems if "working inside your home" in x.what)
+    p = next((x for x in problems if "working inside your home" in x.what), None)
+    assert p is not None, f"no 'working inside your home' problem among {problems}"
     assert not p.fatal
     assert "cd ~/project && git clone" in p.fix
 
@@ -384,6 +404,7 @@ def test_working_outside_home_is_not_mentioned(tmp_path, monkeypatch):
                    for p in preflight.check_home_storage())
 
 
+@requires_posix_paths
 def test_conda_env_report_includes_a_file_count(tmp_path, monkeypatch):
     from binderforge import preflight
 
@@ -392,7 +413,9 @@ def test_conda_env_report_includes_a_file_count(tmp_path, monkeypatch):
     envs.mkdir(parents=True)
     for i in range(50):
         (envs / f"f{i}.so").write_bytes(b"x")
-    what = next(p.what for p in preflight.check_home_storage() if ".conda/envs" in p.what)
+    found = preflight.check_home_storage()
+    what = next((p.what for p in found if ".conda/envs" in p.what), None)
+    assert what is not None, f"no .conda/envs problem among {found}"
     import re
     m = re.search(r"([\d,]+)\+? files", what)
     assert m, what
@@ -400,6 +423,7 @@ def test_conda_env_report_includes_a_file_count(tmp_path, monkeypatch):
     assert int(m.group(1).replace(",", "")) >= 50
 
 
+@requires_posix_paths
 def test_real_conda_envs_dir_is_flagged(tmp_path, monkeypatch):
     """On Bouchet the miniconda module symlinks this into project space."""
     from binderforge import preflight
@@ -407,13 +431,14 @@ def test_real_conda_envs_dir_is_flagged(tmp_path, monkeypatch):
     home = _fake_home(tmp_path, monkeypatch)
     (home / ".conda" / "envs").mkdir(parents=True)
     problems = preflight.check_home_storage()
-    p = next(x for x in problems if ".conda/envs" in x.what)
+    p = next((x for x in problems if ".conda/envs" in x.what), None)
+    assert p is not None, f"no .conda/envs problem among {problems}"
     assert not p.fatal, "a warning: the env may still work, it is just in the wrong place"
     assert "symlink" in p.what
     assert "module load miniconda" in p.fix
 
 
-def test_symlinked_conda_envs_is_fine(tmp_path, monkeypatch):
+def test_symlinked_conda_envs_is_fine(tmp_path, monkeypatch, symlinks):
     from binderforge import preflight
 
     home = _fake_home(tmp_path, monkeypatch)
@@ -555,7 +580,7 @@ def test_root_on_another_fileset_is_clean(tmp_path, monkeypatch):
     assert preflight.check_root_fileset(s) == []
 
 
-def test_symlinked_root_is_resolved_before_comparing(tmp_path):
+def test_symlinked_root_is_resolved_before_comparing(tmp_path, symlinks):
     """A symlink pointing off-fileset must not be flagged just for its name."""
     from binderforge.preflight import _same_fileset
 
@@ -635,8 +660,9 @@ def test_hf_fix_names_the_real_destination(tmp_path, monkeypatch):
     home = _fake_home(tmp_path, monkeypatch)
     _sparse(home / ".cache" / "huggingface" / "m.safetensors", 3_000_000_000)
     dest = _Path("/nfs/roberts/project/grp/me/binderforge/models/hf")
-    fix = next(p.fix for p in preflight.check_home_storage(dest)
-               if "HuggingFace" in p.what)
+    found = preflight.check_home_storage(dest)
+    fix = next((p.fix for p in found if "HuggingFace" in p.what), None)
+    assert fix is not None, f"no HuggingFace problem among {found}"
     assert "$PROJECT" not in fix
     assert str(dest) in fix
     assert "rm -rf" in fix, "deleting is a legitimate option; it re-downloads"
@@ -647,8 +673,9 @@ def test_hf_fix_degrades_without_a_destination(tmp_path, monkeypatch):
 
     home = _fake_home(tmp_path, monkeypatch)
     _sparse(home / ".cache" / "huggingface" / "m.bin", 3_000_000_000)
-    fix = next(p.fix for p in preflight.check_home_storage()
-               if "HuggingFace" in p.what)
+    found = preflight.check_home_storage()
+    fix = next((p.fix for p in found if "HuggingFace" in p.what), None)
+    assert fix is not None, f"no HuggingFace problem among {found}"
     assert "your project space" in fix
 
 

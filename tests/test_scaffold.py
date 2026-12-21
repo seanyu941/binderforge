@@ -4,6 +4,8 @@ from binderforge.design import scaffold
 from binderforge.errors import UserError
 from binderforge.seqio import MUTABLE_TOKEN
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.mark.parametrize("text,canonical", [
     ("90aa minibinder", "minibinder:len=90"),

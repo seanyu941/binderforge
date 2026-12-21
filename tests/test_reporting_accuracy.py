@@ -21,6 +21,8 @@ from binderforge.ledger import Candidate, ScreenLedger
 from binderforge.schedulers.protocol import State
 from binderforge.schedulers.slurm_sched import SlurmScheduler, _rollup
 
+pytestmark = pytest.mark.unit
+
 # ------------------------------------------------------- scoring: one row each
 
 def _af3_tree(root, candidate_id, n_samples=5, top_rank=0.9, sample_rank=0.5):

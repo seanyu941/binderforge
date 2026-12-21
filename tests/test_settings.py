@@ -12,6 +12,8 @@ from binderforge.settings import (
     env_var_table,
 )
 
+pytestmark = pytest.mark.unit
+
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):

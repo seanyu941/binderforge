@@ -15,7 +15,10 @@ from pathlib import Path
 
 import pytest
 
+from _platform import requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight, runs
+
+pytestmark = pytest.mark.integration
 
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
 ENGINE_SRC = (Path(__file__).resolve().parent.parent
@@ -120,12 +123,13 @@ def test_success_clears_a_previous_reason(tmp_path):
     assert rd.stage_state("design") == "ok"
 
 
+@requires_posix_shell
 def test_bash_mark_and_python_read_agree(tmp_path):
     """The job script writes it; the CLI reads it. They must match."""
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"
     script.write_text(
-        f'source {JOBS / "_common.sh"} "$1"\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
         'bf_mark design failed "exit 78 on node42 (task 3). log: /x/y.err"\n'
     )
     out = subprocess.run(["bash", str(script), str(rd.path)],
@@ -136,11 +140,12 @@ def test_bash_mark_and_python_read_agree(tmp_path):
     assert "/x/y.err" in rd.failure_reason("design")
 
 
+@requires_posix_shell
 def test_bf_fail_records_prints_and_exits(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"
     script.write_text(
-        f'source {JOBS / "_common.sh"} "$1"\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
         'bf_trap design\n'
         'bf_fail design "design engine missing; see docs/porting.md"\n'
     )
@@ -155,12 +160,13 @@ def test_bf_fail_records_prints_and_exits(tmp_path):
         "the reason must survive into the marker, not only the log"
 
 
+@requires_posix_shell
 def test_trap_records_something_even_on_an_unexpected_crash(tmp_path):
     """A stage that dies without calling bf_fail still says exit code and host."""
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"
     script.write_text(
-        f'source {JOBS / "_common.sh"} "$1"\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
         'bf_trap design\nbf_mark design running\n'
         'false\n'
     )
@@ -172,11 +178,12 @@ def test_trap_records_something_even_on_an_unexpected_crash(tmp_path):
     assert rd.stage_state("design") == "failed"
 
 
+@requires_posix_shell
 def test_explicit_reason_is_not_overwritten_by_the_trap(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     script = tmp_path / "t.sh"
     script.write_text(
-        f'source {JOBS / "_common.sh"} "$1"\n'
+        f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
         'bf_trap design\n'
         'bf_fail design "the specific thing that went wrong"\n'
     )
@@ -391,6 +398,7 @@ def test_module_name_recovered_from_easybuild_path():
     assert _module_name(Path("/home/me/.local/lib/python3.12/site-packages")) is None
 
 
+@requires_posix_paths
 def test_contamination_names_the_modules(monkeypatch):
     from binderforge import preflight
 
@@ -404,6 +412,7 @@ def test_contamination_names_the_modules(monkeypatch):
     assert "2 read-only" in what
 
 
+@requires_posix_paths
 def test_alphafold_gets_a_specific_explanation(monkeypatch):
     """Loading AF3 to find $DB_DIR is reasonable; that it breaks an unrelated
     conda env is not obvious."""
@@ -417,6 +426,7 @@ def test_alphafold_gets_a_specific_explanation(monkeypatch):
     assert "job scripts load it themselves" in fix
 
 
+@requires_posix_paths
 def test_fix_line_uses_the_real_env_name(monkeypatch):
     from binderforge import preflight
 
@@ -426,7 +436,7 @@ def test_fix_line_uses_the_real_env_name(monkeypatch):
     assert "conda activate myenv" in preflight.check_module_contamination()[0].fix
 
 
-def test_secure_weights_tightens_and_is_idempotent(tmp_path):
+def test_secure_weights_tightens_and_is_idempotent(tmp_path, posix_modebits):
     from binderforge.fold import weights
 
     d = tmp_path / "af3"

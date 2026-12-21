@@ -15,6 +15,8 @@ import pytest
 from binderforge.fold import scoring
 from binderforge.ledger import Candidate, ScreenLedger
 
+pytestmark = pytest.mark.unit
+
 
 def build(tmp_path, n_candidates=4, n_samples=5, with_top=True, seeds=(1,)):
     fold = tmp_path / "fold"
