@@ -99,9 +99,10 @@ def run(
     for line in result.plan.describe():
         typer.echo("  " + line)
     if result.estimate:
-        e = result.estimate
-        typer.echo(f"\nestimate:  {e['n_tasks']} design tasks, ~{e['gpu_hours']} GPU-hours")
-        typer.echo(f"           {e['note']}")
+        est = result.estimate
+        typer.echo(f"\nestimate:  {est['n_tasks']} design tasks, "
+                   f"~{est['gpu_hours']} GPU-hours")
+        typer.echo(f"           {est['note']}")
     for w in result.warnings:
         typer.secho(f"!          {w}", fg=typer.colors.YELLOW)
 

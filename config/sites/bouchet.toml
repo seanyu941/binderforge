@@ -1,0 +1,39 @@
+# Yale Bouchet.
+#
+# A STUB. Nothing reads this file yet -- the site abstraction lands in Phase 4
+# of docs/plans/reproducibility-and-portability.md, and this holds only the
+# keys that phase will read. Values are transcribed from the current hardcoded
+# defaults, named here so the move can be verified key by key rather than
+# re-derived. Changing a value here changes nothing today.
+#
+# Source of each value is given so a reviewer can check it against the code it
+# will replace.
+
+[site]
+name = "bouchet"
+scheduler = "slurm"
+
+[site.account]
+# Your Slurm account on Bouchet is a pi_<netid> group, not your netid. The
+# primary group is not it. `scripts/slurm_checkup.sh` reports the real one.
+# settings.py:172 -- no default, and that is deliberate: a wrong account is a
+# rejected submission, which is better than a silent charge to the wrong group.
+account = ""
+
+[site.partitions]
+# settings.py:146, :208, :270-298
+cpu = "day"            # msa, triage, prepare, score
+gpu = "gpu"            # apo predict, fold
+gpu_design = "gpu_h200"  # design; the only stage that needs the larger card
+
+[site.paths]
+# settings.py:96. Everything else derives from root -- hf_home, af3_model_dir
+# and the run root included -- so this is the single key that moves a
+# deployment. There is no palmer_scratch on Bouchet; that was Grace/McCleary.
+root = "$HOME/project/binderforge"
+
+[site.modules]
+# Lmod module names. AF3 is a site module, not a conda environment, and its
+# weights are licensed to a named requester: never in the repo, never baked
+# into a container image, bind-mounted only.
+af3 = ""

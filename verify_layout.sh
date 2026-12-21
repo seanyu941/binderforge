@@ -65,7 +65,7 @@ grep -q "Chan Zuckerberg Biohub" src/binderforge/design/esmfold2.py \
   || { echo "MISSING ATTRIBUTION in design/esmfold2.py -- the MIT licence requires it"; fail=1; }
 n_patches=$(grep -c "BINDERFORGE PATCH [0-9]" src/binderforge/design/esmfold2.py || echo 0)
 [[ "$n_patches" -eq 4 ]] \
-  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/porting.md)"; fail=1; }
+  || { echo "design/esmfold2.py has $n_patches of 4 patches (see docs/vendoring.md)"; fail=1; }
 grep -q "^COMPILE = False" src/binderforge/design/esmfold2.py \
   || { echo "design/esmfold2.py: COMPILE must default to False"; fail=1; }
 # ^import at line start only: the docstring legitimately mentions the removal.

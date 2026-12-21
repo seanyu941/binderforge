@@ -1,0 +1,37 @@
+# Opt-in: `pre-commit install`. CI does not depend on it -- a hook that only
+# some developers run must never be the only thing enforcing an invariant.
+# Everything here is also checked by `make check` or the CI job.
+
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+        exclude: '^src/binderforge/design/esmfold2\.py$'
+      - id: end-of-file-fixer
+        exclude: '^src/binderforge/design/esmfold2\.py$'
+      - id: check-added-large-files
+        args: ['--maxkb=512']
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+
+  # Pinned to the same version as the dev extra in pyproject.toml. If you bump
+  # one, bump both -- an unpinned linter makes CI fail commits that changed
+  # nothing, which is how this project learned the rule.
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.8
+    hooks:
+      - id: ruff
+        args: [--fix]
+
+  - repo: local
+    hooks:
+      - id: verify-layout
+        name: repository invariants (verify_layout.sh)
+        entry: bash verify_layout.sh
+        language: system
+        pass_filenames: false
+        files: '\.(py|sh|sbatch)$'

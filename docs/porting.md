@@ -1,0 +1,99 @@
+# Porting your design code into binderforge
+
+binderforge does not ship the ESMFold2/ESMC optimisation loop. That code is
+yours. You paste it in unedited apart from four small fixes, and an adapter
+translates between its shape and the worker's.
+
+This document is the contract. [docs/vendoring.md](vendoring.md) covers the
+separate question of how to take an *upstream update* to a file you have
+already pasted in.
+
+## Where the file goes
+
+```
+cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
+```
+
+`src/binderforge/design/esmfold2.py` is **your** file. `design/engine.py` is
+binderforge's adapter and is shipped with the repo — do not copy your code
+over it. Module-scope `import torch` is permitted only in
+`src/binderforge/design/esmfold2.py`; imports inside functions are
+unrestricted, which is why every other module stays importable on a login node
+with no scientific stack present.
+
+Confirm placement before anything else:
+
+```
+bash verify_layout.sh
+binderforge doctor
+```
+
+## The interface the adapter expects
+
+`design/engine.py` wraps your file. It requires:
+
+| What | Where | Why |
+|---|---|---|
+| a class `ESMFold2Design` | module scope | `preflight.check_design_engine()` fails with a named error if absent |
+| `.load(use_scaling_critics)` | on that class | called once per array task, after the attention backend is settled |
+| `.design(target_name=…, binder_name=…)` | on that class | returns `(sequences, trajectory, critic_results)` |
+| `STEPS`, `LEARNING_RATE`, `COMPILE` | module scope | the adapter **overwrites** these from `design.env`, so your defaults are honoured only when the setting is absent |
+
+`design()` returns one entry per (design × critic) pair, carrying `complex`
+objects and `logits` tensors. The worker wants one dict per *design*, critics
+nested, no tensors, structures as PDB text. The adapter regroups and converts
+on the GPU node so the large objects are built once and never travel further.
+
+If your function names differ, change the adapter, not your file. Keeping your
+code byte-identical to what you ran elsewhere is the point of this split.
+
+## The four fixes
+
+Each is marked `BINDERFORGE PATCH <n>` in place, so the markers are greppable
+and `verify_layout.sh` counts them. `preflight` reports any that are missing by
+number before a run starts, rather than letting the job fail on a GPU node.
+
+**PATCH 3 — `torch.autocast` around the fold call. This is the one that
+matters.** `fold_and_get_distogram` wraps `model(**inputs)`. The model keeps
+fp32 weights and bf16 activations; without the wrapper every design task dies
+in `confidence_head` with an `addmm` bf16/fp32 dtype mismatch. It fails after
+model loading, so you pay the full startup cost before seeing it.
+
+The other three are hygiene:
+
+1. **`_apply_torch_compile` imports `torch._inductor.config` explicitly** and
+   disables shape padding. `torch._inductor` is not always pulled in by the
+   top-level torch import.
+2. **`COMPILE` defaults to `False`.** Disabling shape padding alone does not
+   make compilation safe here, and the autocast bug lives on the pure-PyTorch
+   path that compilation changes. `tests/test_engine_adapter.py` asserts the
+   adapter forces it off; `verify_layout.sh` asserts the file itself declares
+   `COMPILE = False`.
+4. **`.float()` before `.cpu().numpy()`** on the two autocast-affected
+   tensors. NumPy has no bfloat16, so the conversion raises without it.
+
+Patch 2's default is deliberately conservative. `_report_backend()` prints the
+resolved kernel backend and the torch ABI on every run: if `CUE_AVAILABLE` is
+true, the fused cuequivariance kernels run instead of the fallback path where
+the dtype bug lives, and `compile_model=True` becomes worth retesting.
+
+## What is deliberately left alone
+
+`TARGET_SEQUENCES` and `BINDER_PROMPT_FACTORIES` stay in the file although
+binderforge never reaches them: `design_binder()` looks them up at runtime, so
+deleting them raises `NameError`. The adapter passes `target_name="target"`
+with an explicit sequence and neither name is a preset key. Targets come from
+`targets/resolver.py` (RCSB, with provenance) and prompts from
+`design/scaffold.py`.
+
+## If it goes wrong
+
+| Symptom | Cause |
+|---|---|
+| `DesignEngineNotInstalled` | the file is not at `design/esmfold2.py` |
+| `does not define ESMFold2Design` | present but the class is named differently — fix the adapter |
+| `missing patch(es) [...]` | a marker was lost; the numbers tell you which |
+| dies in `confidence_head`, `addmm` dtype mismatch | PATCH 3 is absent |
+| `.numpy()` raises on bfloat16 | PATCH 4 is absent |
+
+`binderforge doctor` reports all of these before a run is queued.
