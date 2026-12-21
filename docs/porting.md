@@ -1,22 +1,27 @@
 # Porting your design code into binderforge
 
-binderforge does not ship the ESMFold2/ESMC optimisation loop. That code is
-yours. You paste it in unedited apart from four small fixes, and an adapter
-translates between its shape and the worker's.
+**You do not need this document for a normal install.** The ESMFold2/ESMC
+engine ships with binderforge as `src/binderforge/design/esmfold2.py` — the
+vendored reference implementation, used under the MIT licence. `binderforge
+run` works once the design environment exists. See
+[docs/design-engine.md](design-engine.md) for what it is and what was changed.
 
-This document is the contract. [docs/vendoring.md](vendoring.md) covers the
-separate question of how to take an *upstream update* to a file you have
-already pasted in.
+This document is for the one case that is not normal: **replacing that engine
+with your own optimisation loop.** It is the contract your file must satisfy.
+[docs/vendoring.md](vendoring.md) covers the different question of taking an
+upstream update to the vendored file.
 
-## Where the file goes
+## Replacing the engine
 
 ```
 cp /path/to/binder_design.py src/binderforge/design/esmfold2.py
 ```
 
-`src/binderforge/design/esmfold2.py` is **your** file. `design/engine.py` is
-binderforge's adapter and is shipped with the repo — do not copy your code
-over it. Module-scope `import torch` is permitted only in
+That path replaces the vendored engine, so keep a copy of anything you may
+want back — `git checkout -- src/binderforge/design/esmfold2.py` restores it.
+`design/engine.py` is binderforge's adapter: do not copy your code over it.
+
+Module-scope `import torch` is permitted only in
 `src/binderforge/design/esmfold2.py`; imports inside functions are
 unrestricted, which is why every other module stays importable on a login node
 with no scientific stack present.
@@ -49,8 +54,9 @@ code byte-identical to what you ran elsewhere is the point of this split.
 
 ## The four fixes
 
-Each is marked `BINDERFORGE PATCH <n>` in place, so the markers are greppable
-and `verify_layout.sh` counts them. `preflight` reports any that are missing by
+These are already applied in the vendored engine; this section exists so a
+replacement keeps them. Each is marked `BINDERFORGE PATCH <n>` in place, so the
+markers are greppable and `verify_layout.sh` counts them. `preflight` reports any that are missing by
 number before a run starts, rather than letting the job fail on a GPU node.
 
 **PATCH 3 — `torch.autocast` around the fold call. This is the one that
@@ -90,7 +96,7 @@ with an explicit sequence and neither name is a preset key. Targets come from
 
 | Symptom | Cause |
 |---|---|
-| `DesignEngineNotInstalled` | the file is not at `design/esmfold2.py` |
+| `DesignEngineNotInstalled` | no file at `design/esmfold2.py` — restore it with `git checkout --`, or put yours there |
 | `does not define ESMFold2Design` | present but the class is named differently — fix the adapter |
 | `missing patch(es) [...]` | a marker was lost; the numbers tell you which |
 | dies in `confidence_head`, `addmm` dtype mismatch | PATCH 3 is absent |

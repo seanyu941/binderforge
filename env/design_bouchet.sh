@@ -385,11 +385,11 @@ Done. Next:
   binderforge doctor
   binderforge run 1mkc --pilot --dry-run
 
-Before your first real run, drop your ESMFold2 code in as
-src/binderforge/design/esmfold2.py -- see docs/porting.md. Do not copy it
-over design/engine.py, which is binderforge's own adapter. That file is the
-only one permitted a module-scope torch import, and the four fixes listed in
-that document (especially the autocast wrapper) are required.
+The design engine ships with binderforge as
+src/binderforge/design/esmfold2.py -- nothing needs copying in. It is the
+only file permitted a module-scope torch import. If you replace it with your
+own optimisation loop, see docs/porting.md for the interface and the patches
+it must keep (especially the autocast wrapper).
 
 Note: HF_HOME points at $PROJECT/models/hf so weights download once and are
 shared by every array task. Keep results in project space, not scratch --
