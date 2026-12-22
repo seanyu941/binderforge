@@ -1,4 +1,7 @@
-# binderforge
+<h1 align="center">
+  <img src="docs/assets/readme-banner.png" width="100%"
+       alt="binderforge: type a target, get ranked de novo binders">
+</h1>
 
 Design de novo protein binders against a target, triage them with cheap
 structural critics, and validate the survivors with AlphaFold 3 — as a single
