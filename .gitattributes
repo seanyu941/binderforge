@@ -8,6 +8,13 @@
 *.def     text eol=lf
 Makefile  text eol=lf
 
+# Container definitions, for the reason *.def is here: their RUN bodies are
+# shell, and design.Dockerfile's includes a heredoc that bash will not end on a
+# `PYEOF\r` line. Whether the Dockerfile parser strips CR before the shell sees
+# it is not something to depend on, so these are LF in every working tree.
+*.Dockerfile   text eol=lf
+containers/**  text eol=lf
+
 *.parquet binary
 *.sif     binary
 *.pdb     text

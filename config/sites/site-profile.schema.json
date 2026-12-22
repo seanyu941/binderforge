@@ -336,6 +336,10 @@
           "default": "",
           "description": "Overridden per run by BINDERFORGE_FOLD_AF3_EXEC."
         },
+        "sif_path": {
+          "type": "string",
+          "description": "Default: unset. Overridden per run by BINDERFORGE_FOLD_SIF_PATH."
+        },
         "db_version": {
           "type": "string",
           "default": "af3-db-2024a",

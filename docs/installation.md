@@ -47,8 +47,11 @@ are best-effort: if the published wheels do not match the CUDA major version
 torch was built with, the script reports that and skips them rather than
 installing a mismatch that fails inside a GPU job.
 
-`env/design_apptainer.def` builds the same environment as a container, which
-is more portable across sites.
+The same environment is available as a container image,
+`containers/design.Dockerfile`, which is pinned and reproducible where the
+script above is not; see [containers/README.md](../containers/README.md).
+`env/design_apptainer.def` also builds one, but it fetches unpinned inputs and
+is superseded.
 
 ## 3. AlphaFold 3 model parameters
 

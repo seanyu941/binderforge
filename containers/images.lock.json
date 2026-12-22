@@ -1,0 +1,99 @@
+{
+  "schema_version": 1,
+  "_comment": [
+    "The authoritative record of what binderforge's container images are built",
+    "from. scripts/containers.sh --check compares every FROM line and every",
+    "pinned version in containers/*.Dockerfile against this file, so the",
+    "Dockerfiles and this record cannot drift apart silently.",
+    "",
+    "Base digests were resolved from the registry with:",
+    "  bash scripts/containers.sh --digests",
+    "A tag is mutable: python:3.12-slim-bookworm names a different image every",
+    "time Debian rebuilds. Only a digest names one image.",
+    "",
+    "To bump a base: run --digests, paste the new digest here AND into the",
+    "Dockerfile's FROM line, and say in the commit message what changed and why."
+  ],
+  "registry": "ghcr.io/seanyu941",
+  "images": {
+    "core": {
+      "dockerfile": "containers/core.Dockerfile",
+      "published": true,
+      "gpu": false,
+      "built_in_ci": true,
+      "purpose": "Decides and queues work: binderforge plus its core dependencies.",
+      "base": {
+        "ref": "python:3.12-slim-bookworm",
+        "digest": "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2",
+        "resolved": "2026-12-22"
+      },
+      "pins": {}
+    },
+    "design": {
+      "dockerfile": "containers/design.Dockerfile",
+      "published": false,
+      "gpu": true,
+      "built_in_ci": false,
+      "purpose": "ESMFold2/ESMC generation: torch, flash-attn, transformer-engine, esm.",
+      "not_in_ci_because": "flash-attn compiles against CUDA; the build needs more disk and time than a GitHub-hosted runner has.",
+      "base": {
+        "ref": "nvidia/cuda:12.8.0-cudnn-devel-ubuntu24.04",
+        "digest": "sha256:81d4dd36435f4ccf0aafb111c6b09182084f0a3ff044ffa5b74bbeb7c5a5fd33",
+        "resolved": "2026-12-22"
+      },
+      "pins": {
+        "PYTHON_VERSION": "3.12",
+        "TORCH_VERSION": "2.8.0",
+        "TRITON_VERSION": "3.4.0",
+        "CUDA_WHEEL_INDEX": "cu128",
+        "FLASH_ATTN_VERSION": "2.8.3",
+        "TRANSFORMER_ENGINE_VERSION": "2.13.0",
+        "XFORMERS_VERSION": "0.0.32.post1",
+        "HMMER_VERSION": "3.4",
+        "ANARCI_VERSION": "2020.04.03",
+        "MINIFORGE_VERSION": "26.11.0-0",
+        "MINIFORGE_SHA256": "40056e9f80834988db372dd68fe3c62d1dde98ea1d83d47c68e3850e64d188d7",
+        "ESM_COMMIT": "917af90b624535eed1e072d343c717e3ec11fef4"
+      },
+      "pin_notes": {
+        "ESM_COMMIT": "Must equal upstream_commit in vendor/patches/manifest.json. The image and the vendored engine are then one environment, not two; scripts/containers.sh --check enforces it.",
+        "MINIFORGE_SHA256": "The installer is verified before it runs. env/design_apptainer.def fetched releases/latest/download/, so the Python in the image depended on the build date."
+      }
+    },
+    "fold": {
+      "dockerfile": "containers/fold.Dockerfile",
+      "published": false,
+      "gpu": true,
+      "built_in_ci": false,
+      "purpose": "AlphaFold 3. A thin layer over AF3's own image; parameters are NOT included.",
+      "not_in_ci_because": "Builds HMMER from source and JAX against CUDA; needs more disk and time than a GitHub-hosted runner has.",
+      "base": {
+        "ref": "binderforge-alphafold3-base:pinned",
+        "digest": null,
+        "digest_is_null_because": "DeepMind publishes no AlphaFold 3 image to any registry, so there is no digest to pin. The base is built locally from the source commit below, which is the stronger pin: a digest of someone else's build still requires trusting their build.",
+        "built_from": {
+          "repo": "https://github.com/google-deepmind/alphafold3",
+          "commit": "0b0f0aab26bae51b04298ab22fd4a45acad87873",
+          "committed": "2026-12-21",
+          "dockerfile": "docker/Dockerfile",
+          "resolved": "2026-12-22"
+        }
+      },
+      "pins": {},
+      "licensing": {
+        "source": {
+          "licence": "Apache-2.0",
+          "redistributable": true,
+          "verified_at": "https://github.com/google-deepmind/alphafold3/blob/main/LICENSE",
+          "note": "Older copies of the README describe the code as CC-BY-NC-SA 4.0. The repository's own LICENSE file is Apache 2.0; that is what was checked."
+        },
+        "model_parameters": {
+          "licence": "AlphaFold 3 Model Parameters Terms of Use",
+          "redistributable": false,
+          "verified_at": "https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md",
+          "note": "\"You must not publish or share AlphaFold 3 model parameters.\" Released only to a named requester, non-commercial organizations only. Never baked into any image, public or private: pushing the image publishes them. Bind-mounted at run time."
+        }
+      }
+    }
+  }
+}

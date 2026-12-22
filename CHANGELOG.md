@@ -75,6 +75,30 @@ default, a moved path, a new required step — not every commit.
   script with a stub, so the scripts themselves were never executed by the
   suite.
 
+- **Container images**: `containers/{core,design,fold}.Dockerfile`, every base
+  pinned by digest, with `containers/images.lock.json` as the one record of
+  what each is built from. `core` is built in CI and published to GHCR from
+  `main`; `design` and `fold` need a GPU node to build and say so in the lock.
+  See `containers/README.md`.
+- **AlphaFold 3's parameters are never in an image.** Its source is Apache 2.0
+  and may be published; its parameters are licensed to a named requester under
+  terms that forbid sharing them, and pushing an image publishes every layer.
+  They are bind-mounted. `scripts/containers.sh --check` and
+  `tests/test_containers.py` each fail on a `COPY`, `ADD` or download of them
+  in any Dockerfile.
+- `scripts/containers.sh --check`: every base pinned and matching the lock,
+  every pinned version in step, the design image's `esm` commit equal to the
+  vendored engine's, and no parameters in any layer. Needs no container
+  runtime; runs in `verify_layout.sh` and on every PR.
+- `scripts/containers.sh --digests` re-resolves base digests from the registry
+  when a base is bumped, and prints them; it edits nothing.
+- **`BINDERFORGE_CLUSTER_PROVIDER=container`.** Builds AlphaFold 3's
+  `apptainer exec` line from `BINDERFORGE_FOLD_SIF_PATH` (new) and the
+  directories the run's contract already carries, binding each host path to
+  itself. Writing that line by hand through `BINDERFORGE_FOLD_AF3_EXEC` still
+  works and still wins. `doctor` reports the configuration mistakes the
+  provider would otherwise exit on after the queue wait.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -121,6 +145,15 @@ default, a moved path, a new required step — not every commit.
   `BF_TASK_COUNT`, `BF_JOB_ID`, `BF_CPUS`, `BF_LOG_FILE`, `BF_SCHEDULER`),
   set by each scheduler backend; documented at the top of `jobs/_common.sh`.
   The local scheduler no longer impersonates Slurm by exporting `SLURM_*`.
+
+- `env/design_apptainer.def` is **superseded** by `containers/design.Dockerfile`
+  and now says so. It was never reproducible: it ran `apt-get update`, fetched
+  the *latest* Miniforge, and installed `esm@main`, so two builds a week apart
+  were different environments. It still works and is kept so instructions
+  people are following do not break; `doctor` now points at the image instead.
+- The no-shared-basenames check now covers `containers/` and `scripts/`, and
+  exempts `README.md` alongside `__init__.py`: neither can shadow another file,
+  which is what the rule exists to prevent.
 
 ### Fixed
 

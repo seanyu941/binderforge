@@ -349,9 +349,19 @@ class FoldStage:
     # exports its databases as $DB_DIR. A site value, so it is in the profile.
     af3_module: str = ""
     # The command that runs AlphaFold 3, if not run_alphafold.py on PATH --
-    # e.g. "apptainer exec --nv /sw/af3.sif python /app/run_alphafold.py".
-    # Split on whitespace by bf_run_af3, so no quoted arguments.
+    # a wrapper script, say. For a container, prefer provider = "container"
+    # and sif_path below: a hand-written `apptainer exec` line has to bind the
+    # model and database directories to themselves, and an earlier example here
+    # bound neither and named /app/run_alphafold.py, which is not where AF3's
+    # own image puts it (/app/alphafold/). Split on whitespace by bf_run_af3,
+    # so no quoted arguments.
     af3_exec: str = ""
+    # The fold image, for BINDERFORGE_CLUSTER_PROVIDER=container. That provider
+    # builds af3_exec from this path plus the bind mounts the contract already
+    # carries, so a site using the published image sets this one value instead
+    # of hand-writing an `apptainer exec` line. An explicit af3_exec still wins.
+    # Built from containers/fold.Dockerfile; see containers/README.md.
+    sif_path: Path | None = None
     db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
     # Refuse larger screens without an explicit override. Stage 6 dominates
     # the cost of the whole pipeline.

@@ -378,13 +378,57 @@ def check_provider(s: Settings, jobs_dir: Path) -> list[Problem]:
     node, after its queue wait.
     """
     providers = jobs_dir / "providers"
-    if (providers / f"{s.cluster.provider}.sh").is_file():
-        return []
-    known = sorted(f.stem for f in providers.glob("*.sh")) if providers.is_dir() else []
-    return [Problem(
-        f"no provider '{s.cluster.provider}' in {providers}.",
-        f"set BINDERFORGE_CLUSTER_PROVIDER to one of: {', '.join(known) or 'none found'} "
-        "(see jobs/providers/README.md)")]
+    if not (providers / f"{s.cluster.provider}.sh").is_file():
+        known = sorted(f.stem for f in providers.glob("*.sh")) if providers.is_dir() else []
+        return [Problem(
+            f"no provider '{s.cluster.provider}' in {providers}.",
+            f"set BINDERFORGE_CLUSTER_PROVIDER to one of: {', '.join(known) or 'none found'} "
+            "(see jobs/providers/README.md)")]
+    if s.cluster.provider == "container":
+        return _check_container_provider(s)
+    return []
+
+
+def _check_container_provider(s: Settings) -> list[Problem]:
+    """What jobs/providers/container.sh would refuse, refused before the queue.
+
+    Each of these is an exit from that provider on a compute node. They are the
+    same conditions, in the same order, so `doctor` and the job agree about
+    what a working container configuration is.
+    """
+    out: list[Problem] = []
+    if s.design.env_mode != "apptainer":
+        out.append(Problem(
+            f"provider 'container' needs the design environment to be an image, "
+            f"but design.env_mode is {s.design.env_mode!r}.",
+            "set BINDERFORGE_DESIGN_ENV_MODE=apptainer and "
+            "BINDERFORGE_DESIGN_SIF_PATH to the design image (containers/README.md).",
+        ))
+    # An explicit af3_exec wins over the image in the provider, so it does here.
+    if not s.fold.af3_exec:
+        if not s.fold.sif_path:
+            out.append(Problem(
+                "provider 'container' has no fold image to run AlphaFold 3 in.",
+                "set BINDERFORGE_FOLD_SIF_PATH to the image built from "
+                "containers/fold.Dockerfile, or BINDERFORGE_FOLD_AF3_EXEC to the "
+                "command that runs AF3 at this site.",
+            ))
+        elif not Path(s.fold.sif_path).exists():
+            out.append(Problem(
+                f"fold image not found: {s.fold.sif_path}",
+                "build it (containers/README.md), or `apptainer pull` it by digest.",
+            ))
+        # bf_run_af3 splits AF3_EXEC on whitespace, and the provider refuses
+        # rather than build a line that would split wrongly. Say so now.
+        spaced = [str(p) for p in (s.fold.sif_path, s.paths.af3_model_dir,
+                                   s.paths.af3_db_dir)
+                  if p is not None and any(c.isspace() for c in str(p))]
+        if spaced:
+            out.append(Problem(
+                f"path(s) with whitespace cannot be passed through AF3_EXEC: {spaced}",
+                "move them, or set BINDERFORGE_FOLD_AF3_EXEC to a wrapper script.",
+            ))
+    return out
 
 
 def check_job_scripts(jobs_dir: Path, plan: Plan) -> list[Problem]:
@@ -631,9 +675,9 @@ def check_design_env(s: Settings) -> list[Problem]:
         if not s.design.sif_path or not Path(s.design.sif_path).exists():
             out.append(Problem(
                 f"Apptainer image not found: {s.design.sif_path}",
-                _hinted("apptainer build binderforge-design.sif "
-                        "env/design_apptainer.def (on a node where apptainer is "
-                        "installed).", s.site.apptainer_note),
+                _hinted("build containers/design.Dockerfile and `apptainer pull` "
+                        "it by digest (containers/README.md). env/design_apptainer.def "
+                        "still builds one, but not reproducibly.", s.site.apptainer_note),
             ))
     return out
 

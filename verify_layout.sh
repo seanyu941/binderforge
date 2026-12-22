@@ -17,6 +17,9 @@ required=(
   jobs/03_design_array.sh jobs/03_design_modal.sh jobs/04_triage.sh
   jobs/05_prepare_screen.sh jobs/06_fold_array.sh jobs/07_score.sh
   env/design_bouchet.sh env/design_apptainer.def env/migrate_home_to_project.sh
+  containers/core.Dockerfile containers/design.Dockerfile containers/fold.Dockerfile
+  containers/images.lock.json containers/README.md
+  scripts/containers.sh scripts/resolve_digest.py
   docs/installation.md docs/usage.md docs/configuration.md
   docs/architecture.md docs/design-engine.md docs/troubleshooting.md
   docs/hpc.md docs/modal.md docs/sites/yale-bouchet.md
@@ -47,10 +50,15 @@ for f in "${required[@]}"; do
   [[ -f "$f" ]] || { echo "MISSING: $f"; fail=1; }
 done
 
-# No two files may share a basename, except __init__.py which is structural.
-dupes=$(find src jobs env docs -type f -not -path '*/__pycache__/*' \
+# No two files may share a basename. The rule is about files that can SHADOW
+# one another -- a module copied into the wrong package is imported in place of
+# the other and the AttributeError points at the wrong file. Two exceptions,
+# both structural and neither shadowable: __init__.py, which every package
+# needs, and a directory's README.md, which nothing imports and whose being in
+# the wrong directory is plain to see.
+dupes=$(find src jobs env docs containers scripts -type f -not -path '*/__pycache__/*' \
              -not -name '*.pyc' -printf '%f\n' 2>/dev/null \
-        | grep -v '^__init__.py$' | sort | uniq -d)
+        | grep -vE '^(__init__\.py|README\.md)$' | sort | uniq -d)
 if [[ -n "$dupes" ]]; then
   echo "DUPLICATE BASENAMES (banned in this repo):"; echo "$dupes"; fail=1
 fi
@@ -66,6 +74,12 @@ grep -q "Chan Zuckerberg Biohub" src/binderforge/design/esmfold2.py \
   || { echo "MISSING ATTRIBUTION in design/esmfold2.py -- the MIT licence requires it"; fail=1; }
 bash scripts/vendor.sh --check >/dev/null \
   || { echo "design/esmfold2.py is not baseline + patches -- run scripts/vendor.sh --check (see docs/vendoring.md)"; fail=1; }
+
+# Container bases pinned by digest, pinned versions in step with the lock, and
+# no AlphaFold 3 parameters in any layer. Enumerated once, in
+# containers/images.lock.json; this does not re-count it. Needs no runtime.
+bash scripts/containers.sh --check >/dev/null \
+  || { echo "container definitions do not match containers/images.lock.json -- run scripts/containers.sh --check (see containers/README.md)"; fail=1; }
 grep -q "^COMPILE = False" src/binderforge/design/esmfold2.py \
   || { echo "design/esmfold2.py: COMPILE must default to False"; fail=1; }
 # ^import at line start only: the docstring legitimately mentions the removal.
