@@ -1,3 +1,4 @@
+#:schema ./site-profile.schema.json
 # One machine, no scheduler. BINDERFORGE_SITE=local.
 #
 # Stages run as `bash <script>` in dependency order on this machine. Useful

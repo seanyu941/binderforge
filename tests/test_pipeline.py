@@ -114,7 +114,7 @@ def test_array_sizes_match_the_plan(env):
                         s, sched, jobs_dir=jobs)
     by_stage = {sp.name.split("-")[1]: sp for sp in sched.specs}
     assert by_stage["design"].array == (0, 9, s.design.max_concurrent)
-    assert by_stage["fold"].array == (0, 9, s.fold.fold_max_concurrent)
+    assert by_stage["fold"].array == (0, 9, s.fold.fold.max_concurrent)
     assert r.design_plan.n_designs == 60
 
 
@@ -220,7 +220,7 @@ def test_byo_candidates_skips_design(env, tmp_path):
     assert r.n_candidates_expected == 2
     assert (r.run_dir / "screen" / "candidates.json").exists()
     by_stage = {sp.name.split("-")[1]: sp for sp in sched.specs}
-    assert by_stage["fold"].array == (0, 1, s.fold.fold_max_concurrent)
+    assert by_stage["fold"].array == (0, 1, s.fold.fold.max_concurrent)
 
 
 def test_stop_after_triage_skips_af3(env):

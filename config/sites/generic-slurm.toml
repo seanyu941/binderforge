@@ -1,3 +1,4 @@
+#:schema ./site-profile.schema.json
 # Any Slurm cluster. BINDERFORGE_SITE=generic-slurm.
 #
 # A starting point, not a working configuration: binderforge cannot know your

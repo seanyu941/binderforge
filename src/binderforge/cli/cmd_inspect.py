@@ -77,10 +77,16 @@ def vocab(json_out: bool = typer.Option(False, "--json")):
     typer.echo('Anything else: a PDB id (1mkc), "name=SEQUENCE", or a FASTA path.')
 
 
-def show_settings(json_out: bool = typer.Option(False, "--json")):
+def show_settings(json_out: bool = typer.Option(False, "--json"),
+                  schema: bool = typer.Option(False, "--schema",
+                                              help="Print the site-profile JSON Schema.")):
     """Show every setting and the environment variable that overrides it."""
     from binderforge.cli.app import echo_json
-    from binderforge.settings import Settings, env_var_table
+    from binderforge.settings import Settings, env_var_table, site_profile_schema
+
+    if schema:
+        echo_json(site_profile_schema())
+        return
 
     s = Settings.load()
     if json_out:

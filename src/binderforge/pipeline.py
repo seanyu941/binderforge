@@ -295,9 +295,9 @@ def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,
         )
 
     if plan.includes(Stage.MSA):
-        out[Stage.MSA] = spec(Stage.MSA, s.fold.msa_resources())
+        out[Stage.MSA] = spec(Stage.MSA, s.fold.msa)
     if plan.includes(Stage.APO):
-        out[Stage.APO] = spec(Stage.APO, s.fold.predict_resources())
+        out[Stage.APO] = spec(Stage.APO, s.fold.predict)
     if plan.includes(Stage.DESIGN):
         if design_plan is None:
             raise UserError("design stage planned but no design plan was built")
@@ -305,7 +305,7 @@ def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,
             # A 1-CPU proxy job spawns Modal work and waits, so the dependency
             # graph is unchanged and Modal stays an implementation detail.
             # It is a CPU job, so it runs where the site sends CPU work.
-            res = replace(s.fold.prepare_resources(), time="12:00:00", cpus=2, mem="8G")
+            res = replace(s.fold.prepare, time="12:00:00", cpus=2, mem="8G")
             out[Stage.DESIGN] = spec(Stage.DESIGN, res, None, MODAL_DESIGN_SCRIPT)
         else:
             out[Stage.DESIGN] = spec(
@@ -313,18 +313,18 @@ def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,
                 (0, design_plan.n_tasks - 1, s.design.max_concurrent),
             )
     if plan.includes(Stage.TRIAGE):
-        out[Stage.TRIAGE] = spec(Stage.TRIAGE, s.fold.score_resources())
+        out[Stage.TRIAGE] = spec(Stage.TRIAGE, s.fold.score)
     if plan.includes(Stage.PREPARE):
-        out[Stage.PREPARE] = spec(Stage.PREPARE, s.fold.prepare_resources())
+        out[Stage.PREPARE] = spec(Stage.PREPARE, s.fold.prepare)
     if plan.includes(Stage.FOLD):
         if n_candidates < 1:
             raise UserError("fold stage planned but zero candidates are expected")
         out[Stage.FOLD] = spec(
-            Stage.FOLD, s.fold.fold_resources(),
-            (0, n_candidates - 1, s.fold.fold_max_concurrent),
+            Stage.FOLD, s.fold.fold,
+            (0, n_candidates - 1, s.fold.fold.max_concurrent),
         )
     if plan.includes(Stage.SCORE):
-        out[Stage.SCORE] = spec(Stage.SCORE, s.fold.score_resources())
+        out[Stage.SCORE] = spec(Stage.SCORE, s.fold.score)
     return out
 
 
