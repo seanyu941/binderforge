@@ -50,6 +50,40 @@
       "title": "Git",
       "type": "object"
     },
+    "MsaDatabases": {
+      "additionalProperties": false,
+      "properties": {
+        "value": {
+          "title": "Value",
+          "type": "string"
+        },
+        "n_files": {
+          "title": "N Files",
+          "type": "integer"
+        },
+        "total_bytes": {
+          "title": "Total Bytes",
+          "type": "integer"
+        },
+        "seconds": {
+          "title": "Seconds",
+          "type": "number"
+        },
+        "db_dir": {
+          "title": "Db Dir",
+          "type": "string"
+        }
+      },
+      "required": [
+        "value",
+        "n_files",
+        "total_bytes",
+        "seconds",
+        "db_dir"
+      ],
+      "title": "MsaDatabases",
+      "type": "object"
+    },
     "Platform": {
       "additionalProperties": false,
       "properties": {
@@ -122,6 +156,17 @@
           },
           "title": "Weights",
           "type": "object"
+        },
+        "msa_databases": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MsaDatabases"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         }
       },
       "required": [
@@ -312,5 +357,5 @@
   "title": "Manifest",
   "type": "object",
   "$id": "https://github.com/seanyu941/binderforge/config/schemas/manifest.schema.json",
-  "description": "binderforge run manifest, schema_version 2. Generated from src/binderforge/manifest.py; do not edit by hand."
+  "description": "binderforge run manifest, schema_version 3. Generated from src/binderforge/manifest.py; do not edit by hand."
 }

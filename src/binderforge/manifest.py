@@ -26,7 +26,8 @@ from pydantic import BaseModel, ConfigDict
 
 #: 1: first versioned manifest; adds ``provenance``.
 #: 2: ``provenance.weights`` -- the AF3 parameters a run used, by digest.
-SCHEMA_VERSION = 2
+#: 3: ``provenance.msa_databases`` -- what the MSA cache keyed on.
+SCHEMA_VERSION = 3
 
 
 class _Strict(BaseModel):
@@ -61,6 +62,14 @@ class Weights(_Strict):
     known_as: str | None
 
 
+class MsaDatabases(_Strict):
+    value: str
+    n_files: int
+    total_bytes: int
+    seconds: float
+    db_dir: str
+
+
 class Provenance(_Strict):
     binderforge: Binderforge
     git: Git
@@ -70,6 +79,9 @@ class Provenance(_Strict):
     packages: dict[str, str]
     locks: dict[str, str]
     weights: dict[str, Weights | None]
+    #: None when the databases were not visible from where the run was
+    #: submitted, or when the site names its own db_version label.
+    msa_databases: MsaDatabases | None = None
 
 
 class Manifest(_Strict):

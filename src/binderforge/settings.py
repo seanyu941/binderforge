@@ -423,7 +423,13 @@ class FoldStage:
     # of hand-writing an `apptainer exec` line. An explicit af3_exec still wins.
     # Built from containers/fold.Dockerfile; see containers/README.md.
     sif_path: Path | None = None
-    db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
+    # What the MSA cache keys on besides the sequence. "auto" derives it from
+    # the databases themselves (sha256 over sorted (relative path, size); see
+    # fold/db_fingerprint.py), so restaging them invalidates the cache without
+    # anyone having to remember. Any other value is used literally, which is
+    # the escape hatch for databases too slow to walk, or for making two
+    # staging paths share one cache deliberately.
+    db_version: str = "auto"
     # Refuse larger screens without an explicit override. Stage 6 dominates
     # the cost of the whole pipeline.
     max_candidates: int = 2000

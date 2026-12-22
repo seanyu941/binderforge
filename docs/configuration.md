@@ -63,6 +63,14 @@ must bind those directories itself, and AF3's own image keeps the script at
 [containers/README.md](../containers/README.md), and
 `jobs/providers/README.md` to add a provider.
 
+`BINDERFORGE_FOLD_DB_VERSION` decides what the MSA cache keys on besides the
+sequence. `auto` (the default) derives it from the AlphaFold 3 databases: a
+sha256 over their sorted (relative path, size), so restaging them invalidates
+the cache by itself. Sizes rather than mtimes, because an rsync rewrites every
+mtime while the content is identical. Any other value is used literally --
+the escape hatch for databases too slow to walk, or for making two staging
+paths share one cache deliberately.
+
 `config/sites/site-profile.schema.json` describes every table and key, and
 each built-in profile points at it on its first line, so an editor with TOML
 schema support (Taplo, Even Better TOML) flags a misspelling as you type.

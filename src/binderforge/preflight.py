@@ -590,6 +590,33 @@ def check_kubernetes(s: Settings, plan: Plan) -> list[Problem]:
     return out
 
 
+def check_msa_db_version(s: Settings) -> list[Problem]:
+    """Say when the MSA cache is keyed on a label nobody derives.
+
+    With db_version "auto" and databases that cannot be walked from here, the
+    key falls back to the bare string "auto" -- which never changes, so
+    restaging the databases would not invalidate the cache. A warning: a run
+    that only queues work does not need the databases mounted, and refusing
+    to submit over it would be worse than saying so.
+    """
+    from binderforge.fold import db_fingerprint
+
+    if s.fold.db_version != "auto":
+        return []
+    value, _ = db_fingerprint.resolve(s.fold.db_version, s.paths.af3_db_dir, None)
+    if value != "auto":
+        return []
+    where = s.paths.af3_db_dir or "<unset>"
+    return [Problem(
+        f"the MSA cache cannot be keyed on the databases: {where} is not readable "
+        "from here, so the key falls back to a constant and restaging the "
+        "databases would not invalidate it.",
+        "submit from somewhere the databases are mounted, or set "
+        "BINDERFORGE_FOLD_DB_VERSION to a label you bump yourself.",
+        fatal=False,
+    )]
+
+
 def check_af3_digest(s: Settings) -> list[Problem]:
     """Warn when the parameters are not ones this site has listed.
 
@@ -779,6 +806,8 @@ def run(s: Settings, plan: Plan, scheduler=None,
             problems.append(p)
         if weights_needed:
             problems += check_af3_digest(s)
+        if plan.includes(Stage.MSA):
+            problems += check_msa_db_version(s)
     return problems
 
 

@@ -994,6 +994,29 @@ GPU node and are last.
   owns it**, with the n_samples inflation: it changes what a reported
   ranking means.
 
+**Executed, part 6d (the MSA cache key).**
+
+- **The hole was worse than "not content-addressed".** The key took a
+  hand-written `db_version` whose comment read "bump to invalidate". A site
+  that restages its databases and forgets gets cache hits against alignments
+  built from the old ones -- silently, since an MSA records nothing about what
+  produced it, and the run then reports success.
+- Built as the plan specified: sha256 over sorted (relative path, size),
+  **sizes not mtimes** (an rsync rewrites every mtime while the content is
+  identical, and discarding a valid cache costs CPU hours), into a sidecar
+  beside the cache. Not content hashes: ~650 GB read to decide whether to
+  reuse an alignment would cost more than building one.
+- **It is a change detector, not a proof of identity**, and says so: two
+  different databases with the same names and sizes would collide. Two copies
+  of one release at different paths agree, which is what a shared cache wants.
+- **Resolved once, at submit, and carried in the contract**, so the stage keys
+  on what the submission decided. Unreachable databases fall back to the bare
+  label rather than failing a run that only queues work; `doctor` warns,
+  because in that state restaging would again go unnoticed.
+- **The cost is stated, not hidden:** existing cache entries are unreachable
+  under the new key, so the first run per target realigns. The CHANGELOG
+  leads with it and gives the one-variable escape hatch.
+
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,
   pytest on ubuntu/macos/windows, shellcheck, `lychee`, `mkdocs build`,
