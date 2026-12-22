@@ -17,8 +17,10 @@ per array task rather than thousands of small files.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import io
 import json
+import os
 import sys
 import tarfile
 import time
@@ -157,19 +159,39 @@ def write_task_output(rd: runs.RunDir, run_id: str, task, results) -> tuple[int,
             })
 
     df = pd.DataFrame(rows)
-    rd.task_parquet(task.task_id).parent.mkdir(parents=True, exist_ok=True)
-    df.to_parquet(rd.task_parquet(task.task_id), index=False)
-
+    # Each file is written beside its final name and renamed into place, so it
+    # is either absent or complete. A task stopped mid-write -- preempted and
+    # requeued, or out of time -- must not leave a truncated parquet for its
+    # rerun or for triage to read. The parquet goes last, so wherever it
+    # exists the tarball beside it is complete too.
     if structures:
-        path = rd.task_structures(task.task_id)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tarfile.open(path, "w:gz") as tar:
+        with _atomic(rd.task_structures(task.task_id)) as tmp, \
+                tarfile.open(tmp, "w:gz") as tar:
             for name, text in structures.items():
                 data = text.encode()
                 info = tarfile.TarInfo(name=name)
                 info.size = len(data)
                 tar.addfile(info, io.BytesIO(data))
+    with _atomic(rd.task_parquet(task.task_id)) as tmp:
+        df.to_parquet(tmp, index=False)
     return len(df), len(structures)
+
+
+@contextlib.contextmanager
+def _atomic(path: Path):
+    """Yield a temporary path beside `path`; rename it into place on success.
+
+    Beside, not in /tmp: rename is atomic only within one filesystem. The
+    name carries the pid so a rerun never adopts a dead attempt's half-file,
+    and a failure removes it rather than leaving litter in the run directory.
+    """
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.partial")
+    try:
+        yield tmp
+        os.replace(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def _to_python(value):

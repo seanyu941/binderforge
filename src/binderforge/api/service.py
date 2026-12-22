@@ -159,11 +159,18 @@ class Service:
             "scaffold": m.get("scaffold"),
             "stages": m.get("stages", []),
             "skipped": m.get("skipped", {}),
+            # Corrected below by what the scheduler knows; `markers` keeps
+            # what the jobs themselves wrote.
             "states": rd.all_states(),
+            "markers": rd.all_states(),
             "failures": {s: rd.failure_reason(s)
                          for s, v in rd.all_states().items() if v == "failed"},
             "jobs": m.get("jobs", {}),
         }
+        interrupted = {st: lines for st in out["stages"]
+                       if (lines := rd.interruptions(st))}
+        if interrupted:
+            out["interruptions"] = interrupted
         try:
             plan = DesignPlan.read(rd.design_plan_path)
             out["design"] = {"n_designs": plan.n_designs, "n_tasks": plan.n_tasks}
@@ -182,6 +189,17 @@ class Service:
                 out["scheduler_states"] = {
                     k: v.value for k, v in sched.states(job_ids).items()
                 }
+                stage_jobs = {st: jid for st in out["stages"]
+                              for name, jid in (m.get("jobs") or {}).items()
+                              if f"-{st}-" in name}
+                out["states"], notes = runs.reconcile_states(
+                    out["markers"], stage_jobs, out["scheduler_states"])
+                for st, note in notes.items():
+                    if out["states"][st] == "failed" and st not in out["failures"]:
+                        why = [note, *interrupted.get(st, [])]
+                        out["failures"][st] = "\n".join(why)
+                if notes:
+                    out["corrections"] = notes
                 if hasattr(sched, "details"):
                     out["scheduler_detail"] = sched.details(job_ids)
             except Exception as e:

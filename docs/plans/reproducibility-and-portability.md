@@ -805,6 +805,38 @@ neither image has been built, which needs a GPU node.
   other than `none` (only when design runs -- a run from your own candidates
   never activates it, and the kind test is one) and any provider but `path`.
 
+**Executed, part 5b.3 (preemption).**
+
+- **The defect it fixes predates it.** SIGTERM ran `bf_trap`'s EXIT handler,
+  which wrote a sticky `failed`; a requeued task that then succeeded could not
+  clear it. Slurm's `JobRequeue` defaults to on, so this could already happen
+  on any preemptible partition. A signal now appends to
+  `status/<stage>.interrupted` and exits 128+n, never marking failed.
+- **The verdict is the scheduler's.** Preemption, time limit and cancel are
+  all SIGTERM from inside the job. `runs.reconcile_states` (pure, tested)
+  turns `running`/absent + a terminal non-success job into `failed`, and an
+  early `ok` from the last array index + a still-running job into `running` --
+  the second a pre-existing inaccuracy, since array tasks finish in any order.
+- **Verified before relying on it**: bash runs a pending TERM trap when the
+  foreground child exits, *before* the `if ! cmd; then bf_fail` branch.
+- **Slurm**: `cluster.requeue` is three-valued (`--requeue`, `--no-requeue`,
+  or the site default); `--open-mode=append` always, since a requeued job
+  keeps its id and Slurm would truncate the first attempt's log.
+- **Kubernetes**: `podFailurePolicy` ignores `DisruptionTarget` failures, so an
+  evicted index is replaced. The pod wrapper runs the stage under `setsid` and
+  forwards SIGTERM to the group; in the foreground, bash would have deferred
+  its trap until SIGKILL. The kind test evicts a fold task mid-inference.
+- **Atomic task output** in the design worker: write beside, rename in.
+- **Declined: checkpointing inside the design loop.** It means changing the
+  vendored engine's inner loop (a new patch, in code that is not ours) to save
+  at most one task's work. The unit of lost work is one array task; `--signal`
+  is omitted for the same reason. Revisit if tasks grow to hours.
+- **Hazard checked, not hit:** AF3 writes `<name>_data.json` before inference,
+  so an evicted fold leaves a non-empty directory and its rerun writes to a
+  timestamped sibling. `scoring.collect` walks the tree recursively, and the
+  dead attempt wrote no confidences, so nothing is lost or doubled; the kind
+  test exercises exactly this.
+
 ### Phase 6 — pin everything, record what ran
 - Capture a known-good design env to `env/locks/design-env.txt`, then pin:
   `esm` to a commit SHA, torch/CUDA/flash-attn as constraints.

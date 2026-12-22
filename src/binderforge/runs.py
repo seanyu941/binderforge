@@ -235,6 +235,16 @@ class RunDir:
         lines = p.read_text().splitlines()
         return "\n".join(lines[1:]).strip()
 
+    def interruptions(self, stage: str) -> list[str]:
+        """One line per time a task of this stage was stopped by a signal.
+
+        Written by bf_interrupted in jobs/_common.sh. Not a state: a stopped
+        task may run again (a Slurm requeue, a Kubernetes eviction), so the
+        verdict is the scheduler's -- see reconcile_states.
+        """
+        p = self.path / "status" / f"{stage}.interrupted"
+        return p.read_text().splitlines() if p.exists() else []
+
     def stage_state(self, stage: str) -> str | None:
         for state in (OK, FAILED, RUNNING):
             if (self.path / "status" / f"{stage}.{state}").exists():
@@ -259,6 +269,41 @@ class RunDir:
                 f"{self.run_id}: stage {stage!r} is {state or 'not started'}, "
                 "so this step cannot run yet."
             )
+
+
+def reconcile_states(markers: dict[str, str], stage_jobs: dict[str, str],
+                     scheduler: dict[str, str]) -> tuple[dict[str, str], dict[str, str]]:
+    """The stage markers, corrected by what the scheduler knows.
+
+    Markers are written from inside the job, which cannot know two things:
+
+    * whether a task it saw stopped by a signal will run again -- preemption,
+      a time limit and a cancel are all SIGTERM from in there, so the job
+      records an interruption and never a sticky failure. If the scheduler
+      then reports the job ended without success, the stage FAILED.
+    * whether its own index is really the last to finish. The last array
+      index marks the stage ok, but tasks run concurrently and finish in any
+      order, so `ok` can appear while other tasks still run. If the
+      scheduler says the job is still going, the stage is RUNNING.
+
+    Pure: markers, {stage: job id}, {job id: State value} in; the corrected
+    states and a note for every correction out. A stage with no scheduler
+    answer keeps its marker.
+    """
+    states = dict(markers)
+    notes: dict[str, str] = {}
+    for stage, job_id in stage_jobs.items():
+        sched = scheduler.get(job_id, "")
+        marker = markers.get(stage)
+        if sched in ("FAILED", "CANCELLED") and marker in (None, RUNNING):
+            states[stage] = FAILED
+            notes[stage] = (f"the scheduler reports the job {sched}, and the stage "
+                            "never recorded a result of its own")
+        elif sched in ("PENDING", "RUNNING") and marker == OK:
+            states[stage] = RUNNING
+            notes[stage] = ("marked ok by its last task, but the scheduler says other "
+                            "tasks are still running")
+    return states, notes
 
 
 def allocate(root: Path, label: str, *, max_attempts: int = 8) -> RunDir:

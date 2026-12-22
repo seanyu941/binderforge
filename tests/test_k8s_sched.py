@@ -606,3 +606,57 @@ def test_doctor_refuses_module_loading_in_a_pod():
 def test_doctor_accepts_a_working_kubernetes_configuration():
     assert _k8s_problems(True, design={"env_mode": "none"},
                          cluster={"provider": "path"}) == []
+
+
+# ---------------------------------------------------------- preemption ----
+
+def test_an_evicted_pod_is_replaced_not_counted_as_a_failure():
+    """Kubernetes' --requeue: a disruption is not the task's fault."""
+    for s in (spec(), spec(array=(0, 3, 2))):
+        policy = build_job(s, template=TEMPLATE)["spec"]["podFailurePolicy"]
+        assert policy == {"rules": [{"action": "Ignore",
+                                     "onPodConditions": [{"type": "DisruptionTarget"}]}]}
+
+
+def test_the_wrapper_runs_the_stage_in_its_own_process_group_when_it_can():
+    w = wrapper(spec(script="07_score.sh"), template=TEMPLATE, cpus=1)
+    assert 'BF_SETSID="$(command -v setsid || true)"' in w
+    assert "${BF_SETSID} bash /opt/binderforge/jobs/07_score.sh" in w
+    assert "kill -TERM -- -\"$child\"" in w
+
+
+@pytest.mark.skipif(__import__("shutil").which("setsid") is None,
+                    reason="needs setsid (util-linux), as every binderforge image has")
+def test_a_stop_signal_reaches_the_program_the_stage_is_running(tmp_path):
+    """The eviction path, for real. The stage runs a FOREGROUND program, as
+    every stage does; bash defers its own trap until that program exits, so
+    unless the signal reaches the program too, the stage runs on until
+    SIGKILL and never records the interruption."""
+    import subprocess
+    import time
+
+    from _platform import sh_path
+
+    jobs = tmp_path / "jobs"
+    jobs.mkdir()
+    (jobs / "07_score.sh").write_text(
+        'trap \'echo STAGE_TRAP >> "$1/log"; exit 143\' TERM\n'
+        ': > "$1/ready"\n'
+        "sleep 30\n"
+        'echo "ran to the end" >> "$1/log"\n', encoding="utf-8")
+    tpl = JobTemplate(namespace="bf", image="core:1", jobs_dir=sh_path(jobs))
+    s = JobSpec(name="bforge-score-1a2b3c4d", script=Path("07_score.sh"),
+                args=[sh_path(tmp_path)])
+    (tmp_path / "w.sh").write_text(wrapper(s, template=tpl, cpus=1), encoding="utf-8")
+    driver = f'''
+set -m
+bash {sh_path(tmp_path / "w.sh")} & p=$!
+for _ in $(seq 200); do [[ -e {sh_path(tmp_path)}/ready ]] && break; sleep 0.05; done
+kill -TERM $p
+wait $p
+'''
+    t0 = time.time()
+    done = subprocess.run(["bash", "-c", driver], capture_output=True, text=True, timeout=60)
+    assert time.time() - t0 < 15, "the signal waited for the program instead of stopping it"
+    assert done.returncode == 143, done.stderr
+    assert (tmp_path / "log").read_text().strip() == "STAGE_TRAP"

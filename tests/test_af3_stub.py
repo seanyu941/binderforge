@@ -118,3 +118,22 @@ def test_confidences_are_deterministic(tmp_path):
         return (d / "out" / "job1" / "job1_summary_confidences.json").read_text()
 
     assert summary(a) == summary(b)
+
+
+def test_the_stub_only_sleep_pauses_after_data_json_and_before_inference(tmp_path):
+    """--stub_sleep_s is not an AF3 flag. It exists so the kind acceptance test
+    can evict a fold task mid-inference; it must pause exactly where a real
+    run spends its time, with _data.json already written."""
+    import time
+
+    doc = fold_input("t", "MKTAYIAK", "GSGSGS")
+    t0 = time.time()
+    out = run(tmp_path, doc, "--norun_data_pipeline", "--stub_sleep_s=1")
+    assert out.returncode == 0, out.stderr
+    assert time.time() - t0 >= 1
+    assert (tmp_path / "out" / "t" / "t_summary_confidences.json").is_file()
+
+
+def test_the_sleep_flag_does_not_loosen_unknown_flag_handling(tmp_path):
+    out = run(tmp_path, fold_input("t", "MKTAYIAK"), "--stub_sleep_s=0", "--run_relaxation")
+    assert out.returncode != 0

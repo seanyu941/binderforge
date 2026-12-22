@@ -254,6 +254,11 @@ class Cluster:
     # run because fan-out is expressed as arrays, but a user scripting many
     # runs can still trip it, so the pipeline refuses to loop-submit.
     max_jobs_per_submit: int = 12
+    # Whether a preempted stage is requeued: True asks for --requeue, False for
+    # --no-requeue, and unset leaves the cluster's JobRequeue default (on most
+    # sites, requeue). Requeueing is safe: a stopped task records an
+    # interruption, not a sticky failure. See docs/hpc.md.
+    requeue: bool | None = None
 
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Cluster:

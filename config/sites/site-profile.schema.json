@@ -112,6 +112,17 @@
           ],
           "default": 12,
           "description": "Overridden per run by BINDERFORGE_CLUSTER_MAX_JOBS_PER_SUBMIT."
+        },
+        "requeue": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_REQUEUE."
         }
       }
     },
