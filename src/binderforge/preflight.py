@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from binderforge.fold import lmod, weights
-from binderforge.settings import Settings
+from binderforge.settings import Settings, Site
 from binderforge.stages import Plan, Stage
 
 
@@ -213,7 +213,8 @@ def _dir_usage(path: Path, cap_files: int = 400_000) -> tuple[float, int, bool]:
 HOME_FILES_WARN = 40_000
 
 
-def check_home_storage(hf_dest: Path | None = None) -> list[Problem]:
+def check_home_storage(hf_dest: Path | None = None,
+                       site: Site | None = None) -> list[Problem]:
     """Caches and environments that quietly fill a quota-limited home.
 
     Clusters give home a small quota that counts *files* as well as bytes, and
@@ -271,10 +272,10 @@ def check_home_storage(hf_dest: Path | None = None) -> list[Problem]:
             f"{envs} is a real directory, not a symlink, and holds {size}. "
             "Conda environments are large in BOTH bytes and file count, and "
             "cluster home quotas limit both.",
-            "on Bouchet the miniconda module symlinks this into project space. "
-            "Check with `ls -l ~/.conda`; if it is not a symlink:\n"
-            "             mv ~/.conda/envs ~/project/conda_envs_moved\n"
-            "             module purge && module load miniconda && ls -l ~/.conda",
+            _hinted("conda environments belong on project storage, with "
+                    "~/.conda/envs a symlink to them. Check with `ls -l ~/.conda`; "
+                    "if it is a real directory, move it to project storage and "
+                    "symlink it back.", (site or Site()).storage_hint),
             fatal=False,
         ))
 
@@ -303,12 +304,13 @@ def _same_fileset(a: Path, b: Path) -> bool:
 def check_root_fileset(s: Settings) -> list[Problem]:
     """The run root must not land on the home fileset.
 
-    ``BINDERFORGE_PATHS_ROOT`` defaults to ``$HOME/project/binderforge``, which
-    relies on ``~/project`` being a symlink into project space -- the cluster
-    convention. If it is a real directory instead, that path is *inside home*,
-    and every run, every downloaded checkpoint and the AF3 weights are charged
-    against the home quota. Home is the smallest fileset on the machine, so it
-    fills, and the first symptom is usually an unrelated `git clone` failing.
+    A site profile may default ``BINDERFORGE_PATHS_ROOT`` under ``~/project``
+    (Bouchet's does), which relies on ``~/project`` being a symlink into project
+    space -- the cluster convention. If it is a real directory instead, that
+    path is *inside home*, and every run, every downloaded checkpoint and the
+    AF3 weights are charged against the home quota. Home is the smallest fileset
+    on the machine, so it fills, and the first symptom is usually an unrelated
+    `git clone` failing.
 
     Comparing device numbers is the reliable test: it resolves symlinks and
     does not care what the path looks like.
@@ -316,7 +318,7 @@ def check_root_fileset(s: Settings) -> list[Problem]:
     home = Path.home()
     out: list[Problem] = []
 
-    # All three default under $HOME/project, so all three inherit the same
+    # All three derive from the run root, so all three inherit the same
     # assumption. Checking only the run root would leave the two largest
     # consumers -- model weights -- unexamined.
     for label, path, var in (
@@ -333,14 +335,18 @@ def check_root_fileset(s: Settings) -> list[Problem]:
             f"the {label} ({d}) is on the SAME fileset as your home directory "
             f"and holds {size}. It is being charged against your home quota, "
             "which is the smallest on the cluster.",
-            "on YCRC clusters ~/project should be a SYMLINK into project space. "
+            _hinted("the run root belongs on project storage, not home. If you "
+                    "reach project storage through a link such as ~/project, it "
+                    "must be a SYMLINK, not a real directory inside home.",
+                    s.site.storage_hint) + " "
             "Check it -- device numbers are the reliable test, since they "
             "resolve symlinks:\n"
             "             ls -ld ~/project && readlink -f ~/project\n"
             "             stat -c '%d %n' ~ ~/project\n"
             "           If identical, ~/project is a real directory inside home. "
             "Move its contents to real project space, then:\n"
-            f"             export {var}=/nfs/roberts/project/<grp>/<netid>/binderforge",
+            f"             export {var}="
+            f"{s.site.project_root_example or '<project storage>/binderforge'}",
         ))
     return out
 
@@ -356,7 +362,9 @@ def check_paths(s: Settings) -> list[Problem]:
             continue
         if "scratch" in str(p).lower():
             out.append(Problem(
-                f"{label} is under scratch ({p}); Bouchet purges scratch on a timer.",
+                _hinted(f"{label} is under scratch ({p}); scratch is usually "
+                        "purged on a timer, so nothing durable belongs there.",
+                        s.site.scratch_note),
                 "point BINDERFORGE_PATHS_ROOT at project space instead",
                 fatal=False,
             ))
@@ -441,8 +449,8 @@ def fix_job_script_modes(jobs_dir: Path) -> list[str]:
 def check_layout(s: Settings, jobs_dir: Path | None) -> list[Problem]:
     """The code checkout and the data root must not be the same directory.
 
-    They are easy to conflate: the default data root is ``$HOME/project/
-    binderforge`` and the repository is also called ``binderforge``, so
+    They are easy to conflate: a typical data root ends in ``binderforge``
+    (Bouchet's profile puts it in ``~/project``) and so does the repository, so
     "clone it into project space" lands one on top of the other.
 
     That is not merely untidy. ``.gitignore`` lists ``runs/``, ``models/`` and
@@ -501,6 +509,11 @@ def check_af3(s: Settings) -> list[Problem]:
         out.append(Problem(f"AF3 database directory {db} (from {how}) does not exist.",
                            "check the path, or unset it to re-detect"))
     return out
+
+
+def _hinted(base: str, hint: str) -> str:
+    """A site-neutral message, with the site profile's wording appended."""
+    return f"{base} {hint}" if hint else base
 
 
 #: Mirrors the ``marker`` fields of vendor/patches/manifest.json, which is the
@@ -595,8 +608,9 @@ def check_design_env(s: Settings) -> list[Problem]:
         if not s.design.sif_path or not Path(s.design.sif_path).exists():
             out.append(Problem(
                 f"Apptainer image not found: {s.design.sif_path}",
-                "apptainer build binderforge-design.sif env/design_apptainer.def "
-                "(on a compute node -- Apptainer is not on Bouchet login nodes)",
+                _hinted("apptainer build binderforge-design.sif "
+                        "env/design_apptainer.def (on a node where apptainer is "
+                        "installed).", s.site.apptainer_note),
             ))
     return out
 
@@ -604,7 +618,8 @@ def check_design_env(s: Settings) -> list[Problem]:
 def run(s: Settings, plan: Plan, scheduler=None,
         jobs_dir: Path | None = None) -> list[Problem]:
     """All checks relevant to the stages that will actually run."""
-    problems = check_python_env() + check_home_storage(s.paths.hf_home) + check_paths(s)
+    problems = (check_python_env() + check_home_storage(s.paths.hf_home, s.site)
+                + check_paths(s))
     if jobs_dir is not None:
         problems += check_job_scripts(jobs_dir, plan)
         problems += check_layout(s, jobs_dir)

@@ -149,8 +149,11 @@ class SlurmScheduler:
 
     def __init__(self, *, account: str | None = None, mail_user: str | None = None,
                  mail_type: str | None = None, script_dir: Path | None = None,
-                 runner=subprocess.run):
+                 runner=subprocess.run, login_hint: str = "", account_hint: str = ""):
         self.account = account
+        # Site-specific wording from the site profile, appended to neutral advice.
+        self.login_hint = login_hint
+        self.account_hint = account_hint
         self.mail_user = mail_user
         self.mail_type = mail_type
         self.script_dir = Path(script_dir) if script_dir else None
@@ -341,18 +344,16 @@ class SlurmScheduler:
     def preflight(self) -> list[str]:
         problems = []
         if not shutil.which("sbatch"):
-            problems.append(
-                "sbatch not found -- you are not on a cluster login node. "
-                "ssh netid@bouchet.ycrc.yale.edu first (Yale VPN off campus)."
-            )
+            problems.append(" ".join(filter(None, (
+                "sbatch not found -- you are not on a node that can submit Slurm jobs.",
+                self.login_hint))))
         if not shutil.which("sacct"):
             problems.append("sacct not found; job status will be unavailable.")
         if not self.account:
-            problems.append(
-                "no Slurm account set. Run `slurm_checkup.sh` on Bouchet to list "
-                "your groups (they look like pi_<netid>) and pass --account, or "
-                "set BINDERFORGE_CLUSTER_ACCOUNT."
-            )
+            problems.append(" ".join(filter(None, (
+                "no Slurm account set. Pass --account, or set "
+                "BINDERFORGE_CLUSTER_ACCOUNT.",
+                self.account_hint))))
         return problems
 
 

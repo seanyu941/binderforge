@@ -79,7 +79,7 @@ def plan_designs(
 
 
 def estimate(plan: DesignPlan, *, minutes_per_task: float = 6.0,
-             max_concurrent: int = 8) -> dict:
+             max_concurrent: int = 8, cost_note: str = "") -> dict:
     """Rough wall-clock and GPU-hour estimate.
 
     The 6-minute default comes from a measured ESMFold2 run: about 5 minutes
@@ -95,8 +95,9 @@ def estimate(plan: DesignPlan, *, minutes_per_task: float = 6.0,
         "gpu_hours": round(gpu_minutes / 60, 2),
         "wall_clock_hours_if_no_queue": round(waves * minutes_per_task / 60, 2),
         "waves": waves,
-        "note": (
-            "Bouchet standard-tier GPU hours are free; the cost is queue time and "
-            "fairshare. Re-time your first task and pass --minutes-per-task."
-        ),
+        # What a GPU-hour costs is a fact about the site, so it comes from the
+        # site profile's cost_note; the advice after it holds everywhere.
+        "note": " ".join(filter(None, (
+            cost_note,
+            "Re-time your first task and pass --minutes-per-task."))),
     }

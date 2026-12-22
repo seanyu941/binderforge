@@ -230,6 +230,8 @@ class Service:
                 "account": self.settings.cluster.account,
                 "mail_user": self.settings.cluster.mail_user,
                 "mail_type": self.settings.cluster.mail_type,
+                "login_hint": self.settings.site.login_hint,
+                "account_hint": self.settings.site.account_hint,
             }
         return get_scheduler(name, **kw)
 

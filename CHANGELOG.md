@@ -32,6 +32,17 @@ default, a moved path, a new required step — not every commit.
   baseline plus patches and compares byte for byte; it runs in the test suite.
   `--apply` writes the rebuilt file.
 
+- **Site profiles.** `config/sites/{bouchet,generic-slurm,local}.toml`, chosen
+  with `BINDERFORGE_SITE` (a name, or a path to your own). Precedence: built-in
+  defaults, profile, `BINDERFORGE_*` env, CLI. The defaults in `settings.py`
+  are now site-neutral; Bouchet's partitions, GPU type, storage root and advice
+  moved into its profile. `config/default-site` keeps `bouchet` the default,
+  so nothing changes for existing users. `binderforge settings` shows the
+  active profile, and each run's manifest records it.
+- A test that every `BINDERFORGE_*` variable reaches its field, and a sweep
+  that fails if a site's name, paths or partitions appear in a value or
+  user-facing string in site-neutral code.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -51,7 +62,20 @@ default, a moved path, a new required step — not every commit.
   `verify_layout.sh` runs `vendor.sh --check` instead of counting markers, and
   `preflight` reads the marker list from the manifest.
 
+- `doctor`, `preflight` and the run estimate no longer give Bouchet-specific
+  advice at every site: each message is site-neutral, with the active
+  profile's wording appended. An empty partition now omits `--partition`, so
+  the cluster's default applies.
+
 ### Fixed
+
+- `BINDERFORGE_CLUSTER_SCHEDULER` had no effect through the CLI: `run` always
+  passed `auto`, while `status`, `cancel` and `doctor` used the setting's
+  default of `slurm`, so on a machine without Slurm a run went local while its
+  status was looked up with `sacct`. Every command now resolves `--scheduler`,
+  then the setting, then auto-detection, and the default is `auto`.
+- The Modal design proxy hardcoded `partition="day"`; it now runs on the
+  profile's CPU partition.
 
 - The vendored engine's change record was incomplete: a formatter pass had
   removed the blank line after 13 docstrings and was never recorded. It is now

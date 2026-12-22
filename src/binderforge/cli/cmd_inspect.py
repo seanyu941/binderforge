@@ -87,9 +87,12 @@ def show_settings(json_out: bool = typer.Option(False, "--json")):
         echo_json(s.describe())
         return
     current = s.describe()
+    typer.echo(f"site profile: {s.site.name}  ({s.site.profile or 'none: neutral defaults'})")
+    typer.echo("              choose with BINDERFORGE_SITE=<name or path.toml>\n")
     typer.echo(f"{'VARIABLE':<46} {'CURRENT':<34} DEFAULT")
     for var, default, key in env_var_table():
         now = str(current.get(key, ""))
         marker = " *" if now != default else ""
         typer.echo(f"{var:<46} {now[:33]:<34} {default}{marker}")
-    typer.echo("\n* = differs from the built-in default")
+    typer.echo("\n* = differs from the built-in default: set by the site profile, "
+               "an env var, or both")

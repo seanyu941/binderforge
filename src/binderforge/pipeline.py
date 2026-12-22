@@ -129,7 +129,8 @@ def submit(
         dp.write(rd.design_plan_path)
         result.design_plan = dp
         result.estimate = planner.estimate(
-            dp, max_concurrent=settings.design.max_concurrent
+            dp, max_concurrent=settings.design.max_concurrent,
+            cost_note=settings.site.cost_note,
         )
         result.n_candidates_expected = min(screen_top, dp.n_designs)
         if screen_top > dp.n_designs:
@@ -303,9 +304,8 @@ def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,
         if s.design.backend == "modal":
             # A 1-CPU proxy job spawns Modal work and waits, so the dependency
             # graph is unchanged and Modal stays an implementation detail.
-            from binderforge.settings import SlurmResources
-
-            res = SlurmResources(partition="day", time="12:00:00", cpus=2, mem="8G")
+            # It is a CPU job, so it runs where the site sends CPU work.
+            res = replace(s.fold.prepare_resources(), time="12:00:00", cpus=2, mem="8G")
             out[Stage.DESIGN] = spec(Stage.DESIGN, res, None, MODAL_DESIGN_SCRIPT)
         else:
             out[Stage.DESIGN] = spec(

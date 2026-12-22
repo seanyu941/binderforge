@@ -1,39 +1,51 @@
-# Yale Bouchet.
+# Yale Bouchet (YCRC). The default profile: BINDERFORGE_SITE=bouchet.
 #
-# A STUB. Nothing reads this file yet -- the site abstraction lands in Phase 4
-# of docs/plans/reproducibility-and-portability.md, and this holds only the
-# keys that phase will read. Values are transcribed from the current hardcoded
-# defaults, named here so the move can be verified key by key rather than
-# re-derived. Changing a value here changes nothing today.
+# Precedence: settings.py defaults -> this file -> BINDERFORGE_* env -> CLI.
+# Every table but [site] mirrors a settings section; any key here can be
+# overridden per run with BINDERFORGE_<SECTION>_<FIELD>.
 #
-# Source of each value is given so a reviewer can check it against the code it
-# will replace.
+# Facts behind these values, verified against YCRC docs (August 2026):
+# * Filesystem is Roberts (/nfs/roberts/), all-flash VAST. There is no
+#   palmer_scratch on Bouchet -- that was Grace/McCleary.
+# * Scratch is purged on a timer, so nothing durable may live there.
+# * Standard-tier partitions (day, week, gpu, mpi) incur no charges.
+# * Submission is rate limited (~190/hour): fan-out must be a job array.
+# * YCRC asks users to avoid workflows producing thousands of files.
+# * GPU partitions: gpu_h200 (H200, 8/node, 141GB), gpu (RTX 5000 Ada and
+#   newer Blackwell cards, 4-8/node), gpu_devel (short test jobs).
+# * Accounts are pi_<netid> groups; your primary group is your own NetID.
 
 [site]
 name = "bouchet"
-scheduler = "slurm"
+login_hint = "ssh <netid>@bouchet.ycrc.yale.edu first (Yale VPN when off campus)."
+account_hint = "Run `slurm_checkup.sh` on Bouchet to list your groups; accounts look like pi_<netid>."
+cost_note = "Bouchet standard-tier GPU hours are free; the cost is queue time and fairshare."
+storage_hint = """On YCRC clusters ~/project should be a symlink into project space, and the \
+miniconda module symlinks ~/.conda/envs there too. Check with `ls -l ~/.conda` and \
+`readlink -f ~/project`; if either is a real directory, move it to project space and \
+`module purge && module load miniconda` to restore the symlink."""
+project_root_example = "/nfs/roberts/project/<grp>/<netid>/binderforge"
+scratch_note = "Bouchet purges scratch on a timer (30 days as of the 2026 storage notice)."
+apptainer_note = "Apptainer is not on Bouchet login nodes; build on a compute node."
 
-[site.account]
-# Your Slurm account on Bouchet is a pi_<netid> group, not your netid. The
-# primary group is not it. `scripts/slurm_checkup.sh` reports the real one.
-# settings.py:172 -- no default, and that is deliberate: a wrong account is a
-# rejected submission, which is better than a silent charge to the wrong group.
-account = ""
-
-[site.partitions]
-# settings.py:146, :208, :270-298
-cpu = "day"            # msa, triage, prepare, score
-gpu = "gpu"            # apo predict, fold
-gpu_design = "gpu_h200"  # design; the only stage that needs the larger card
-
-[site.paths]
-# settings.py:96. Everything else derives from root -- hf_home, af3_model_dir
-# and the run root included -- so this is the single key that moves a
-# deployment. There is no palmer_scratch on Bouchet; that was Grace/McCleary.
+[paths]
+# ~/project is a symlink into project space on YCRC clusters; everything else
+# (runs, cache, model weights) derives from root.
 root = "$HOME/project/binderforge"
 
-[site.modules]
-# Lmod module names. AF3 is a site module, not a conda environment, and its
-# weights are licensed to a named requester: never in the repo, never baked
-# into a container image, bind-mounted only.
-af3 = ""
+[cluster]
+# scheduler is left at "auto": it finds sbatch on any Bouchet node, and a
+# laptop with this default profile still runs locally.
+# account: no default, deliberately. A wrong account is a rejected submission,
+# which beats a silent charge to the wrong group. See [site].account_hint.
+
+[design]
+partition = "gpu_h200"   # the only stage that needs the larger card
+gpus = "h200:1"
+
+[fold]
+msa_partition = "day"
+predict_partition = "gpu"
+prepare_partition = "day"
+fold_partition = "gpu"
+score_partition = "day"

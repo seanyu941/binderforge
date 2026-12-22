@@ -198,11 +198,22 @@ def test_task_states():
     assert got == {0: State.SUCCESS, 1: State.FAILED, 2: State.PENDING, 3: State.PENDING}
 
 
-def test_preflight_mentions_slurm_checkup(monkeypatch):
+def test_preflight_mentions_slurm_checkup_on_bouchet(monkeypatch):
+    """The Bouchet profile carries the Bouchet advice; the code carries none."""
+    from binderforge.settings import Settings
+
     monkeypatch.setattr("shutil.which", lambda x: "/usr/bin/" + x)
-    problems = SlurmScheduler().preflight()
+    hint = Settings.load(site="bouchet").site.account_hint
+    problems = SlurmScheduler(account_hint=hint).preflight()
     assert any("slurm_checkup.sh" in p for p in problems)
-    assert not SlurmScheduler(account="pi_x").preflight()
+    assert not SlurmScheduler(account="pi_x", account_hint=hint).preflight()
+
+
+def test_preflight_account_advice_is_correct_without_a_site(monkeypatch):
+    monkeypatch.setattr("shutil.which", lambda x: "/usr/bin/" + x)
+    (msg,) = SlurmScheduler().preflight()
+    assert "--account" in msg and "BINDERFORGE_CLUSTER_ACCOUNT" in msg
+    assert "slurm_checkup" not in msg and "bouchet" not in msg.lower()
 
 
 def test_preflight_no_sbatch(monkeypatch):
