@@ -111,6 +111,15 @@ default, a moved path, a new required step — not every commit.
   `scripts/kind-acceptance.sh`): a run of the fold half, submitted from inside
   the cluster, completes through the real stage scripts with the AF3 stub.
 
+- **The `design` and `fold` images can run stages on Kubernetes.** Each carries
+  the job layer; `fold` also has binderforge in its own virtualenv, exposed at
+  `/usr/local/bin/python`, leaving AlphaFold 3's environment untouched. Neither
+  has been built or run on a cluster yet.
+- `BINDERFORGE_KUBERNETES_AF3_DB_PVC` and `..._AF3_MODEL_PVC`: AF3's databases
+  and parameters as their own claims, mounted read-only into the AF3 stages only.
+- `doctor` refuses `design.env_mode` other than `none` (when design runs) and
+  any provider but `path` under `--scheduler kubernetes`.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version

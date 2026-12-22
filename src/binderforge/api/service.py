@@ -243,6 +243,11 @@ class Service:
                 "image_pull_policy": k.image_pull_policy, "pvc": k.pvc,
                 "mount_path": k.mount_path, "jobs_dir": k.jobs_dir,
                 "root": self.settings.paths.root,
+                "af3_db": (k.af3_db_pvc, Path(self.settings.paths.af3_db_dir).as_posix()
+                           if self.settings.paths.af3_db_dir else ""),
+                "af3_model": (k.af3_model_pvc,
+                              Path(self.settings.paths.af3_model_dir).as_posix()
+                              if self.settings.paths.af3_model_dir else ""),
             }
         return get_scheduler(name, **kw)
 

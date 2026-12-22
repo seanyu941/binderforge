@@ -786,6 +786,25 @@ concurrent local scheduler, and `srun`/Modal.
   them; ordinary paths did not, which hid it. And `design.Dockerfile` never
   installed `pydantic`, which its own build check imports.
 
+**Executed, part 5b.2 (the GPU images, for Kubernetes).** Definitions only:
+neither image has been built, which needs a GPU node.
+
+- **Every stage image carries `jobs/`**, since on Kubernetes the stage script
+  runs inside it.
+- **`fold` gets binderforge in its own virtualenv**, built with the uv AF3
+  already ships: `python3` there is AF3's uv-locked environment, and pandas,
+  pyarrow and pydantic must not move a version it was locked against. The
+  build asserts `python3` is still AF3's. The venv is exposed at
+  `/usr/local/bin/python`, the path the contract records -- the core image's
+  interpreter, which is what a Kubernetes run is submitted from.
+- **`design` needs only `jobs/`**: stage 3 never calls the core interpreter,
+  and in a pod the design environment is the image (`env_mode = none`).
+- **AF3's databases and parameters as their own claims**, mounted read-only at
+  the contract's paths, into stages 1, 2 and 6 only.
+- **`doctor` refuses settings that cannot work in a pod**: a design env mode
+  other than `none` (only when design runs -- a run from your own candidates
+  never activates it, and the kind test is one) and any provider but `path`.
+
 ### Phase 6 — pin everything, record what ran
 - Capture a known-good design env to `env/locks/design-env.txt`, then pin:
   `esm` to a commit SHA, torch/CUDA/flash-attn as constraints.

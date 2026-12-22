@@ -366,6 +366,16 @@
           "default": "/opt/binderforge/jobs",
           "description": "Overridden per run by BINDERFORGE_KUBERNETES_JOBS_DIR."
         },
+        "af3_db_pvc": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_AF3_DB_PVC."
+        },
+        "af3_model_pvc": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_AF3_MODEL_PVC."
+        },
         "api_url": {
           "type": "string",
           "default": "",

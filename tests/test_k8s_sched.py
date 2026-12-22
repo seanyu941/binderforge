@@ -542,3 +542,67 @@ def test_doctor_treats_every_kubernetes_problem_as_fatal(cluster):
                                 template=TEMPLATE, root=Path("/home/me/binderforge"))
     (problem,) = check_scheduler(Settings.load(), sched)
     assert problem.fatal
+
+
+# ------------------------------------------------- AF3 volumes, and doctor --
+
+AF3_TEMPLATE = JobTemplate(namespace="bf", image="core:1", fold_image="fold:1",
+                           af3_db=("af3-databases", "/af3/db"),
+                           af3_model=("af3-params", "/af3/models"))
+
+
+@pytest.mark.parametrize("script", ["01_msa.sh", "02_apo_predict.sh", "06_fold_array.sh"])
+def test_af3_stages_mount_the_databases_and_parameters_read_only(script):
+    pod = build_job(spec(script=script), template=AF3_TEMPLATE)["spec"]["template"]["spec"]
+    mounts = {m["name"]: m for m in pod["containers"][0]["volumeMounts"]}
+    assert mounts["af3-db"] == {"name": "af3-db", "mountPath": "/af3/db", "readOnly": True}
+    assert mounts["af3-model"]["mountPath"] == "/af3/models"
+    assert mounts["af3-model"]["readOnly"] is True
+    claims = {v["name"]: v["persistentVolumeClaim"] for v in pod["volumes"]}
+    assert claims["af3-db"] == {"claimName": "af3-databases", "readOnly": True}
+    assert claims["af3-model"] == {"claimName": "af3-params", "readOnly": True}
+
+
+@pytest.mark.parametrize("script", ["03_design_array.sh", "05_prepare_screen.sh",
+                                    "07_score.sh"])
+def test_no_other_stage_sees_the_af3_parameters(script):
+    """They are licensed to a named requester. A stage that does not run AF3
+    has no reason to be able to read them."""
+    pod = build_job(spec(script=script), template=AF3_TEMPLATE)["spec"]["template"]["spec"]
+    assert [v["name"] for v in pod["volumes"]] == ["data"]
+
+
+def test_without_af3_claims_only_the_shared_volume_is_mounted():
+    pod = build_job(spec(), template=TEMPLATE)["spec"]["template"]["spec"]
+    assert [v["name"] for v in pod["volumes"]] == ["data"]
+
+
+def _k8s_problems(with_design: bool, **sections):
+    from binderforge.preflight import check_kubernetes
+    from binderforge.settings import Settings
+    from binderforge.stages import build_plan
+
+    s = Settings.load().with_overrides(**sections)
+    return check_kubernetes(s, build_plan(design=with_design))
+
+
+def test_doctor_refuses_conda_for_a_design_stage_in_a_pod():
+    (p,) = _k8s_problems(True, design={"env_mode": "conda"},
+                         cluster={"provider": "path"})
+    assert "env_mode" in p.what and "none" in p.fix
+
+
+def test_doctor_does_not_care_about_the_design_env_when_design_does_not_run():
+    """The kind acceptance run is from your own candidates: no design stage."""
+    assert _k8s_problems(False, design={"env_mode": "conda"},
+                         cluster={"provider": "path"}) == []
+
+
+def test_doctor_refuses_module_loading_in_a_pod():
+    (p,) = _k8s_problems(False, cluster={"provider": "lmod"})
+    assert "provider" in p.what and "path" in p.fix
+
+
+def test_doctor_accepts_a_working_kubernetes_configuration():
+    assert _k8s_problems(True, design={"env_mode": "none"},
+                         cluster={"provider": "path"}) == []

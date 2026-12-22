@@ -562,6 +562,34 @@ def check_scheduler(s: Settings, scheduler) -> list[Problem]:
             for p in scheduler.preflight()]
 
 
+def check_kubernetes(s: Settings, plan: Plan) -> list[Problem]:
+    """Settings that cannot work inside a pod, refused before anything queues.
+
+    On Kubernetes the image IS the environment. A design stage told to
+    activate conda, or a provider told to run `module load`, would fail on a
+    GPU node after the scheduling wait.
+    """
+    out: list[Problem] = []
+    # Only when design runs: a run from your own candidates never activates
+    # the design environment, and refusing it over that would be wrong.
+    if plan.includes(Stage.DESIGN) and s.design.env_mode != "none":
+        out.append(Problem(
+            f"design.env_mode is {s.design.env_mode!r}, but on Kubernetes the "
+            "design image is the environment.",
+            "set BINDERFORGE_DESIGN_ENV_MODE=none (docs/kubernetes.md)."))
+    if s.cluster.provider != "path":
+        out.append(Problem(
+            f"cluster.provider is {s.cluster.provider!r}, but on Kubernetes every "
+            "tool is already in the stage's image.",
+            "set BINDERFORGE_CLUSTER_PROVIDER=path (docs/kubernetes.md)."))
+    if bool(s.kubernetes.af3_db_pvc) and not s.paths.af3_db_dir:
+        out.append(Problem(
+            "kubernetes.af3_db_pvc is set but paths.af3_db_dir is not, so there "
+            "is no path to mount the databases at.",
+            "set BINDERFORGE_PATHS_AF3_DB_DIR to where stages should see them."))
+    return out
+
+
 def check_af3(s: Settings) -> list[Problem]:
     out: list[Problem] = []
     st = weights.locate(s.paths.af3_model_dir)
@@ -708,6 +736,8 @@ def run(s: Settings, plan: Plan, scheduler=None,
         problems += check_layout(s, jobs_dir)
     if scheduler is not None:
         problems += check_scheduler(s, scheduler)
+        if getattr(scheduler, "name", "") == "kubernetes":
+            problems += check_kubernetes(s, plan)
     if plan.includes(Stage.DESIGN):
         # The engine source is needed on both backends; only the conda/apptainer
         # environment check is Slurm-specific.

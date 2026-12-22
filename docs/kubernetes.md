@@ -11,13 +11,14 @@ AlphaFold 3 replaced by its stub — see
 [scripts/kind-acceptance.sh](../scripts/kind-acceptance.sh). **Design does not
 run there**: it needs a GPU and the design image, and kind has neither.
 
-**What does not work yet.** Every stage must run in an image that holds the
-job layer and binderforge's core environment, because on Kubernetes there is
-no host to fall back on. The `core` image does. The `design` and `fold` images
-in `containers/` do not yet: they were built for Apptainer, where the job
-script runs on the host. So today a real GPU run on Kubernetes needs stage
-images you build yourself; making `design` and `fold` Kubernetes-ready is the
-next step in the plan.
+**The GPU images: ready, but not yet run.** On Kubernetes a stage script runs
+inside its image, with no host to fall back on, so each image carries the job
+layer and a core interpreter at `/usr/local/bin/python`, the path the run's
+contract records. In `fold` that is a separate virtualenv: `python3` there is
+AlphaFold 3's own, uv-locked environment and is left alone, which the build
+itself checks. **Neither GPU image has been built or run on a cluster yet**:
+building them needs a GPU node, and CI checks their definitions only. Expect
+the first real run to find something.
 
 ## How dependencies work
 
@@ -82,8 +83,15 @@ profile:
 | `BINDERFORGE_KUBERNETES_FOLD_IMAGE` | stages 1, 2 and 6's image (AF3), if different |
 | `BINDERFORGE_KUBERNETES_PVC` | the shared claim; default `binderforge-data` |
 | `BINDERFORGE_KUBERNETES_MOUNT_PATH` | where it is mounted; default `/data`. `BINDERFORGE_PATHS_ROOT` must be inside it |
+| `BINDERFORGE_KUBERNETES_AF3_DB_PVC` | a claim holding AF3's databases, mounted read-only at `BINDERFORGE_PATHS_AF3_DB_DIR` in stages 1, 2 and 6 only. Empty: on the shared volume |
+| `BINDERFORGE_KUBERNETES_AF3_MODEL_PVC` | the same for AF3's parameters, at `BINDERFORGE_PATHS_AF3_MODEL_DIR` |
 | `BINDERFORGE_KUBERNETES_NAMESPACE` | default: the submitting pod's own |
 | `BINDERFORGE_KUBERNETES_API_URL` | default: in-cluster. `http://127.0.0.1:8001` for `kubectl proxy` |
+
+Two settings differ from a cluster run, because the image is the
+environment: `BINDERFORGE_DESIGN_ENV_MODE=none` (no conda to activate) and
+`BINDERFORGE_CLUSTER_PROVIDER=path` (no modules to load). `doctor` refuses
+either one set otherwise, and the design one only when design runs.
 
 Also set `BINDERFORGE_CLUSTER_SCHEDULER=kubernetes` in that pod, so that
 `binderforge status` and `cancel` use it too. `auto` never picks Kubernetes:
@@ -95,6 +103,9 @@ that has no image, or no reachable API, before anything is queued.
 
 ## AlphaFold 3 parameters
 
-As everywhere: never in an image. Mount them from a volume and point
-`BINDERFORGE_PATHS_AF3_MODEL_DIR` at the mount. See
+As everywhere: never in an image. Put them on a claim of their own, set
+`BINDERFORGE_KUBERNETES_AF3_MODEL_PVC` and `BINDERFORGE_PATHS_AF3_MODEL_DIR`,
+and they are mounted read-only into the stages that run AlphaFold 3 and no
+others: a stage that does not run AF3 has no reason to be able to read
+parameters licensed to a named requester. See
 [containers/README.md](../containers/README.md).

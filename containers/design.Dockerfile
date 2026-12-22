@@ -130,6 +130,9 @@ WORKDIR /opt/binderforge
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
 COPY config ./config
+# The job layer, for Kubernetes: there the stage script runs in this image.
+# (Under Apptainer it runs on the host and only `python` runs in here.)
+COPY jobs ./jobs
 RUN pip install --no-deps -e . \
  && python -c "from binderforge.settings import load_site_profile as f; p, _ = f('generic-slurm'); assert p, 'no site profiles found'; print('profiles ok:', p)"
 
