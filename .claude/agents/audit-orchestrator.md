@@ -26,7 +26,7 @@ own context window and its own reading of the repo. The work plan in
    `git log --oneline -10`, and anything the user said to focus on.
    - `repro-auditor` — pinning, provenance, determinism, schemas, checksums
    - `portability-auditor` — site coupling, Lmod, containers, scheduler leaks
-   - `job-script-reviewer` — `jobs/*.sbatch`, `_common.sh`, Slurm semantics
+   - `job-script-reviewer` — `jobs/[0-9][0-9]_*.sh`, `_common.sh`, Slurm semantics
    - `repo-conventions-auditor` — layout, docs/code agreement, packaging
    - `vendor-steward` — `design/esmfold2.py` attribution and patch integrity
    - `efficiency-analyst` — queue cost, batching, resume, caching

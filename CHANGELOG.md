@@ -9,6 +9,12 @@ default, a moved path, a new required step — not every commit.
 
 ## [Unreleased]
 
+> **Before pulling the stage-script rename, let queued runs finish or cancel
+> them.** A queued job's Slurm wrapper calls its stage script by absolute path,
+> `jobs/NN_name.sbatch`, which no longer exists after the rename; such a job
+> fails at start with "No such file or directory". Runs submitted after the
+> pull are unaffected.
+
 ### Added
 
 - `docs/porting.md`: the engine/adapter contract and the four `BINDERFORGE
@@ -95,6 +101,15 @@ default, a moved path, a new required step — not every commit.
 - `BINDERFORGE_FOLD_AF3_MODULE` has no built-in default; Bouchet's profile
   sets it. Only the `lmod` provider reads it, and `doctor` asks the module
   system for the AF3 databases only under `lmod`.
+
+- Stage scripts are `jobs/NN_name.sh`, not `.sbatch`. They were never sbatch
+  scripts -- they carry no `#SBATCH` lines, and binderforge submits a
+  generated wrapper that calls them -- and they run under the local scheduler
+  too. The generated wrappers keep the `.sbatch` name, which is now accurate.
+- Stage scripts read scheduler-neutral task variables (`BF_TASK_ID`,
+  `BF_TASK_COUNT`, `BF_JOB_ID`, `BF_CPUS`, `BF_LOG_FILE`, `BF_SCHEDULER`),
+  set by each scheduler backend; documented at the top of `jobs/_common.sh`.
+  The local scheduler no longer impersonates Slurm by exporting `SLURM_*`.
 
 ### Fixed
 

@@ -62,7 +62,7 @@ binderforge doctor --fix
 To make it permanent, the mode has to be recorded in git:
 
 ```bash
-git update-index --chmod=+x jobs/*.sbatch env/*.sh verify_layout.sh
+git update-index --chmod=+x jobs/[0-9][0-9]_*.sh env/*.sh verify_layout.sh
 ```
 
 ## `GLIBCXX_3.4.31 not found` importing pyarrow

@@ -33,14 +33,14 @@ JOBS = Path(__file__).resolve().parent.parent / "jobs"
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 STAGE_CONTRACT = {
-    "01_msa.sbatch": "run.env",
-    "02_apo_predict.sbatch": "run.env",
-    "03_design_array.sbatch": "design.env",
-    "03_design_modal.sbatch": "design.env",
-    "04_triage.sbatch": "design.env",
-    "05_prepare_screen.sbatch": "screen.env",
-    "06_fold_array.sbatch": "screen.env",
-    "07_score.sbatch": "screen.env",
+    "01_msa.sh": "run.env",
+    "02_apo_predict.sh": "run.env",
+    "03_design_array.sh": "design.env",
+    "03_design_modal.sh": "design.env",
+    "04_triage.sh": "design.env",
+    "05_prepare_screen.sh": "screen.env",
+    "06_fold_array.sh": "screen.env",
+    "07_score.sh": "screen.env",
 }
 
 
@@ -134,7 +134,7 @@ def test_every_directory_a_job_writes_into_is_allocated(run_dir):
 
 
 def test_msa_input_redirect_target_exists(run_dir):
-    body = (JOBS / "01_msa.sbatch").read_text()
+    body = (JOBS / "01_msa.sh").read_text()
     assert '> "$RUN_DIR/input/target.json"' in body
     assert (run_dir.path / "input").is_dir()
 
@@ -149,7 +149,7 @@ def test_preamble_runs_without_dying(run_dir, name, tmp_path):
     Stops before the stage's actual work by making the heavy commands no-ops.
     This is the test that would have caught the bf_mark bug.
     """
-    stage = name.split("_", 1)[1].replace(".sbatch", "").replace("_array", "")
+    stage = name.split("_", 1)[1].replace(".sh", "").replace("_array", "")
     contract = STAGE_CONTRACT[name]
     body = (
         f"bf_load {contract}\n"
@@ -196,7 +196,7 @@ def test_fix_job_script_modes_restores_and_is_idempotent(tmp_path, posix_modebit
 
     d = tmp_path / "jobs"
     d.mkdir()
-    for name in ("01_msa.sbatch", "07_score.sbatch"):
+    for name in ("01_msa.sh", "07_score.sh"):
         p = d / name
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o644)
@@ -204,7 +204,7 @@ def test_fix_job_script_modes_restores_and_is_idempotent(tmp_path, posix_modebit
 
     changed = preflight.fix_job_script_modes(d)
     assert len(changed) == 2
-    for name in ("01_msa.sbatch", "07_score.sbatch"):
+    for name in ("01_msa.sh", "07_score.sh"):
         assert (d / name).stat().st_mode & 0o100
     assert preflight.fix_job_script_modes(d) == [], "must be a no-op the second time"
 
@@ -234,9 +234,9 @@ def test_exec_bit_warning_offers_both_a_now_and_a_permanent_fix(tmp_path, posix_
 
     d = tmp_path / "jobs"
     d.mkdir()
-    for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
-                 "05_prepare_screen.sbatch", "06_fold_array.sbatch",
-                 "07_score.sbatch", "_common.sh"):
+    for name in ("01_msa.sh", "03_design_array.sh", "04_triage.sh",
+                 "05_prepare_screen.sh", "06_fold_array.sh",
+                 "07_score.sh", "_common.sh"):
         p = d / name
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o644)

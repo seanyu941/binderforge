@@ -1,5 +1,5 @@
 diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
-index 3ed71f9..5137444 100644
+index 9c572cf..8916d2f 100644
 --- a/src/binderforge/design/esmfold2.py
 +++ b/src/binderforge/design/esmfold2.py
 @@ -58,7 +58,6 @@ from typing import Any

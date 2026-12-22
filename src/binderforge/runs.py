@@ -5,7 +5,7 @@ The rule this file exists to enforce:
     A job script is a pure function of its arguments. It never discovers
     what to work on.
 
-Every ``.sbatch`` takes one argument -- a run directory -- and reads a ``.env``
+Every stage script takes one argument -- a run directory -- and reads a ``.env``
 file inside it. No ``$PWD`` dependence, no scanning for "the latest" anything,
 no protein name typed into a script. Deciding happens now, on the login node,
 where the request is known. Obeying happens hours later on a compute

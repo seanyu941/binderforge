@@ -29,7 +29,7 @@ submit-and-log-off and violates YCRC policy on login-node processes.
 So stage 3 becomes a **1-CPU Slurm job** that spawns Modal functions, polls
 them, writes results into the run directory, and exits. The dependency graph
 is unchanged — stage 4 still `afterok`s stage 3 — and Modal is an
-implementation detail inside `jobs/03_design_modal.sbatch`.
+implementation detail inside `jobs/03_design_modal.sh`.
 
 The cost is a CPU allocation held for the design wall-clock. Cheap on `day`,
 and worth it to keep one dependency model.

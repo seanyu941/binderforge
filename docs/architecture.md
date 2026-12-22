@@ -13,7 +13,7 @@ ids, settings
 targets/       PDB id | FASTA | sequence | alias  ->  one Target
 design/        generation + triage         (only esmfold2.py imports torch)
 fold/          MSA, screening, scoring     (AF3 arrives as a cluster module)
-jobs/*.sbatch  "Bash obeys." One argument: a run directory.
+jobs/NN_*.sh   "Bash obeys." One argument: a run directory.
 ```
 
 Arrows point downward only. `design/` and `fold/` never import each other;

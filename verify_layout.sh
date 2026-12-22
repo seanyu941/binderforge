@@ -13,9 +13,9 @@ fail=0
 
 required=(
   pyproject.toml README.md LICENSE NOTICE CITATION.cff verify_layout.sh
-  jobs/_common.sh jobs/01_msa.sbatch jobs/02_apo_predict.sbatch
-  jobs/03_design_array.sbatch jobs/03_design_modal.sbatch jobs/04_triage.sbatch
-  jobs/05_prepare_screen.sbatch jobs/06_fold_array.sbatch jobs/07_score.sbatch
+  jobs/_common.sh jobs/01_msa.sh jobs/02_apo_predict.sh
+  jobs/03_design_array.sh jobs/03_design_modal.sh jobs/04_triage.sh
+  jobs/05_prepare_screen.sh jobs/06_fold_array.sh jobs/07_score.sh
   env/design_bouchet.sh env/design_apptainer.def env/migrate_home_to_project.sh
   docs/installation.md docs/usage.md docs/configuration.md
   docs/architecture.md docs/design-engine.md docs/troubleshooting.md
@@ -77,7 +77,7 @@ while IFS= read -r f; do
     || { echo "SYNTAX ERROR: $f"; fail=1; }
 done < <(find src tests -name '*.py' -not -path '*/__pycache__/*' 2>/dev/null)
 
-for f in jobs/*.sbatch jobs/_common.sh env/*.sh; do
+for f in jobs/*.sh jobs/providers/*.sh env/*.sh; do
   [[ -f "$f" ]] || continue
   bash -n "$f" 2>/dev/null || { echo "SHELL SYNTAX ERROR: $f"; fail=1; }
 done
@@ -87,7 +87,7 @@ done
 # hours into a queue. But it is lost by downloading files one at a time, and
 # you want to be able to run them by hand, so restore it here.
 restored=0
-for f in jobs/*.sbatch env/*.sh verify_layout.sh; do
+for f in jobs/[0-9][0-9]_*.sh env/*.sh verify_layout.sh; do
   [[ -f "$f" && ! -x "$f" ]] && { chmod +x "$f" 2>/dev/null && restored=$((restored+1)); }
 done
 [[ $restored -gt 0 ]] && echo "note: restored the executable bit on $restored file(s)"

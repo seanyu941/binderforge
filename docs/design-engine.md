@@ -43,7 +43,7 @@ decide whether padding a matmul is worthwhile, and it does so *outside* the
 autocast context. No autocast, no cast, dtype mismatch — which is why it blew
 up at compile time rather than on any real forward pass.
 
-`jobs/03_design_array.sbatch` also exports `TORCHINDUCTOR_SHAPE_PADDING=0`, so
+`jobs/03_design_array.sh` also exports `TORCHINDUCTOR_SHAPE_PADDING=0`, so
 this holds even if the source edit is ever lost.
 
 ### 2. Compilation off

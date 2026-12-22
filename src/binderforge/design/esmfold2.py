@@ -31,7 +31,7 @@ MODIFICATIONS for binderforge are enumerated, with the reason for each, in
 vendor/patches/manifest.json -- the one authoritative list. The functional
 ones are marked BINDERFORGE PATCH <n> in place; the others remove upstream's
 Modal deployment and PEP 723 header, because binderforge owns deployment (see
-design/modal_proxy.py and jobs/03_design_modal.sbatch). `scripts/vendor.sh
+design/modal_proxy.py and jobs/03_design_modal.sh). `scripts/vendor.sh
 --check` proves this file is the pinned upstream baseline plus exactly those
 patches, byte for byte.
 
