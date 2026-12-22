@@ -43,6 +43,14 @@ default, a moved path, a new required step — not every commit.
   that fails if a site's name, paths or partitions appear in a value or
   user-facing string in site-neutral code.
 
+- `config/sites/site-profile.schema.json`, generated from the settings
+  (`make schema`, `binderforge settings --schema`). Each built-in profile
+  points at it, so a schema-aware editor flags a misspelled key as you type.
+- Ten new variables, `BINDERFORGE_FOLD_{MSA,PREDICT,PREPARE,SCORE}_*` for the
+  knobs only some fold-side jobs had (gpus, constraint, max_concurrent), now
+  that every job has the same shape. Every existing name still works;
+  `tests/public_env_vars.txt` pins them.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -66,6 +74,13 @@ default, a moved path, a new required step — not every commit.
   advice at every site: each message is site-neutral, with the active
   profile's wording appended. An empty partition now omits `--partition`, so
   the cluster's default applies.
+
+- Settings are parsed and validated by pydantic, now a core dependency.
+  Errors name the env var or profile key the bad value came from.
+- An empty value unsets an optional setting. `BINDERFORGE_DESIGN_SIF_PATH=`
+  used to mean `Path(".")`, the current directory; it now means unset.
+- A boolean in a site profile is rejected for a numeric field rather than
+  read as 0 or 1.
 
 ### Fixed
 

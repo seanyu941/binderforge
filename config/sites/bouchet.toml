@@ -1,3 +1,4 @@
+#:schema ./site-profile.schema.json
 # Yale Bouchet (YCRC). The default profile: BINDERFORGE_SITE=bouchet.
 #
 # Precedence: settings.py defaults -> this file -> BINDERFORGE_* env -> CLI.

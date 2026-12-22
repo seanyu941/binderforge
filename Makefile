@@ -2,7 +2,7 @@
 # Every target works on a login node with only the core environment present.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint typecheck test test-unit test-all layout check docs-links clean
+.PHONY: help install lint typecheck test test-unit test-all layout check docs-links schema clean
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -30,6 +30,10 @@ test-all:  ## Everything CI runs, slow tests included
 
 layout:  ## Repository invariants: basenames, torch rule, patch markers, exec bits
 	bash verify_layout.sh
+
+schema:  ## Regenerate config/sites/site-profile.schema.json from the settings
+	python -c "import json; from binderforge.settings import site_profile_schema as s; \
+	  open('config/sites/site-profile.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
 
 docs-links:  ## Offline link check over the Markdown
 	lychee --offline --config lychee.toml '**/*.md'

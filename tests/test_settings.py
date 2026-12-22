@@ -26,7 +26,7 @@ def test_defaults_are_bouchet_shaped():
     s = Settings.load()
     assert s.design.partition == "gpu_h200"
     assert s.design.gpus == "h200:1"
-    assert s.fold.msa_partition == "day"
+    assert s.fold.msa.partition == "day"
     assert s.triage.screen_top == 128
     # compilation must default OFF -- see docs/vendoring.md, the autocast bug
     assert s.design.compile_model is False
@@ -172,7 +172,45 @@ def test_no_path_hardcodes_the_default_root_twice():
     import binderforge.settings as mod
 
     # The Bouchet default moved to config/sites/bouchet.toml; the neutral one
-    # here must still appear exactly once.
-    src = inspect.getsource(mod.Paths)
+    # is one constant, used by the default and by the profile schema.
+    src = inspect.getsource(mod)
     assert src.count('"$HOME/binderforge"') == 1, \
         "root is the only place the default location should appear"
+
+
+# ------------------------------------------- one resource shape per fold job
+# FoldStage held twenty-five flat fields; it holds five SlurmResources. Every
+# outside spelling -- env var, profile key, manifest key -- is unchanged.
+
+def test_one_stage_key_keeps_that_stages_other_defaults(monkeypatch, tmp_path):
+    """Setting msa_partition must not reset the MSA job's own 1-day limit to
+    SlurmResources' generic 6 hours, by any route."""
+    monkeypatch.setenv("BINDERFORGE_FOLD_MSA_PARTITION", "bigmem")
+    s = Settings.load(site="local")
+    assert s.fold.msa.partition == "bigmem" and s.fold.msa.time == "1-00:00:00"
+
+    monkeypatch.delenv("BINDERFORGE_FOLD_MSA_PARTITION")
+    prof = tmp_path / "p.toml"
+    prof.write_text('[fold]\nmsa_cpus = 3\n', encoding="utf-8")
+    s = Settings.load(site=str(prof))
+    assert s.fold.msa.cpus == 3 and s.fold.msa.mem == "80G"
+
+    s = s.with_overrides(fold={"fold_max_concurrent": 4})
+    assert s.fold.fold.max_concurrent == 4 and s.fold.fold.gpus == "1"
+    assert s.fold.msa.cpus == 3, "an override of one stage leaves the others alone"
+
+
+def test_manifest_keys_stay_flat():
+    d = Settings.load().describe()
+    assert d["fold.msa_partition"] == "day" and d["fold.fold_max_concurrent"] == 10
+    assert "fold.msa" not in d, "a nested dict in the manifest would change its shape"
+
+
+def test_every_fold_job_has_the_same_knobs():
+    from binderforge.settings import field_types
+
+    keys = {k for k in field_types() if k.startswith("fold.")}
+    for job in ("msa", "predict", "prepare", "fold", "score"):
+        for knob in ("partition", "time", "cpus", "mem", "gpus", "constraint",
+                     "max_concurrent"):
+            assert f"fold.{job}_{knob}" in keys

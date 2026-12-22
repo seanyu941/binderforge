@@ -552,6 +552,33 @@ baseline). 4b (`pydantic-settings`, alias layer) and 4c (providers) follow.
 - Like `vendor/` and `jobs/`, `config/` lives outside the package; an install
   without the repository gets the neutral defaults. Phase 10 owns packaging.
 
+**Executed, part 4b (parsing and `FoldStage`).** The 70 published variables
+are pinned by name in `tests/public_env_vars.txt` and all resolve; the table is
+now 80. The safety net was moved onto public helpers (`field_types()`,
+`Settings.get()`) and proven green against the *old* code before the refactor.
+
+- **`pydantic`, not `pydantic-settings`.** `TypeAdapter` validates the frozen
+  section dataclasses directly, so `replace`, `fields` and frozen semantics are
+  untouched. `pydantic-settings` would have contributed only env reading;
+  profile selection and the CLI layer need our code regardless.
+- **No generated alias file.** Flattening nested fields as
+  `<field>_<subfield>` reproduces every old name exactly
+  (`BINDERFORGE_FOLD_MSA_PARTITION` is `fold.msa.partition`), so one rule in
+  `_flat()` serves env vars, profile keys, manifest keys and the schema. A new
+  field cannot lack a variable, which is what the alias file was for. The
+  generated-checked-in-diffed mechanism went to the profile JSON Schema instead.
+- **The safety net had a hole.** It asserted "at least 70", so a lost name
+  could hide behind the ten new ones. It now pins the names.
+- **A nested value merges onto the section's own default.** Setting
+  `msa_partition` must keep the MSA job's 1-day limit, not reset it to
+  `SlurmResources`' generic 6 hours; tested by env, profile and override.
+- **Defect 23 closed:** an empty value unsets an optional field
+  (`SIF_PATH=` was `Path(".")`). Pydantic's lax mode would also read a TOML
+  `true` as `1`; that is rejected.
+- **mypy briefly went 17 -> 24** (`functools.cache` on classes, an unnarrowed
+  `**{sub: v}`); fixed back to 17. Nothing yet stops that count growing --
+  Phase 7 should gate it.
+
 ### Phase 5 — containers and Kubernetes
 **Split into 5a and 5b.** The fourth audit counted seven distinct workstreams
 under one acceptance, with the `SLURM_* → BF_TASK_ID` rename load-bearing

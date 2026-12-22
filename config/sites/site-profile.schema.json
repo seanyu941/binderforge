@@ -1,0 +1,665 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "binderforge site profile",
+  "description": "config/sites/<name>.toml -- see docs/configuration.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "site": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The site's name and its wording of doctor's advice.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "default": "generic"
+        },
+        "login_hint": {
+          "type": "string"
+        },
+        "account_hint": {
+          "type": "string"
+        },
+        "cost_note": {
+          "type": "string"
+        },
+        "storage_hint": {
+          "type": "string"
+        },
+        "project_root_example": {
+          "type": "string"
+        },
+        "scratch_note": {
+          "type": "string"
+        },
+        "apptainer_note": {
+          "type": "string"
+        }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "root": {
+          "type": "string",
+          "description": "Default: $HOME/binderforge. Overridden per run by BINDERFORGE_PATHS_ROOT."
+        },
+        "runs_dirname": {
+          "type": "string",
+          "default": "runs",
+          "description": "Overridden per run by BINDERFORGE_PATHS_RUNS_DIRNAME."
+        },
+        "cache_dirname": {
+          "type": "string",
+          "default": "cache",
+          "description": "Overridden per run by BINDERFORGE_PATHS_CACHE_DIRNAME."
+        },
+        "index_filename": {
+          "type": "string",
+          "default": "index.sqlite",
+          "description": "Overridden per run by BINDERFORGE_PATHS_INDEX_FILENAME."
+        },
+        "hf_home": {
+          "type": "string",
+          "description": "Default: <root>/models/hf. Overridden per run by BINDERFORGE_PATHS_HF_HOME."
+        },
+        "af3_model_dir": {
+          "type": "string",
+          "description": "Default: <root>/models/af3. Overridden per run by BINDERFORGE_PATHS_AF3_MODEL_DIR."
+        },
+        "af3_db_dir": {
+          "type": "string",
+          "description": "Default: detected from the module system. Overridden per run by BINDERFORGE_PATHS_AF3_DB_DIR."
+        }
+      }
+    },
+    "cluster": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scheduler": {
+          "type": "string",
+          "default": "auto",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_SCHEDULER."
+        },
+        "account": {
+          "type": "string",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_ACCOUNT."
+        },
+        "mail_user": {
+          "type": "string",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_MAIL_USER."
+        },
+        "mail_type": {
+          "type": "string",
+          "default": "END,FAIL",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_MAIL_TYPE."
+        },
+        "max_jobs_per_submit": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 12,
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_MAX_JOBS_PER_SUBMIT."
+        }
+      }
+    },
+    "design": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "backend": {
+          "type": "string",
+          "default": "slurm",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_BACKEND."
+        },
+        "partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_PARTITION."
+        },
+        "gpus": {
+          "type": "string",
+          "default": "1",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_GPUS."
+        },
+        "time": {
+          "type": "string",
+          "default": "06:00:00",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_TIME."
+        },
+        "cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_CPUS."
+        },
+        "mem": {
+          "type": "string",
+          "default": "96G",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_MEM."
+        },
+        "constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_CONSTRAINT."
+        },
+        "max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_MAX_CONCURRENT."
+        },
+        "batch_size": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_BATCH_SIZE."
+        },
+        "conda_env": {
+          "type": "string",
+          "default": "binderforge-design",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_CONDA_ENV."
+        },
+        "env_mode": {
+          "type": "string",
+          "default": "conda",
+          "description": "Overridden per run by BINDERFORGE_DESIGN_ENV_MODE."
+        },
+        "sif_path": {
+          "type": "string",
+          "description": "Default: unset. Overridden per run by BINDERFORGE_DESIGN_SIF_PATH."
+        },
+        "use_scaling_critics": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": true,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_USE_SCALING_CRITICS."
+        },
+        "compile_model": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_COMPILE_MODEL."
+        },
+        "steps": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 150,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_STEPS."
+        },
+        "learning_rate": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.1,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_LEARNING_RATE."
+        }
+      }
+    },
+    "modal": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "app_name": {
+          "type": "string",
+          "default": "binderforge-design",
+          "description": "Overridden per run by BINDERFORGE_MODAL_APP_NAME."
+        },
+        "cls_name": {
+          "type": "string",
+          "default": "DesignService",
+          "description": "Overridden per run by BINDERFORGE_MODAL_CLS_NAME."
+        },
+        "environment_name": {
+          "type": "string",
+          "description": "Overridden per run by BINDERFORGE_MODAL_ENVIRONMENT_NAME."
+        },
+        "gpu": {
+          "type": "string",
+          "default": "H100",
+          "description": "Overridden per run by BINDERFORGE_MODAL_GPU."
+        },
+        "cpu": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_MODAL_CPU."
+        },
+        "memory_mb": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 81920,
+          "description": "Overridden per run by BINDERFORGE_MODAL_MEMORY_MB."
+        },
+        "timeout_s": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 3600,
+          "description": "Overridden per run by BINDERFORGE_MODAL_TIMEOUT_S."
+        },
+        "max_containers": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_MODAL_MAX_CONTAINERS."
+        }
+      }
+    },
+    "fold": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "af3_module": {
+          "type": "string",
+          "default": "AlphaFold/3.0.1",
+          "description": "Overridden per run by BINDERFORGE_FOLD_AF3_MODULE."
+        },
+        "db_version": {
+          "type": "string",
+          "default": "af3-db-2024a",
+          "description": "Overridden per run by BINDERFORGE_FOLD_DB_VERSION."
+        },
+        "max_candidates": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 2000,
+          "description": "Overridden per run by BINDERFORGE_FOLD_MAX_CANDIDATES."
+        },
+        "msa_partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_PARTITION."
+        },
+        "msa_time": {
+          "type": "string",
+          "default": "1-00:00:00",
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_TIME."
+        },
+        "msa_cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_CPUS."
+        },
+        "msa_mem": {
+          "type": "string",
+          "default": "80G",
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_MEM."
+        },
+        "msa_gpus": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_GPUS."
+        },
+        "msa_constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_CONSTRAINT."
+        },
+        "msa_max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_MAX_CONCURRENT."
+        },
+        "predict_partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_PARTITION."
+        },
+        "predict_time": {
+          "type": "string",
+          "default": "04:00:00",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_TIME."
+        },
+        "predict_cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 4,
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_CPUS."
+        },
+        "predict_mem": {
+          "type": "string",
+          "default": "64G",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_MEM."
+        },
+        "predict_gpus": {
+          "type": "string",
+          "default": "1",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_GPUS."
+        },
+        "predict_constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_CONSTRAINT."
+        },
+        "predict_max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREDICT_MAX_CONCURRENT."
+        },
+        "prepare_partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_PARTITION."
+        },
+        "prepare_time": {
+          "type": "string",
+          "default": "00:30:00",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_TIME."
+        },
+        "prepare_cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_CPUS."
+        },
+        "prepare_mem": {
+          "type": "string",
+          "default": "16G",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_MEM."
+        },
+        "prepare_gpus": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_GPUS."
+        },
+        "prepare_constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_CONSTRAINT."
+        },
+        "prepare_max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "description": "Overridden per run by BINDERFORGE_FOLD_PREPARE_MAX_CONCURRENT."
+        },
+        "fold_partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_PARTITION."
+        },
+        "fold_time": {
+          "type": "string",
+          "default": "04:00:00",
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_TIME."
+        },
+        "fold_cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 8,
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_CPUS."
+        },
+        "fold_mem": {
+          "type": "string",
+          "default": "80G",
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_MEM."
+        },
+        "fold_gpus": {
+          "type": "string",
+          "default": "1",
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_GPUS."
+        },
+        "fold_constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_CONSTRAINT."
+        },
+        "fold_max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "description": "Overridden per run by BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT."
+        },
+        "score_partition": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_PARTITION."
+        },
+        "score_time": {
+          "type": "string",
+          "default": "00:30:00",
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_TIME."
+        },
+        "score_cpus": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 1,
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_CPUS."
+        },
+        "score_mem": {
+          "type": "string",
+          "default": "16G",
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_MEM."
+        },
+        "score_gpus": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_GPUS."
+        },
+        "score_constraint": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_CONSTRAINT."
+        },
+        "score_max_concurrent": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 10,
+          "description": "Overridden per run by BINDERFORGE_FOLD_SCORE_MAX_CONCURRENT."
+        }
+      }
+    },
+    "triage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "screen_top": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 128,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_SCREEN_TOP."
+        },
+        "max_isoelectric_point": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 6.0,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_MAX_ISOELECTRIC_POINT."
+        },
+        "apply_pi_filter": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": true,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_APPLY_PI_FILTER."
+        },
+        "iptm_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.5,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_IPTM_WEIGHT."
+        },
+        "iptm_proxy_weight": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0.5,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_IPTM_PROXY_WEIGHT."
+        },
+        "scaling_checkpoint_marker": {
+          "type": "string",
+          "default": "Fast-base",
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_SCALING_CHECKPOINT_MARKER."
+        }
+      }
+    }
+  }
+}

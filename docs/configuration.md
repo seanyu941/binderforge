@@ -44,6 +44,12 @@ or key is an error, not a silently ignored line. Each run's manifest records
 `site.name` and `site.profile`. See `config/sites/generic-slurm.toml` for an
 annotated template.
 
+`config/sites/site-profile.schema.json` describes every table and key, and
+each built-in profile points at it on its first line, so an editor with TOML
+schema support (Taplo, Even Better TOML) flags a misspelling as you type.
+It is generated from the settings themselves -- `make schema`, or
+`binderforge settings --schema` -- and a test fails if it is stale.
+
 ## Storage
 
 `BINDERFORGE_PATHS_ROOT` is the single source of truth. The runs directory,

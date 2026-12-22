@@ -45,7 +45,7 @@ def test_code_defaults_name_no_site():
 
 def test_neutral_partitions_are_omitted_from_sbatch():
     """Empty means "the cluster's default", which only works if no flag is sent."""
-    directives = Settings().fold.msa_resources().sbatch_directives()
+    directives = Settings().fold.msa.sbatch_directives()
     assert not any(d.startswith("--partition") for d in directives)
 
 
@@ -63,7 +63,7 @@ def test_the_default_site_comes_from_config_and_is_bouchet_shaped():
     s = Settings.load()
     assert s.site.name == "bouchet"
     assert s.design.partition == "gpu_h200" and s.design.gpus == "h200:1"
-    assert s.fold.msa_partition == "day"
+    assert s.fold.msa.partition == "day"
 
 
 def test_a_profile_can_be_a_path(tmp_path):
@@ -189,3 +189,39 @@ def test_doctor_names_a_site_only_when_that_site_is_chosen(
             assert hits, f"{site}: its own wording never reached `{' '.join(args)}`"
         else:
             assert not hits, f"{site} `{' '.join(args)}` names a site: {hits}\n{out}"
+
+
+def test_the_checked_in_profile_schema_is_current():
+    import json
+
+    from binderforge.settings import site_profile_schema
+
+    path = SITES_DIR / "site-profile.schema.json"
+    assert json.loads(path.read_text(encoding="utf-8")) == site_profile_schema(), \
+        "stale: run `make schema` and commit config/sites/site-profile.schema.json"
+
+
+def test_the_schema_covers_exactly_what_the_loader_accepts():
+    from binderforge.settings import site_profile_schema
+
+    props = site_profile_schema()["properties"]
+    keys = {f"{t}.{k}" for t, tbl in props.items() if t != "site"
+            for k in tbl["properties"]}
+    assert keys == {row[2] for row in env_var_table()}
+
+
+@pytest.mark.parametrize("path", sorted(SITES_DIR.glob("*.toml")), ids=lambda p: p.stem)
+def test_every_built_in_profile_points_at_the_schema(path):
+    assert path.read_text(encoding="utf-8").startswith("#:schema ./site-profile.schema.json\n")
+
+
+def test_the_schema_is_the_same_on_every_machine(tmp_path, monkeypatch):
+    """It once embedded the generating machine's expanded home directory."""
+    from binderforge.settings import site_profile_schema
+
+    set_fake_home(monkeypatch, tmp_path / "alice")
+    a = site_profile_schema()
+    set_fake_home(monkeypatch, tmp_path / "bob")
+    b = site_profile_schema()
+    assert a == b
+    assert "alice" not in str(a) and str(tmp_path) not in str(a)

@@ -22,7 +22,6 @@ uppercase, e.g. ``BINDERFORGE_DESIGN_PARTITION=gpu_devel``. Booleans accept
 
 from __future__ import annotations
 
-import functools
 import os
 import tomllib
 import typing
@@ -51,9 +50,43 @@ def _is_optional(t: Any) -> bool:
     return type(None) in typing.get_args(t)
 
 
-@functools.cache
-def _adapter(cls) -> TypeAdapter:
-    return TypeAdapter(cls)
+_ADAPTERS: dict[type, TypeAdapter] = {}
+_FLAT: dict[type, dict[str, tuple[str, str | None, Any]]] = {}
+
+
+def _adapter(cls: type) -> TypeAdapter:
+    if cls not in _ADAPTERS:
+        _ADAPTERS[cls] = TypeAdapter(cls)
+    return _ADAPTERS[cls]
+
+
+def _flat(cls: type) -> dict[str, tuple[str, str | None, Any]]:
+    """``{flat_name: (field, subfield or None, type)}`` for a settings section.
+
+    A field holding a nested dataclass contributes one name per subfield,
+    ``<field>_<subfield>``. That single rule is how ``FoldStage.msa.partition``
+    keeps the env var, profile key and manifest key it had as a flat field --
+    and why a new field cannot silently lack an env var.
+    """
+    if cls in _FLAT:
+        return _FLAT[cls]
+    out: dict[str, tuple[str, str | None, Any]] = {}
+    for name, t in typing.get_type_hints(cls).items():
+        if name not in {f.name for f in fields(cls)}:
+            continue
+        if isinstance(t, type) and hasattr(t, "__dataclass_fields__"):
+            for sub, st in typing.get_type_hints(t).items():
+                out[f"{name}_{sub}"] = (name, sub, st)
+        else:
+            out[name] = (name, None, t)
+    _FLAT[cls] = out
+    return out
+
+
+def _flat_get(section: Any, flat_name: str) -> Any:
+    name, sub, _ = _flat(type(section))[flat_name]
+    value = getattr(section, name)
+    return getattr(value, sub) if sub else value
 
 
 def _from_env(cls, section: str, profile: dict[str, Any] | None = None, **overrides):
@@ -64,26 +97,29 @@ def _from_env(cls, section: str, profile: dict[str, Any] | None = None, **overri
     field (so ``BINDERFORGE_DESIGN_SIF_PATH=`` is None, not the current
     directory); paths expand ``~`` and ``$VARS``; and a TOML boolean is never
     accepted as a number, which pydantic's lax mode would allow.
+
+    Every source is keyed by flat name (see ``_flat``). A nested value starts
+    from *this section's* default for it, so setting ``msa_partition`` keeps
+    the MSA job's own time limit rather than the generic one.
     """
-    hints = typing.get_type_hints(cls)
-    known = {f.name for f in fields(cls)}
+    flat = _flat(cls)
     values: dict[str, Any] = {}
     origin: dict[str, str] = {}
     for key, value in (profile or {}).items():
-        if key not in known:
+        if key not in flat:
             raise ValueError(
                 f"site profile [{section.lower()}] has no field {key!r}; "
-                f"known: {', '.join(sorted(known))}")
+                f"known: {', '.join(sorted(flat))}")
         values[key], origin[key] = value, f"site profile [{section.lower()}].{key}"
-    for name in known:
-        raw = os.environ.get(_env_name(section, name))
+    for key in flat:
+        raw = os.environ.get(_env_name(section, key))
         if raw is not None:
-            values[name], origin[name] = raw, _env_name(section, name)
+            values[key], origin[key] = raw, _env_name(section, key)
     for key, value in overrides.items():
         if value is not None:
             values[key], origin[key] = value, key
     for key, value in list(values.items()):
-        t = hints[key]
+        t = flat[key][2]
         if isinstance(value, bool) and _base(t) is not bool:
             raise ValueError(f"{origin[key]}: {value!r} is a boolean, "
                              f"not a {getattr(_base(t), '__name__', _base(t))}")
@@ -92,12 +128,24 @@ def _from_env(cls, section: str, profile: dict[str, Any] | None = None, **overri
                 values[key] = None
             elif _base(t) is Path:
                 values[key] = _expand(value)
+
+    defaults = cls()
+    data: dict[str, Any] = {}
+    for key, value in values.items():
+        name, sub, _ = flat[key]
+        if sub is None:
+            data[name] = value
+        else:
+            data.setdefault(name, dict(vars(getattr(defaults, name))))[sub] = value
     try:
-        return _adapter(cls).validate_python(values)
+        return _adapter(cls).validate_python(data)
     except ValidationError as e:
+        def where(loc: tuple) -> str:
+            key = "_".join(str(x) for x in loc)
+            return origin.get(key, origin.get(str(loc[0]), key))
         raise ValueError("; ".join(
-            f"{origin.get(str(err['loc'][0]), err['loc'][0])}: {err['msg']} "
-            f"(got {err['input']!r})" for err in e.errors())) from None
+            f"{where(err['loc'])}: {err['msg']} (got {err['input']!r})"
+            for err in e.errors())) from None
 
 
 def _expand(p: str | Path) -> Path:
@@ -107,10 +155,15 @@ def _expand(p: str | Path) -> Path:
 # ---------------------------------------------------------------- sections
 
 
+#: The neutral run root, unexpanded. One definition, shared by the default and
+#: by the profile schema -- which must not embed any one machine's home.
+DEFAULT_ROOT = "$HOME/binderforge"
+
+
 @dataclass(frozen=True)
 class Paths:
     """Where state lives. Durable things go to project, never scratch."""
-    root: Path = field(default_factory=lambda: _expand("$HOME/binderforge"))
+    root: Path = field(default_factory=lambda: _expand(DEFAULT_ROOT))
     runs_dirname: str = "runs"
     cache_dirname: str = "cache"
     index_filename: str = "index.sqlite"
@@ -279,74 +332,31 @@ class ModalBackend:
 class FoldStage:
     """Stages 1,2,5,6,7: AF3 MSA, prediction, screening, scoring.
 
+    Each fold-side job is one ``SlurmResources``. Settings flatten them back to
+    the names they have always had: ``msa.partition`` is
+    ``BINDERFORGE_FOLD_MSA_PARTITION`` and ``[fold] msa_partition`` in a site
+    profile, and ``fold.max_concurrent`` is ``BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT``.
+
     AF3 needs compute capability >= 8.0. The ``constraint`` fields are empty
     by default; a site profile should set them if its GPU partitions mix in
     older cards.
     """
     af3_module: str = "AlphaFold/3.0.1"
     db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
-
-    msa_partition: str = ""
-    msa_time: str = "1-00:00:00"
-    msa_cpus: int = 8
-    msa_mem: str = "80G"
-
-    predict_partition: str = ""
-    predict_time: str = "04:00:00"
-    predict_cpus: int = 4
-    predict_mem: str = "64G"
-    predict_gpus: str = "1"
-    predict_constraint: str = ""
-
-    prepare_partition: str = ""
-    prepare_time: str = "00:30:00"
-    prepare_cpus: int = 1
-    prepare_mem: str = "16G"
-
-    fold_partition: str = ""
-    fold_time: str = "04:00:00"
-    fold_cpus: int = 8
-    fold_mem: str = "80G"
-    fold_gpus: str = "1"
-    fold_constraint: str = ""
-    fold_max_concurrent: int = 10
     # Refuse larger screens without an explicit override. Stage 6 dominates
     # the cost of the whole pipeline.
     max_candidates: int = 2000
 
-    score_partition: str = ""
-    score_time: str = "00:30:00"
-    score_cpus: int = 1
-    score_mem: str = "16G"
+    msa: SlurmResources = SlurmResources(time="1-00:00:00", cpus=8, mem="80G")
+    predict: SlurmResources = SlurmResources(time="04:00:00", cpus=4, mem="64G", gpus="1")
+    prepare: SlurmResources = SlurmResources(time="00:30:00", cpus=1, mem="16G")
+    fold: SlurmResources = SlurmResources(time="04:00:00", cpus=8, mem="80G", gpus="1",
+                                          max_concurrent=10)
+    score: SlurmResources = SlurmResources(time="00:30:00", cpus=1, mem="16G")
 
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> FoldStage:
         return _from_env(cls, "FOLD", profile, **kw)
-
-    def msa_resources(self) -> SlurmResources:
-        return SlurmResources(self.msa_partition, self.msa_time, self.msa_cpus, self.msa_mem)
-
-    def predict_resources(self) -> SlurmResources:
-        return SlurmResources(
-            self.predict_partition, self.predict_time, self.predict_cpus,
-            self.predict_mem, self.predict_gpus, self.predict_constraint,
-        )
-
-    def prepare_resources(self) -> SlurmResources:
-        return SlurmResources(
-            self.prepare_partition, self.prepare_time, self.prepare_cpus, self.prepare_mem
-        )
-
-    def fold_resources(self) -> SlurmResources:
-        return SlurmResources(
-            self.fold_partition, self.fold_time, self.fold_cpus, self.fold_mem,
-            self.fold_gpus, self.fold_constraint, self.fold_max_concurrent,
-        )
-
-    def score_resources(self) -> SlurmResources:
-        return SlurmResources(
-            self.score_partition, self.score_time, self.score_cpus, self.score_mem
-        )
 
 
 @dataclass(frozen=True)
@@ -485,6 +495,14 @@ class Settings:
                 continue
             current = getattr(self, name)
             clean = {k: v for k, v in changes.items() if v is not None}
+            flat = _flat(type(current))
+            nested = {k: v for k, v in clean.items() if flat.get(k, (k, None))[1]}
+            for k, v in nested.items():
+                field_name, sub, _ = flat[k]
+                assert sub is not None  # nested holds only subfield keys
+                clean.pop(k)
+                base = clean.get(field_name, getattr(current, field_name))
+                clean[field_name] = replace(base, **{sub: v})
             # Moving the root must move the derived paths with it. Without
             # this, replace() would carry forward the already-resolved
             # hf_home/af3_model_dir and silently leave the weights behind.
@@ -499,7 +517,7 @@ class Settings:
     def get(self, key: str) -> Any:
         """The typed value of one setting by its ``section.field`` key."""
         section, _, name = key.partition(".")
-        return getattr(getattr(self, section), name)
+        return _flat_get(getattr(self, section), name)
 
     def describe(self) -> dict:
         """Flat dict for manifests, ``doctor``, and a future settings endpoint."""
@@ -509,8 +527,8 @@ class Settings:
             if f.name == "site":
                 continue
             section = getattr(self, f.name)
-            for sf in fields(section):
-                out[f"{f.name}.{sf.name}"] = _jsonable(getattr(section, sf.name))
+            for flat_name in _flat(type(section)):
+                out[f"{f.name}.{flat_name}"] = _jsonable(_flat_get(section, flat_name))
         return out
 
 
@@ -520,6 +538,12 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, tuple):
         return list(v)
     return v
+
+
+def _type_name(t: Any) -> str:
+    """``int``, ``Path | None`` -- the spelling field_types() has always used."""
+    base = getattr(_base(t), "__name__", str(_base(t)))
+    return f"{base} | None" if _is_optional(t) else base
 
 
 def field_types() -> dict[str, str]:
@@ -534,10 +558,74 @@ def field_types() -> dict[str, str]:
     for f in fields(s):
         if f.name == "site":
             continue
-        for sf in fields(getattr(s, f.name)):
-            typ = sf.type
-            out[f"{f.name}.{sf.name}"] = typ if isinstance(typ, str) else typ.__name__
+        for flat_name, (_, _, typ) in _flat(type(getattr(s, f.name))).items():
+            out[f"{f.name}.{flat_name}"] = _type_name(typ)
     return out
+
+
+_JSON = {bool: "boolean", int: "integer", float: "number", str: "string", Path: "string"}
+
+
+def site_profile_schema() -> dict:
+    """JSON Schema for ``config/sites/*.toml``, derived from the settings.
+
+    Generated from the same flattened view the loader uses, so it cannot
+    describe a key the loader would reject or miss one it accepts. Strings are
+    allowed for every type because a profile string parses exactly as an env
+    var does (``"yes"`` is a boolean). ``make schema`` rewrites the checked-in
+    copy; a test fails while it is stale.
+    """
+    s = Settings()
+
+    # Path defaults are expanded against whoever runs this, so the schema
+    # states them symbolically instead; a checked-in schema must be identical
+    # on every machine.
+    symbolic = {"paths.root": DEFAULT_ROOT, "paths.hf_home": "<root>/models/hf",
+                "paths.af3_model_dir": "<root>/models/af3",
+                "paths.af3_db_dir": "detected from the module system"}
+
+    def prop(t: Any, default: Any, env: str | None, key: str = "") -> dict:
+        kind = _JSON.get(_base(t), "string")
+        out: dict[str, Any] = ({"type": "string"} if kind == "string"
+                               else {"anyOf": [{"type": kind}, {"type": "string"}]})
+        notes = []
+        if _base(t) is Path:
+            notes.append(f"Default: {symbolic.get(key, 'unset')}.")
+        elif default is not None:
+            out["default"] = _jsonable(default)
+        if env:
+            notes.append(f"Overridden per run by {env}.")
+        if notes:
+            out["description"] = " ".join(notes)
+        return out
+
+    tables: dict[str, Any] = {
+        "site": {
+            "type": "object", "additionalProperties": False,
+            "description": "The site's name and its wording of doctor's advice.",
+            "properties": {f.name: prop(str, getattr(s.site, f.name) or None, None)
+                           for f in fields(Site) if f.name != "profile"},
+        }
+    }
+    for f in fields(s):
+        if f.name == "site":
+            continue
+        section = getattr(s, f.name)
+        tables[f.name] = {
+            "type": "object", "additionalProperties": False,
+            "properties": {
+                name: prop(t, _flat_get(section, name), _env_name(f.name, name),
+                           f"{f.name}.{name}")
+                for name, (_, _, t) in _flat(type(section)).items()
+            },
+        }
+    return {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "title": "binderforge site profile",
+        "description": "config/sites/<name>.toml -- see docs/configuration.md.",
+        "type": "object", "additionalProperties": False,
+        "properties": tables,
+    }
 
 
 def env_var_table() -> list[tuple[str, str, str]]:
@@ -548,12 +636,12 @@ def env_var_table() -> list[tuple[str, str, str]]:
         if f.name == "site":
             continue
         section = getattr(s, f.name)
-        for sf in fields(section):
+        for flat_name in _flat(type(section)):
             rows.append(
                 (
-                    _env_name(f.name, sf.name),
-                    str(_jsonable(getattr(section, sf.name))),
-                    f"{f.name}.{sf.name}",
+                    _env_name(f.name, flat_name),
+                    str(_jsonable(_flat_get(section, flat_name))),
+                    f"{f.name}.{flat_name}",
                 )
             )
     return rows

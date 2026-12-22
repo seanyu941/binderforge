@@ -48,13 +48,22 @@ def _sample(var: str, typ: str, default: str, tmp: Path) -> tuple[str, object]:
     return f"x-{var.lower()}", f"x-{var.lower()}"
 
 
+PUBLISHED = Path(__file__).with_name("public_env_vars.txt")
+
+
 def test_the_table_is_the_surface_we_think_it_is():
     assert set(TYPES) == {row[2] for row in TABLE}, "field_types() and the table disagree"
     names = [row[0] for row in TABLE]
     assert len(names) == len(set(names)), "two fields map to one variable"
     assert all(n.startswith("BINDERFORGE_") for n in names)
-    # A floor, not a pin: adding a field is fine, losing one is not.
-    assert len(names) >= 70, f"env_var_table() shrank to {len(names)}"
+
+
+def test_no_published_variable_has_disappeared():
+    """A count would hide a lost name behind a new one; the names are pinned."""
+    published = {line for line in PUBLISHED.read_text(encoding="utf-8").splitlines()
+                 if line and not line.startswith("#")}
+    missing = sorted(published - {row[0] for row in TABLE})
+    assert not missing, f"no longer resolvable: {missing}"
 
 
 @pytest.mark.parametrize("var,default,where", TABLE, ids=[r[0] for r in TABLE])
