@@ -44,6 +44,16 @@ or key is an error, not a silently ignored line. Each run's manifest records
 `site.name` and `site.profile`. See `config/sites/generic-slurm.toml` for an
 annotated template.
 
+### How jobs get their software
+
+`BINDERFORGE_CLUSTER_PROVIDER` says how a job finds conda, Apptainer and
+AlphaFold 3: `lmod` loads environment modules (`AF3_MODULE` names AlphaFold's,
+which also exports the database location), and `path` -- the default --
+expects them on `PATH` already. The default profile chooses `lmod`. If AlphaFold
+is reached some other way, `BINDERFORGE_FOLD_AF3_EXEC` gives the command, such
+as `apptainer exec --nv /sw/af3.sif python /app/run_alphafold.py`. See
+`jobs/providers/README.md` to add a provider.
+
 `config/sites/site-profile.schema.json` describes every table and key, and
 each built-in profile points at it on its first line, so an editor with TOML
 schema support (Taplo, Even Better TOML) flags a misspelling as you type.

@@ -26,7 +26,7 @@ bf_load_af3
 mkdir -p "$RUN_DIR/msa"
 bf_py -m binderforge.fold.msa_cli input --run-dir "$RUN_DIR" > "$RUN_DIR/input/target.json"
 
-run_alphafold.py \
+bf_run_af3 \
     --json_path="$RUN_DIR/input/target.json" \
     --output_dir="$RUN_DIR/msa" \
     --db_dir="${AF3_DB_DIR}" \

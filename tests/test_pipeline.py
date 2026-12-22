@@ -107,6 +107,18 @@ def test_design_env_carries_the_settings_the_worker_needs(env):
     assert values["SCREEN_TOP"]
 
 
+def test_contracts_record_how_jobs_get_their_software(env):
+    """BF_PROVIDER picks jobs/providers/<name>.sh; AF3_EXEC is bf_run_af3's command."""
+    s, jobs = env
+    s = s.with_overrides(cluster={"provider": "path"},
+                         fold={"af3_exec": "af3wrap --gpu"})
+    r = pipeline.submit(base_request(), s, RecordingScheduler(), jobs_dir=jobs)
+    for name in ("run.env", "design.env", "screen.env"):
+        assert runs.read_env_file(r.run_dir / name)["BF_PROVIDER"] == "path", name
+    for name in ("run.env", "screen.env"):
+        assert runs.read_env_file(r.run_dir / name)["AF3_EXEC"] == "af3wrap --gpu", name
+
+
 def test_array_sizes_match_the_plan(env):
     s, jobs = env
     sched = RecordingScheduler()

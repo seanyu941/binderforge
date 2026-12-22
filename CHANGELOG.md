@@ -51,6 +51,13 @@ default, a moved path, a new required step — not every commit.
   that every job has the same shape. Every existing name still works;
   `tests/public_env_vars.txt` pins them.
 
+- **Providers** (`jobs/providers/`): how a job gets conda, Apptainer and
+  AlphaFold 3. `lmod` is the previous behaviour; `path` needs no module
+  system. Chosen with `BINDERFORGE_CLUSTER_PROVIDER` (Bouchet's profile says
+  `lmod`) and recorded in each run's contracts as `BF_PROVIDER`.
+- `BINDERFORGE_FOLD_AF3_EXEC`: the command that runs AlphaFold 3, when it is
+  not `run_alphafold.py` on `PATH` -- an `apptainer exec` line, for instance.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -81,6 +88,13 @@ default, a moved path, a new required step — not every commit.
   used to mean `Path(".")`, the current directory; it now means unset.
 - A boolean in a site profile is rejected for a numeric field rather than
   read as 0 or 1.
+
+- `jobs/_common.sh` runs no `module` command; stage scripts call
+  `bf_run_af3` rather than `run_alphafold.py`. Run directories created before
+  this change have no `BF_PROVIDER` and keep using modules.
+- `BINDERFORGE_FOLD_AF3_MODULE` has no built-in default; Bouchet's profile
+  sets it. Only the `lmod` provider reads it, and `doctor` asks the module
+  system for the AF3 databases only under `lmod`.
 
 ### Fixed
 

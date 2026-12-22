@@ -61,6 +61,8 @@ def find_db_dir(
     env = os.environ.get("DB_DIR")
     if env:
         return Path(env), "$DB_DIR"
+    if not module_name:  # not an lmod site, or no module named
+        return None, "not found"
     assigns = parse_env_assignments(show_module(module_name, runner=runner))
     for key in ("DB_DIR", "ALPHAFOLD_DB_DIR", "AF3_DB_DIR"):
         if key in assigns:

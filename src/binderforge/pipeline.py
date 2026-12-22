@@ -230,10 +230,13 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         # ModuleNotFoundError from an interpreter nobody chose. "Python
         # decides, Bash obeys" applies to *which* Python too.
         "BINDERFORGE_PYTHON": sys.executable,
+        # Which jobs/providers/<name>.sh makes software available in the job.
+        "BF_PROVIDER": s.cluster.provider,
     }
     runs.write_env_file(rd.run_env, {
         **common,
         "AF3_MODULE": s.fold.af3_module,
+        "AF3_EXEC": s.fold.af3_exec,
         "AF3_MODEL_DIR": str(s.paths.af3_model_dir),
         "AF3_DB_DIR": str(s.paths.af3_db_dir) if s.paths.af3_db_dir else "",
         "MSA_DB_VERSION": s.fold.db_version,
@@ -259,6 +262,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
     runs.write_env_file(rd.screen_env, {
         **common,
         "AF3_MODULE": s.fold.af3_module,
+        "AF3_EXEC": s.fold.af3_exec,
         "AF3_MODEL_DIR": str(s.paths.af3_model_dir),
         "AF3_DB_DIR": str(s.paths.af3_db_dir) if s.paths.af3_db_dir else "",
         "CANDIDATES_DIR": str(rd.candidates_dir),

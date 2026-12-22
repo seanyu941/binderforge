@@ -26,6 +26,8 @@ name = "generic-slurm"
 
 [cluster]
 scheduler = "slurm"
+# provider = "lmod"   # if your site uses environment modules (`module avail`);
+#                     # the default, "path", expects conda/apptainer on PATH.
 # account = "<your Slurm account>"
 
 [paths]
@@ -37,6 +39,8 @@ scheduler = "slurm"
 # gpus = "1"          # or a typed request such as "a100:1"
 
 [fold]
+# af3_module = "AlphaFold/3.0.1"   # with provider = "lmod"
+# af3_exec = "apptainer exec --nv /path/af3.sif python /app/run_alphafold.py"
 # msa_partition = "<cpu partition>"
 # predict_partition = "<gpu partition>"
 # prepare_partition = "<cpu partition>"

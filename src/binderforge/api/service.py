@@ -86,8 +86,9 @@ class Service:
         sched = self._scheduler()
         problems = preflight.run(self.settings, plan, sched, jobs_dir=self.jobs_dir)
         w = weights.locate(self.settings.paths.af3_model_dir)
-        db, how = lmod.find_db_dir(self.settings.paths.af3_db_dir,
-                                   self.settings.fold.af3_module)
+        s = self.settings
+        db, how = lmod.find_db_dir(
+            s.paths.af3_db_dir, s.fold.af3_module if s.cluster.provider == "lmod" else "")
         return {
             "scheduler": sched.name,
             "run_root": str(self.settings.paths.runs_dir),

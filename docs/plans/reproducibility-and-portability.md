@@ -579,6 +579,29 @@ now 80. The safety net was moved onto public helpers (`field_types()`,
   `**{sub: v}`); fixed back to 17. Nothing yet stops that count growing --
   Phase 7 should gate it.
 
+**Executed, part 4c (providers).** `_common.sh` runs no `module` command
+(tested), and Phase 4 is complete.
+
+- `jobs/providers/{lmod,path}.sh` each define `bf_provider_activate_design`
+  and `bf_provider_load_af3`; the contract is in `jobs/providers/README.md`.
+  A Kubernetes/container provider is Phase 5's, with the images.
+- **Stage scripts call `bf_run_af3`**, which runs `AF3_EXEC` or
+  `run_alphafold.py`. Without that, `BINDERFORGE_FOLD_AF3_EXEC` would have had
+  nowhere to take effect: the scripts named the binary directly.
+- **The provider is chosen in Python and recorded in the contracts**
+  (`BF_PROVIDER`), so a job runs with the provider its run was submitted with.
+  The *shell* default is `lmod`, because every contract written before this
+  has no `BF_PROVIDER` and used modules; the *settings* default is the neutral
+  `path`, and Bouchet's profile says `lmod`.
+- **`af3_module` moved into Bouchet's profile.** An EasyBuild module name is a
+  site value the published regex did not catch; only `lmod` reads it, and
+  `doctor` no longer asks Lmod for databases on other providers.
+- **`doctor` checks the provider exists** before anything is queued, rather
+  than a job exiting `EX_CONFIG` after its queue wait.
+- The site-token sweep scans *tracked* files, so an unstaged file passes it
+  locally; CI sees only committed files, where it holds. Two new mentions it
+  caught once staged were reworded rather than baselined.
+
 ### Phase 5 — containers and Kubernetes
 **Split into 5a and 5b.** The fourth audit counted seven distinct workstreams
 under one acceptance, with the `SLURM_* → BF_TASK_ID` rename load-bearing

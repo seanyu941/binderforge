@@ -35,6 +35,7 @@ apptainer_note = "Apptainer is not on Bouchet login nodes; build on a compute no
 root = "$HOME/project/binderforge"
 
 [cluster]
+provider = "lmod"        # software arrives as environment modules
 # scheduler is left at "auto": it finds sbatch on any Bouchet node, and a
 # laptop with this default profile still runs locally.
 # account: no default, deliberately. A wrong account is a rejected submission,
@@ -45,6 +46,7 @@ partition = "gpu_h200"   # the only stage that needs the larger card
 gpus = "h200:1"
 
 [fold]
+af3_module = "AlphaFold/3.0.1"   # exports the staged databases as $DB_DIR
 msa_partition = "day"
 predict_partition = "gpu"
 prepare_partition = "day"

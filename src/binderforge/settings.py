@@ -241,6 +241,10 @@ class Cluster:
     # auto | slurm | local. auto picks slurm when sbatch is on PATH. Every CLI
     # command resolves --scheduler, then this; it used to be bypassed by `run`.
     scheduler: str = "auto"
+    # How jobs get their software: "path" (already on PATH, the neutral
+    # default) or "lmod" (environment modules). One file per provider in
+    # jobs/providers/; the run's contracts record the choice as BF_PROVIDER.
+    provider: str = "path"
     account: str | None = None  # the site profile's [site].account_hint says how to find it
     mail_user: str | None = None
     mail_type: str = "END,FAIL"
@@ -341,7 +345,13 @@ class FoldStage:
     by default; a site profile should set them if its GPU partitions mix in
     older cards.
     """
-    af3_module: str = "AlphaFold/3.0.1"
+    # Read by the lmod provider only: the module that puts AF3 on PATH and
+    # exports its databases as $DB_DIR. A site value, so it is in the profile.
+    af3_module: str = ""
+    # The command that runs AlphaFold 3, if not run_alphafold.py on PATH --
+    # e.g. "apptainer exec --nv /sw/af3.sif python /app/run_alphafold.py".
+    # Split on whitespace by bf_run_af3, so no quoted arguments.
+    af3_exec: str = ""
     db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
     # Refuse larger screens without an explicit override. Stage 6 dominates
     # the cost of the whole pipeline.
