@@ -96,61 +96,64 @@ kubectl apply -k "$overlay"
 kubectl -n "$NS" rollout status deploy/binderforge-controller --timeout=120s
 
 # --------------------------------------------------------------- submit ----
-# Everything a run needs, set the way a site profile would set it. The
-# resource overrides exist because a CI runner is not a GPU node: the fold
-# stage asks for a GPU and 80G by default, and on kind such a pod would wait
-# for a node that will never exist.
-ENV_COMMON=$(cat <<EOF
-            - {name: BINDERFORGE_SITE, value: generic-slurm}
-            - {name: BINDERFORGE_PATHS_ROOT, value: /data/binderforge}
-            - {name: BINDERFORGE_PATHS_AF3_DB_DIR, value: /data/af3/db}
-            - {name: BINDERFORGE_PATHS_AF3_MODEL_DIR, value: /data/af3/models}
-            - {name: BINDERFORGE_CLUSTER_PROVIDER, value: path}
-            # Without it, `binderforge status` would auto-detect the LOCAL
-            # scheduler here and never ask the API anything.
-            - {name: BINDERFORGE_CLUSTER_SCHEDULER, value: kubernetes}
-            - {name: BINDERFORGE_FOLD_AF3_EXEC, value: "python /opt/binderforge/tests/stubs/af3/run_alphafold.py"}
-            - {name: BINDERFORGE_KUBERNETES_IMAGE, value: "$IMAGE"}
-            - {name: BINDERFORGE_KUBERNETES_IMAGE_PULL_POLICY, value: Never}
-            - {name: BINDERFORGE_FOLD_MSA_CPUS, value: "1"}
-            - {name: BINDERFORGE_FOLD_MSA_MEM, value: 512M}
-            - {name: BINDERFORGE_FOLD_PREPARE_CPUS, value: "1"}
-            - {name: BINDERFORGE_FOLD_PREPARE_MEM, value: 512M}
-            - {name: BINDERFORGE_FOLD_FOLD_CPUS, value: "1"}
-            - {name: BINDERFORGE_FOLD_FOLD_MEM, value: 512M}
-            - {name: BINDERFORGE_FOLD_FOLD_GPUS, value: ""}
-            - {name: BINDERFORGE_FOLD_SCORE_CPUS, value: "1"}
-            - {name: BINDERFORGE_FOLD_SCORE_MEM, value: 512M}
-EOF
-)
-
-pod_job() {   # name, then the shell to run in a core-image pod with the volume
+# A pod that runs <script> in the core image, with the shared volume, as the
+# binderforge service account, and with every setting a run needs -- set the
+# way a site profile would set it. The resource overrides exist because a CI
+# runner is not a GPU node: the fold stage asks for a GPU and 80G by default,
+# and on kind such a pod would wait forever for a node that does not exist.
+#
+# The manifest is built in Python and emitted as JSON (which is YAML, and which
+# kubectl accepts). The first version pasted YAML together in the shell; it
+# broke on indentation, and its comments' backticks were executed as command
+# substitutions. Neither can happen to a json.dumps.
+pod_job() {
     local name="$1" script="$2"
-    kubectl -n "$NS" apply -f - <<EOF
-apiVersion: batch/v1
-kind: Job
-metadata: {name: $name}
-spec:
-  backoffLimit: 0
-  template:
-    spec:
-      serviceAccountName: binderforge
-      restartPolicy: Never
-      containers:
-        - name: main
-          image: $IMAGE
-          imagePullPolicy: Never
-          command: ["bash", "-c"]
-          args:
-            - |
-$(sed 's/^/              /' <<< "$script")
-          env:
-$ENV_COMMON
-          volumeMounts: [{name: data, mountPath: /data}]
-      volumes:
-        - name: data
-          persistentVolumeClaim: {claimName: binderforge-data}
-EOF
+    JOB_NAME="$name" JOB_SCRIPT="$script" JOB_IMAGE="$IMAGE" python3 - <<'MANIFEST' \
+        | kubectl -n "$NS" apply -f -
+import json, os
+
+image = os.environ["JOB_IMAGE"]
+env = {
+    "BINDERFORGE_SITE": "generic-slurm",
+    "BINDERFORGE_PATHS_ROOT": "/data/binderforge",
+    "BINDERFORGE_PATHS_AF3_DB_DIR": "/data/af3/db",
+    "BINDERFORGE_PATHS_AF3_MODEL_DIR": "/data/af3/models",
+    "BINDERFORGE_CLUSTER_PROVIDER": "path",
+    # Without this, `binderforge status` would auto-detect the LOCAL scheduler
+    # in the checking pod and never ask the API anything.
+    "BINDERFORGE_CLUSTER_SCHEDULER": "kubernetes",
+    "BINDERFORGE_FOLD_AF3_EXEC": "python /opt/binderforge/tests/stubs/af3/run_alphafold.py",
+    "BINDERFORGE_KUBERNETES_IMAGE": image,
+    "BINDERFORGE_KUBERNETES_IMAGE_PULL_POLICY": "Never",
+    "BINDERFORGE_FOLD_FOLD_GPUS": "",
+}
+for stage in ("MSA", "PREPARE", "FOLD", "SCORE"):
+    env[f"BINDERFORGE_FOLD_{stage}_CPUS"] = "1"
+    env[f"BINDERFORGE_FOLD_{stage}_MEM"] = "512M"
+
+print(json.dumps({
+    "apiVersion": "batch/v1",
+    "kind": "Job",
+    "metadata": {"name": os.environ["JOB_NAME"]},
+    "spec": {
+        "backoffLimit": 0,
+        "template": {"spec": {
+            "serviceAccountName": "binderforge",
+            "restartPolicy": "Never",
+            "containers": [{
+                "name": "main",
+                "image": image,
+                "imagePullPolicy": "Never",
+                "command": ["bash", "-c", os.environ["JOB_SCRIPT"]],
+                "env": [{"name": k, "value": v} for k, v in env.items()],
+                "volumeMounts": [{"name": "data", "mountPath": "/data"}],
+            }],
+            "volumes": [{"name": "data",
+                         "persistentVolumeClaim": {"claimName": "binderforge-data"}}],
+        }},
+    },
+}))
+MANIFEST
 }
 
 # A target and two candidates, written onto the volume; an empty af3.bin,
