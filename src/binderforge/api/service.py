@@ -26,6 +26,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from binderforge import preflight, runs
 from binderforge.design import scaffold as scaffold_mod
@@ -33,7 +34,7 @@ from binderforge.errors import NotFoundError
 from binderforge.fold import lmod, weights
 from binderforge.ledger import DesignPlan, ScreenLedger
 from binderforge.pipeline import RunRequest, RunResult, submit
-from binderforge.schedulers import detect_scheduler, get_scheduler
+from binderforge.schedulers import SCHEDULERS, detect_scheduler, get_scheduler
 from binderforge.settings import Settings
 from binderforge.stages import all_stages, parse_stage
 from binderforge.targets import resolver
@@ -59,7 +60,7 @@ class Service:
             "scaffolds": scaffold_mod.vocabulary(),
             "target_aliases": _alias_rows(),
             "stages": [s.value for s in all_stages()],
-            "schedulers": ["slurm", "local"],
+            "schedulers": list(SCHEDULERS),
             "design_backends": ["slurm", "modal"],
         }
 
@@ -225,7 +226,7 @@ class Service:
         name = self.scheduler_name
         if name == "auto":
             name = detect_scheduler()
-        kw = {}
+        kw: dict[str, Any] = {}
         if name == "slurm":
             kw = {
                 "account": self.settings.cluster.account,
@@ -233,6 +234,15 @@ class Service:
                 "mail_type": self.settings.cluster.mail_type,
                 "login_hint": self.settings.site.login_hint,
                 "account_hint": self.settings.site.account_hint,
+            }
+        elif name in ("kubernetes", "k8s"):
+            k = self.settings.kubernetes
+            kw = {
+                "api_url": k.api_url, "namespace": k.namespace, "image": k.image,
+                "design_image": k.design_image, "fold_image": k.fold_image,
+                "image_pull_policy": k.image_pull_policy, "pvc": k.pvc,
+                "mount_path": k.mount_path, "jobs_dir": k.jobs_dir,
+                "root": self.settings.paths.root,
             }
         return get_scheduler(name, **kw)
 

@@ -141,7 +141,16 @@ def check_python_env() -> list[Problem]:
     """Catch the environment mistakes that break installs on shared clusters."""
     out: list[Problem] = check_module_contamination()
     prefix = Path(sys.prefix)
-    if not os.access(prefix / "lib", os.W_OK) and not os.access(prefix, os.W_OK):
+    # A read-only prefix means a shared module environment on a cluster -- one
+    # the user cannot install into. Inside one of binderforge's own images it
+    # means the opposite: the environment is read-only by design and correct
+    # as built, and the image runs as a non-root user. Those images say so
+    # with BINDERFORGE_IMAGE (containers/*.Dockerfile). Without this, the
+    # published core image refused every `binderforge run`; the kind
+    # acceptance test is what found it.
+    in_our_image = bool(os.environ.get("BINDERFORGE_IMAGE"))
+    if (not in_our_image and not os.access(prefix / "lib", os.W_OK)
+            and not os.access(prefix, os.W_OK)):
         out.append(Problem(
             f"sys.prefix is not writable ({prefix}); this looks like a shared "
             "module environment rather than your own.",
@@ -543,7 +552,13 @@ def check_layout(s: Settings, jobs_dir: Path | None) -> list[Problem]:
 
 
 def check_scheduler(s: Settings, scheduler) -> list[Problem]:
-    return [Problem(p, "see the message above", fatal="not found" in p or "account" in p)
+    # Slurm's preflight mixes warnings with failures and marks neither, so its
+    # failures are recognised by wording. A backend whose every finding means
+    # the run cannot work says so with `preflight_is_fatal` instead, rather
+    # than phrasing its messages to match these substrings.
+    every_one_fatal = getattr(scheduler, "preflight_is_fatal", False)
+    return [Problem(p, "see the message above",
+                    fatal=every_one_fatal or "not found" in p or "account" in p)
             for p in scheduler.preflight()]
 
 

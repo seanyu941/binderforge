@@ -1,0 +1,48 @@
+# The dependency controller: releases a suspended Job when its dependencies
+# are met, cancels it when an afterok dependency failed. See
+# src/binderforge/schedulers/k8s_controller.py for the rules and why there is
+# so little of it.
+#
+# One replica and no leader election, deliberately: it keeps no state and
+# every patch it makes is idempotent, so a second replica during a rollout
+# would only make the same decisions twice.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: binderforge-controller
+  labels:
+    app.kubernetes.io/name: binderforge
+    app.kubernetes.io/component: controller
+spec:
+  replicas: 1
+  # Recreate, not RollingUpdate: never two controllers on purpose.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: binderforge
+      app.kubernetes.io/component: controller
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: binderforge
+        app.kubernetes.io/component: controller
+    spec:
+      serviceAccountName: binderforge
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: controller
+          # Replaced by kustomization.yaml -- pin it by digest there.
+          image: binderforge-core
+          command: ["python", "-m", "binderforge.schedulers.k8s_controller"]
+          env:
+            - name: BINDERFORGE_KUBERNETES_POLL_SECONDS
+              value: "5"
+          resources:
+            requests: {cpu: 10m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}

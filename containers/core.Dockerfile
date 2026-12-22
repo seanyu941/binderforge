@@ -25,6 +25,11 @@ LABEL org.opencontainers.image.title="binderforge-core" \
 
 # PYTHONDONTWRITEBYTECODE: the image is read-only at run time, and .pyc files
 # written into a bind mount would be owned by whatever uid the container ran as.
+# Says "this is binderforge's core image" to binderforge itself: preflight
+# then accepts a read-only Python prefix, which in a shared cluster module
+# would mean an environment the user cannot install into, and here means an
+# image that is correct as built. Also a record of what ran.
+ENV BINDERFORGE_IMAGE=core
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONNOUSERSITE=1 \

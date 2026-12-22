@@ -99,6 +99,18 @@ default, a moved path, a new required step — not every commit.
   works and still wins. `doctor` reports the configuration mistakes the
   provider would otherwise exit on after the queue wait.
 
+- **`--scheduler kubernetes`.** Each stage is a Kubernetes Job and each array
+  an Indexed Job, all queued at once. Jobs with dependencies are created
+  suspended and released by a thin, stateless controller
+  (`deploy/kubernetes/`) using Slurm's `afterok`/`afterany` rules; one failed
+  array task does not stop its siblings, and nothing is retried. Resources
+  are translated from the same settings Slurm uses. See `docs/kubernetes.md`.
+  The `design` and `fold` images cannot run stages on Kubernetes yet; `core`
+  can.
+- A `kind` acceptance test in CI (`.github/workflows/kubernetes.yml`,
+  `scripts/kind-acceptance.sh`): a run of the fold half, submitted from inside
+  the cluster, completes through the real stage scripts with the AF3 stub.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -156,6 +168,10 @@ default, a moved path, a new required step — not every commit.
   which is what the rule exists to prevent.
 
 ### Fixed
+
+- `containers/design.Dockerfile` did not install `pydantic`, which
+  `binderforge.settings` imports, and its own build check imports settings.
+  The image is not built in CI, so nothing caught it.
 
 - `BINDERFORGE_CLUSTER_SCHEDULER` had no effect through the CLI: `run` always
   passed `auto`, while `status`, `cancel` and `doctor` used the setting's

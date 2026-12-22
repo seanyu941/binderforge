@@ -322,6 +322,69 @@
         }
       }
     },
+    "kubernetes": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "namespace": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_NAMESPACE."
+        },
+        "image": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_IMAGE."
+        },
+        "design_image": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_DESIGN_IMAGE."
+        },
+        "fold_image": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_FOLD_IMAGE."
+        },
+        "image_pull_policy": {
+          "type": "string",
+          "default": "IfNotPresent",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_IMAGE_PULL_POLICY."
+        },
+        "pvc": {
+          "type": "string",
+          "default": "binderforge-data",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_PVC."
+        },
+        "mount_path": {
+          "type": "string",
+          "default": "/data",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_MOUNT_PATH."
+        },
+        "jobs_dir": {
+          "type": "string",
+          "default": "/opt/binderforge/jobs",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_JOBS_DIR."
+        },
+        "api_url": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_API_URL."
+        },
+        "poll_seconds": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 5,
+          "description": "Overridden per run by BINDERFORGE_KUBERNETES_POLL_SECONDS."
+        }
+      }
+    },
     "fold": {
       "type": "object",
       "additionalProperties": false,
