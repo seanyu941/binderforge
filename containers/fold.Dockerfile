@@ -41,6 +41,34 @@ LABEL org.opencontainers.image.title="binderforge-fold" \
       org.opencontainers.image.licenses="Apache-2.0" \
       org.binderforge.model-parameters="not-included; bind-mount at /models/af3"
 
+ENV BINDERFORGE_IMAGE=fold
+
+# ---- binderforge, for Kubernetes ------------------------------------------
+# Under Apptainer the stage script runs on the HOST and only AF3 runs in here.
+# On Kubernetes the stage script runs in this image, with no host to fall back
+# on, so the image needs what the script needs: the job layer, and
+# binderforge's core environment for bf_core_python (stages 1 and 6 call it).
+#
+# In its OWN virtualenv. `python3` on PATH is AF3's, from a uv-locked tree,
+# and installing pandas, pyarrow and pydantic into it could move a version AF3
+# was locked against. uv is already in the base (AF3 installs it).
+#
+# Exposed at /usr/local/bin/python because that is the interpreter the run's
+# contract records: the core image's, which is the image a Kubernetes run is
+# submitted from (BINDERFORGE_PYTHON is the submitter's sys.executable). Ubuntu
+# keeps its own Python in /usr/bin, so nothing is shadowed.
+WORKDIR /opt/binderforge
+COPY pyproject.toml README.md LICENSE NOTICE ./
+COPY src ./src
+COPY config ./config
+COPY jobs ./jobs
+RUN uv venv /opt/binderforge-venv --python /usr/bin/python3.12 \
+ && uv pip install --python /opt/binderforge-venv/bin/python -e '.[parquet]' \
+ && ln -s /opt/binderforge-venv/bin/python /usr/local/bin/python \
+ && /usr/local/bin/python -c "from binderforge.settings import load_site_profile as f; p, _ = f('generic-slurm'); assert p, 'no site profiles found'; print('profiles ok:', p)" \
+ && python3 -c "import sys; assert sys.prefix.startswith('/alphafold3_venv'), sys.prefix; print('AF3 python3 untouched:', sys.prefix)"
+WORKDIR /app/alphafold
+
 # jobs/06_fold_array.sh calls bf_run_af3, which runs AF3_EXEC or, failing that,
 # `run_alphafold.py` by name. AF3's own image sets no such entry on PATH -- its
 # CMD is `uv run python3 run_alphafold.py` from /app/alphafold -- so without

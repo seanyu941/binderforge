@@ -196,6 +196,10 @@ class JobTemplate:
     pvc: str = "binderforge-data"
     mount_path: str = "/data"
     jobs_dir: str = "/opt/binderforge/jobs"
+    #: (claim, mount path) for AF3's databases and parameters; empty claim:
+    #: not mounted separately, expected on the shared volume.
+    af3_db: tuple[str, str] = ("", "")
+    af3_model: tuple[str, str] = ("", "")
 
     def image_for(self, script: Path) -> str:
         name = Path(script).name
@@ -299,9 +303,23 @@ def build_job(spec: JobSpec, *, template: JobTemplate) -> dict[str, Any]:
         },
         "volumeMounts": [{"name": "data", "mountPath": template.mount_path}],
     }
+    extra_volumes: list[dict[str, Any]] = []
     if res.gpus:
         # GPUs are an extended resource: requested by limit alone.
         container["resources"]["limits"]["nvidia.com/gpu"] = str(res.gpus)
+
+    # AF3's databases and parameters, read-only, for the stages that run AF3
+    # and no others. Mounted at the very paths the contract passes as
+    # --db_dir and --model_dir, so those flags are true inside the pod.
+    if Path(spec.script).name in _FOLD_SCRIPTS:
+        for vol, (claim, path) in (("af3-db", template.af3_db),
+                                   ("af3-model", template.af3_model)):
+            if claim:
+                container["volumeMounts"].append(
+                    {"name": vol, "mountPath": path, "readOnly": True})
+                extra_volumes.append(
+                    {"name": vol, "persistentVolumeClaim": {"claimName": claim,
+                                                            "readOnly": True}})
 
     pod_spec: dict[str, Any] = {
         "restartPolicy": "Never",
@@ -309,7 +327,8 @@ def build_job(spec: JobSpec, *, template: JobTemplate) -> dict[str, Any]:
         "automountServiceAccountToken": False,
         "containers": [container],
         "volumes": [{"name": "data",
-                     "persistentVolumeClaim": {"claimName": template.pvc}}],
+                     "persistentVolumeClaim": {"claimName": template.pvc}},
+                    *extra_volumes],
     }
     if res.deadline_s:
         # On the POD, not the Job: Slurm's --time is per task, and a Job-level
@@ -542,12 +561,14 @@ class KubernetesScheduler:
                  api_url: str = "", namespace: str = "", image: str = "",
                  design_image: str = "", fold_image: str = "",
                  image_pull_policy: str = "IfNotPresent", pvc: str = "binderforge-data",
-                 mount_path: str = "/data", jobs_dir: str = "/opt/binderforge/jobs"):
+                 mount_path: str = "/data", jobs_dir: str = "/opt/binderforge/jobs",
+                 af3_db: tuple[str, str] = ("", ""),
+                 af3_model: tuple[str, str] = ("", "")):
         self.api = api or KubeAPI(api_url=api_url, namespace=namespace)
         self.template = template or JobTemplate(
             namespace=self.api.namespace, image=image, design_image=design_image,
             fold_image=fold_image, image_pull_policy=image_pull_policy, pvc=pvc,
-            mount_path=mount_path, jobs_dir=jobs_dir,
+            mount_path=mount_path, jobs_dir=jobs_dir, af3_db=af3_db, af3_model=af3_model,
         )
         self.root = root
 

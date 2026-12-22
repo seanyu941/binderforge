@@ -374,3 +374,34 @@ def test_a_read_only_prefix_is_accepted_inside_our_images(monkeypatch):
     monkeypatch.setenv("BINDERFORGE_IMAGE", "core")
     monkeypatch.setattr(preflight.os, "access", lambda *a, **k: False)
     assert not any("not writable" in p.what for p in preflight.check_python_env())
+
+
+# ---------------------------------------- stage images, for Kubernetes ----
+# On Kubernetes a stage script runs INSIDE its image, so the image needs the
+# job layer and a core interpreter. Neither GPU image is built in CI, so these
+# are the properties a build would rely on, asserted as text.
+
+@pytest.mark.parametrize("image", ["core", "design", "fold"])
+def test_every_stage_image_carries_the_job_layer(image):
+    text = (REPO / "containers" / f"{image}.Dockerfile").read_text(encoding="utf-8")
+    assert "COPY jobs ./jobs" in text
+
+
+def test_the_fold_image_puts_binderforge_in_its_own_environment():
+    """`python3` there is AF3's, from a uv-locked tree; binderforge's
+    dependencies must not be installed into it."""
+    text = (REPO / "containers" / "fold.Dockerfile").read_text(encoding="utf-8")
+    assert "uv venv /opt/binderforge-venv" in text
+    assert "--python /opt/binderforge-venv/bin/python" in text
+    # And the build itself checks AF3's python3 was left alone.
+    assert "sys.prefix.startswith('/alphafold3_venv')" in text
+
+
+def test_the_fold_image_offers_the_interpreter_the_contract_records():
+    """BINDERFORGE_PYTHON is the submitter's sys.executable, and a Kubernetes
+    run is submitted from the core image, whose python is /usr/local/bin."""
+    core = (REPO / "containers" / "core.Dockerfile").read_text(encoding="utf-8")
+    fold = (REPO / "containers" / "fold.Dockerfile").read_text(encoding="utf-8")
+    from_line = next(ln for ln in core.splitlines() if ln.startswith("FROM "))
+    assert from_line.startswith("FROM python:"), "its python lives in /usr/local/bin"
+    assert "ln -s /opt/binderforge-venv/bin/python /usr/local/bin/python" in fold

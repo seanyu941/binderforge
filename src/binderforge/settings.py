@@ -366,6 +366,13 @@ class KubernetesBackend:
     # Where the image keeps jobs/. A stage script is found here by basename,
     # which the repository's no-shared-basenames rule makes unambiguous.
     jobs_dir: str = "/opt/binderforge/jobs"
+    # AlphaFold 3's databases (~650 GB) and licensed parameters, as their own
+    # claims -- usually read-only volumes staged once, not part of the run
+    # volume. Mounted read-only into stages 1, 2 and 6 only, at
+    # paths.af3_db_dir and paths.af3_model_dir, so the flags those stages pass
+    # are true inside the pod. Empty: they are expected on the shared volume.
+    af3_db_pvc: str = ""
+    af3_model_pvc: str = ""
     # Empty: in-cluster (https://kubernetes.default.svc, service-account token).
     # Set it to use `kubectl proxy` from outside, e.g. http://127.0.0.1:8001.
     api_url: str = ""
