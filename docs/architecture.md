@@ -44,6 +44,25 @@ In every backend a task stopped by a signal records an interruption, not a
 failure, and `binderforge status` takes the verdict from the scheduler; see
 [hpc.md](hpc.md#preemption-and-requeue).
 
+## Run records
+
+Every file a run is made of has a model in `src/binderforge/records.py`
+(`manifest.json` has its own, in `manifest.py`), checked when written and
+published as JSON Schema in `config/schemas/`:
+
+| file | written by | what the model also checks |
+|---|---|---|
+| `manifest.json` | submit | schema version; the provenance block |
+| `target.json` | submit | `length` and `crc64` agree with the sequence |
+| `design/plan.json` | submit | task ids are 0..n-1 -- the array is sized from `n_tasks` |
+| `screen/candidates.json` | stage 4 | `array_index` is the entry's position; ids unique |
+| `run.env`, `design.env`, `screen.env` | submit | the keys the job scripts read |
+| `results/scores.csv` | stage 7 | one row per candidate, ranked, confidences in [0, 1] |
+
+These are hand-offs between halves that never import each other, so the
+invariant is not visible from either side alone. Checking at the writer means
+a bad record fails at the stage that made it, not three stages later.
+
 ## The two seams
 
 **`target.json`** — written at stage 1, read by every stage after. This is the

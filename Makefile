@@ -36,6 +36,8 @@ schema:  ## Regenerate the checked-in JSON Schemas (site profiles, run manifests
 	  open('config/sites/site-profile.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
 	python -c "import json; from binderforge.manifest import json_schema as s; \
 	  open('config/schemas/manifest.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
+	python -c "import json; from binderforge.records import SCHEMAS, json_schema; \
+	  [open('config/schemas/' + n, 'w', newline='\\n').write(json.dumps(json_schema(n), indent=2) + '\\n') for n in SCHEMAS]"
 
 docs-links:  ## Offline link check over the Markdown
 	lychee --offline --config lychee.toml '**/*.md'

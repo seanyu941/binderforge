@@ -93,9 +93,10 @@ class Target:
         return cls(**d)
 
     def write(self, path: Path) -> Path:
+        from binderforge import records
         from binderforge.runs import write_json_atomic
 
-        write_json_atomic(Path(path), self.to_dict())
+        write_json_atomic(Path(path), records.check(records.TargetRecord, self.to_dict()))
         return Path(path)
 
     @classmethod

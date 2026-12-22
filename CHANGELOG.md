@@ -160,6 +160,18 @@ default, a moved path, a new required step — not every commit.
   target carries UniProt's CRC64 of its sequence, comparable with any UniProt
   record.
 
+- **Every run record is checked when it is written**: `target.json`,
+  `design/plan.json`, `screen/candidates.json` and the three `.env` contracts,
+  against models that forbid unknown keys and check what later stages rely on
+  -- a design plan's task ids are 0..n-1, a screen ledger's `array_index` is
+  its position and its candidate ids are unique, a target's length and crc64
+  agree with its sequence. A bad record now fails at the stage that wrote it.
+  JSON Schemas for all seven records are generated into `config/schemas/`.
+- **`scores.csv` is checked before it is written**: the columns a reader needs,
+  one row per candidate, known sources, confidences in [0, 1], and ranked by
+  the sort key. By hand, in ~25 lines, rather than taking a dataframe-schema
+  dependency onto a login node.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version

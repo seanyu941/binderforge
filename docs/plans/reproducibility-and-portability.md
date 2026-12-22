@@ -970,6 +970,30 @@ GPU node and are last.
   submissions of a remote target; the identical-runs test uses a literal
   sequence, where it is absent.
 
+**Executed, part 6c (the enumerated schemas).**
+
+- All seven records have models that forbid unknown keys, checked in their
+  writers: the four JSON records, the three `.env` contracts, and
+  `scores.csv`. Schemas generated into `config/schemas/`, staleness tested.
+- **The models check what the readers rely on**, not only that fields exist:
+  design task ids 0..n-1 (the array is sized from `n_tasks`), ledger
+  `array_index` == position (task N folds entry N), unique candidate ids
+  (every join is on them), target `length`/`crc64` vs the sequence. Running
+  the whole suite with validation on passed unchanged, so every record the
+  tests produce already met these -- the models describe the system, not a
+  wish for it.
+- **`pandera` not taken**, as the plan recommended: ~25 lines by hand for the
+  columns a reader of `scores.csv` needs, against a new dependency on a login
+  node. The hand-written check also reaches invariants a column schema would
+  not (one row per candidate; ranked by the sort key).
+- **Found, not fixed: `--sort-by min_pae_interface` ranks backwards.**
+  `scoring.rank` sorts every key descending, but a PAE is an error in
+  angstroms, where smaller is better -- so that flag puts the worst
+  candidates first. Pre-existing and user-visible. The ordering check
+  deliberately exempts those keys rather than blessing the order. **Phase 9
+  owns it**, with the n_samples inflation: it changes what a reported
+  ranking means.
+
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,
   pytest on ubuntu/macos/windows, shellcheck, `lychee`, `mkdocs build`,

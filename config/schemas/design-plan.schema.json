@@ -1,0 +1,95 @@
+{
+  "$defs": {
+    "DesignTaskRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "task_id": {
+          "title": "Task Id",
+          "type": "integer"
+        },
+        "seed": {
+          "title": "Seed",
+          "type": "integer"
+        },
+        "prompt": {
+          "title": "Prompt",
+          "type": "string"
+        },
+        "scaffold_canonical": {
+          "title": "Scaffold Canonical",
+          "type": "string"
+        },
+        "is_antibody": {
+          "title": "Is Antibody",
+          "type": "boolean"
+        },
+        "batch_size": {
+          "title": "Batch Size",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "task_id",
+        "seed",
+        "prompt",
+        "scaffold_canonical",
+        "is_antibody",
+        "batch_size"
+      ],
+      "title": "DesignTaskRecord",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "target_id": {
+      "title": "Target Id",
+      "type": "string"
+    },
+    "scaffold_canonical": {
+      "title": "Scaffold Canonical",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "n_requested": {
+      "title": "N Requested",
+      "type": "integer"
+    },
+    "n_tasks": {
+      "title": "N Tasks",
+      "type": "integer"
+    },
+    "n_designs": {
+      "title": "N Designs",
+      "type": "integer"
+    },
+    "tasks": {
+      "items": {
+        "$ref": "#/$defs/DesignTaskRecord"
+      },
+      "title": "Tasks",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "target_id",
+    "scaffold_canonical",
+    "created_at",
+    "n_requested",
+    "n_tasks",
+    "n_designs",
+    "tasks"
+  ],
+  "title": "DesignPlanRecord",
+  "type": "object",
+  "$id": "https://github.com/seanyu941/binderforge/config/schemas/design-plan.schema.json",
+  "description": "binderforge run record. Generated from src/binderforge/records.py; do not edit by hand."
+}
