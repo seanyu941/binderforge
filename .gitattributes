@@ -16,6 +16,7 @@ Makefile  text eol=lf
 containers/**  text eol=lf
 
 *.parquet binary
+*.png     binary
 *.sif     binary
 *.pdb     text
 *.cif     text
