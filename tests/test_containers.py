@@ -346,3 +346,31 @@ def test_the_dockerfiles_have_distinct_basenames():
     names = [p.name for p in (REPO / "containers").rglob("*") if p.is_file()]
     assert len(names) == len(set(names)), f"duplicate basenames under containers/: {names}"
     assert not list((REPO / "containers").rglob("Dockerfile"))
+
+
+# ------------------------------------------------- preflight in an image --
+
+@pytest.mark.parametrize("image", ["core", "design"])
+def test_our_images_identify_themselves(image):
+    text = (REPO / "containers" / f"{image}.Dockerfile").read_text(encoding="utf-8")
+    assert f"ENV BINDERFORGE_IMAGE={image}" in text
+
+
+def test_a_read_only_prefix_is_refused_outside_our_images(monkeypatch):
+    """On a cluster, an unwritable sys.prefix is a shared module environment."""
+    from binderforge import preflight
+
+    monkeypatch.delenv("BINDERFORGE_IMAGE", raising=False)
+    monkeypatch.setattr(preflight.os, "access", lambda *a, **k: False)
+    assert any("not writable" in p.what for p in preflight.check_python_env())
+
+
+def test_a_read_only_prefix_is_accepted_inside_our_images(monkeypatch):
+    """Regression: the core image runs as uid 1001 over a root-owned
+    /usr/local, so every `binderforge run` in it was refused. Found by the
+    kind acceptance test, on its second run."""
+    from binderforge import preflight
+
+    monkeypatch.setenv("BINDERFORGE_IMAGE", "core")
+    monkeypatch.setattr(preflight.os, "access", lambda *a, **k: False)
+    assert not any("not writable" in p.what for p in preflight.check_python_env())

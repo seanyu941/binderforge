@@ -141,7 +141,16 @@ def check_python_env() -> list[Problem]:
     """Catch the environment mistakes that break installs on shared clusters."""
     out: list[Problem] = check_module_contamination()
     prefix = Path(sys.prefix)
-    if not os.access(prefix / "lib", os.W_OK) and not os.access(prefix, os.W_OK):
+    # A read-only prefix means a shared module environment on a cluster -- one
+    # the user cannot install into. Inside one of binderforge's own images it
+    # means the opposite: the environment is read-only by design and correct
+    # as built, and the image runs as a non-root user. Those images say so
+    # with BINDERFORGE_IMAGE (containers/*.Dockerfile). Without this, the
+    # published core image refused every `binderforge run`; the kind
+    # acceptance test is what found it.
+    in_our_image = bool(os.environ.get("BINDERFORGE_IMAGE"))
+    if (not in_our_image and not os.access(prefix / "lib", os.W_OK)
+            and not os.access(prefix, os.W_OK)):
         out.append(Problem(
             f"sys.prefix is not writable ({prefix}); this looks like a shared "
             "module environment rather than your own.",

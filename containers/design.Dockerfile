@@ -23,6 +23,11 @@ LABEL org.opencontainers.image.title="binderforge-design" \
 
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 
+# Says "this is binderforge's design image" to binderforge itself: preflight
+# then accepts a read-only Python prefix, which in a shared cluster module
+# would mean an environment the user cannot install into, and here means an
+# image that is correct as built. Also a record of what ran.
+ENV BINDERFORGE_IMAGE=design
 ENV DEBIAN_FRONTEND=noninteractive \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
