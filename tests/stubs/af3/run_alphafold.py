@@ -17,6 +17,11 @@ read from that version's source rather than remembered:
 * under --norun_data_pipeline, a protein chain without unpairedMsa,
   pairedMsa and templates is rejected, as AF3 rejects it.
 
+One flag is NOT AlphaFold 3's: --stub_sleep_s=N pauses before inference
+writes anything, so a test can stop a fold task while it is genuinely running
+(scripts/kind-acceptance.sh evicts one). Named so it cannot be mistaken for a
+real flag; AF3 would reject it, and the stub accepts nothing else AF3 lacks.
+
 Confidences are deterministic functions of the sequences, seed and sample,
 so a run is reproducible and different candidates rank differently.
 Standard library only: it must run in whatever Python a job has.
@@ -41,9 +46,9 @@ def sanitised_name(name: str) -> str:
 
 def parse_flags(argv: list[str]) -> dict:
     flags = {"run_data_pipeline": True, "run_inference": True,
-             "num_diffusion_samples": 5}
+             "num_diffusion_samples": 5, "stub_sleep_s": 0}
     valued = {"json_path", "output_dir", "db_dir", "model_dir",
-              "num_diffusion_samples"}
+              "num_diffusion_samples", "stub_sleep_s"}
     booleans = {"run_data_pipeline", "run_inference"}
     for arg in argv:
         if not arg.startswith("--"):
@@ -56,7 +61,8 @@ def parse_flags(argv: list[str]) -> dict:
         elif key in booleans:
             flags[key] = value.lower() in ("1", "true")
         elif key in valued and eq:
-            flags[key] = int(value) if key == "num_diffusion_samples" else value
+            flags[key] = (int(value) if key in ("num_diffusion_samples", "stub_sleep_s")
+                          else value)
         else:
             raise SystemExit(f"FATAL Flags parsing error: Unknown command line flag {key!r}")
     for required in ("json_path", "output_dir"):
@@ -158,6 +164,12 @@ def main(argv: list[str]) -> int:
 
     if not flags["run_inference"]:
         return 0
+    # Here, after _data.json and before any inference output, is where a real
+    # AF3 job spends its time -- so it is where a stopped task really stops,
+    # leaving this non-empty directory behind for its rerun to find.
+    if flags["stub_sleep_s"]:
+        import time
+        time.sleep(flags["stub_sleep_s"])
     model = flags.get("model_dir")
     if not model or not os.path.isdir(model):
         raise SystemExit(f"inference needs --model_dir to exist: {model!r}")

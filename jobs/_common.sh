@@ -147,12 +147,45 @@ bf_trap() {
     # Mark the stage failed on any unexpected exit, so `status` shows the truth
     # instead of a stage stuck at "running" forever. Records the exit code, the
     # host, and the log path -- enough to act on without opening anything.
+    #
+    # EXCEPT when the job was told to stop. A preempted task (Slurm requeue,
+    # a Kubernetes eviction) gets SIGTERM and runs again later; marking the
+    # stage failed would be STICKY, so the rerun's success could never clear
+    # it and a run that finished would report failed forever. From in here a
+    # preemption, a time limit and a cancel all look the same -- SIGTERM --
+    # and only the scheduler knows whether the task will run again. So a
+    # signal is recorded as an interruption, not a failure, and `binderforge
+    # status` asks the scheduler how the job actually ended.
     local stage="$1"
-    trap 'rc=$?; if [[ $rc -ne 0 ]]; then
+    BF_INTERRUPTED=""
+    local sig
+    for sig in TERM INT HUP; do
+        # shellcheck disable=SC2064  # expand stage and sig now
+        trap "bf_interrupted '$stage' $sig" "$sig"
+    done
+    trap 'rc=$?; if [[ $rc -ne 0 && -z "${BF_INTERRUPTED:-}" ]]; then
               if [[ ! -s "$RUN_DIR/status/'"$stage"'.failed" ]]; then
                   bf_mark '"$stage"' failed                       "exit $rc on $(hostname)${BF_TASK_ID:+ (task $BF_TASK_ID)}. log: $(bf_logfile)"
               fi
           fi; exit $rc' EXIT
+}
+
+bf_interrupted() {
+    # bf_interrupted <stage> <signal> -- record that this task was stopped,
+    # and exit 128+signal. Appended, one line per interruption, to
+    # status/<stage>.interrupted: informational, never sticky, and invisible
+    # to the ok/failed/running markers (runs.py reads only those three).
+    local stage="$1" sig="$2" code
+    BF_INTERRUPTED="$sig"
+    case "$sig" in TERM) code=143 ;; INT) code=130 ;; HUP) code=129 ;; *) code=143 ;; esac
+    mkdir -p "$RUN_DIR/status"
+    printf '%s %s task=%s host=%s attempt=%s log=%s\n' \
+        "$(date -Is)" "SIG$sig" "${BF_TASK_ID:-none}" "$(hostname)" \
+        "${SLURM_RESTART_COUNT:-0}" "$(bf_logfile)" \
+        >> "$RUN_DIR/status/$stage.interrupted"
+    echo "[binderforge] SIG$sig: stopping. Recorded as an interruption, not a" \
+         "failure: the scheduler decides whether this task runs again." >&2
+    exit "$code"
 }
 
 # --------------------------------------------------------------- interpreters

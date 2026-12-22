@@ -123,7 +123,10 @@ env = {
     # Without this, `binderforge status` would auto-detect the LOCAL scheduler
     # in the checking pod and never ask the API anything.
     "BINDERFORGE_CLUSTER_SCHEDULER": "kubernetes",
-    "BINDERFORGE_FOLD_AF3_EXEC": "python /opt/binderforge/tests/stubs/af3/run_alphafold.py",
+    # --stub_sleep_s keeps each fold task running long enough to be evicted
+    # mid-inference, which is the point of the eviction step below.
+    "BINDERFORGE_FOLD_AF3_EXEC": ("python /opt/binderforge/tests/stubs/af3/run_alphafold.py"
+                                  " --stub_sleep_s=20"),
     "BINDERFORGE_KUBERNETES_IMAGE": image,
     "BINDERFORGE_KUBERNETES_IMAGE_PULL_POLICY": "Never",
     "BINDERFORGE_FOLD_FOLD_GPUS": "",
@@ -171,6 +174,29 @@ SH
 )"
 wait_job submit 300
 
+# ----------------------------------------------------------------- evict ---
+# Preemption, for real. Evict one running fold task through the Eviction API
+# -- what a node drain, a spot reclaim or the scheduler's preemption does --
+# while it is mid-inference. Kubernetes marks the pod DisruptionTarget; the
+# Job's podFailurePolicy ignores that failure and makes a replacement; the
+# wrapper forwards SIGTERM to the stage, whose trap records an interruption
+# rather than a sticky failure. The run must still finish with every stage ok.
+log "waiting for a fold task to be running, to evict it"
+start=$SECONDS
+victim=""
+while (( SECONDS - start < 300 )); do
+    victim=$(kubectl -n "$NS" get pods -l binderforge.io/stage=fold-array \
+        --field-selector=status.phase=Running -o jsonpath='{.items[0].metadata.name}' \
+        2>/dev/null || true)
+    [[ -n "$victim" ]] && break
+    sleep 1
+done
+[[ -n "$victim" ]] || { log "no fold task was ever running"; false; }
+sleep 5   # into the stub's sleep: _data.json written, no inference output yet
+log "evicting $victim"
+printf '{"apiVersion": "policy/v1", "kind": "Eviction", "metadata": {"name": "%s", "namespace": "%s"}}' \
+    "$victim" "$NS" | kubectl create --raw "/api/v1/namespaces/$NS/pods/$victim/eviction" -f -
+
 # ------------------------------------------------------------------ wait ---
 # The submitter has exited; the pipeline is now the cluster's. Wait until
 # every Job binderforge created is terminal (or cancelled).
@@ -215,21 +241,42 @@ states = rd.all_states()
 print("stages", states)
 assert states == {"msa": "ok", "prepare": "ok", "fold": "ok", "score": "ok"}, states
 
+# The evicted fold task was recorded as an interruption, not a failure, and
+# its replacement's output -- in the timestamped sibling directory AF3 uses
+# when its first directory is not empty -- was still found and scored.
+interrupted = rd.interruptions("fold")
+print("interruptions", interrupted)
+assert any("SIGTERM" in line for line in interrupted), interrupted
+
 scores = pd.read_csv(rd.results_dir / "scores.csv")
 print(scores.to_string())
-assert len(scores) == 2, "both candidates folded and scored"
+assert len(scores) == 2, "both candidates folded and scored, the evicted one included"
 assert scores.interface_iptm.between(0, 1).all()
 assert scores.interface_iptm.is_monotonic_decreasing, "ranked"
 
 status = subprocess.run(["binderforge", "status", rd.run_id, "--json"],
                         capture_output=True, text=True, check=True)
 print(status.stdout)
+report = json.loads(status.stdout)
+assert report["states"]["fold"] == "ok", report["states"]
+assert "fold" in report.get("interruptions", {}), "status shows the interruption"
 print("ACCEPTANCE OK")
 PY
 SH
 )"
 wait_job check 300
 kubectl -n "$NS" logs job/check
+
+# The eviction happened as intended: the victim pod failed with the
+# DisruptionTarget condition, and the fold Job made a replacement for it, so
+# the fold array ran three pods for two tasks.
+reason=$(kubectl -n "$NS" get pod "$victim" \
+    -o jsonpath='{.status.conditions[?(@.type=="DisruptionTarget")].reason}')
+log "victim $victim DisruptionTarget reason: ${reason:-<none>}"
+[[ -n "$reason" ]] || { log "the evicted pod has no DisruptionTarget condition"; false; }
+fold_pods=$(kubectl -n "$NS" get pods -l binderforge.io/stage=fold-array --no-headers | wc -l)
+log "fold pods: $fold_pods (two tasks, one replaced)"
+(( fold_pods == 3 )) || { log "expected 3 fold pods, saw $fold_pods"; false; }
 
 # The controller, and nothing else, must have released the three Jobs that
 # were created suspended (prepare, fold, score), and cancelled none. Without

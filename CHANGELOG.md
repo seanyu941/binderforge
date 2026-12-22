@@ -120,6 +120,13 @@ default, a moved path, a new required step — not every commit.
 - `doctor` refuses `design.env_mode` other than `none` (when design runs) and
   any provider but `path` under `--scheduler kubernetes`.
 
+- **Preemption.** A task stopped by a signal records an interruption in
+  `status/<stage>.interrupted` instead of a sticky failure, and `binderforge
+  status` reconciles the markers with the scheduler's verdict.
+  `BINDERFORGE_CLUSTER_REQUEUE` chooses `--requeue` or `--no-requeue` (unset:
+  the site's default). On Kubernetes, evicted pods are replaced rather than
+  counted as failures. See `docs/hpc.md`.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -177,6 +184,16 @@ default, a moved path, a new required step — not every commit.
   which is what the rule exists to prevent.
 
 ### Fixed
+
+- **A preempted task marked its stage failed forever.** SIGTERM ran the
+  stage's EXIT trap, which recorded a sticky failure, so a task Slurm requeued
+  and then completed still left the stage `failed` -- on most Slurm sites,
+  which requeue by default. Now an interruption.
+- **A requeued job truncated its first attempt's log.** Stages now ask for
+  `--open-mode=append`.
+- **`status` could say `ok` while array tasks were still running**: the last
+  index marks the stage ok, but tasks finish in any order. `status` now
+  defers to the scheduler.
 
 - `containers/design.Dockerfile` did not install `pydantic`, which
   `binderforge.settings` imports, and its own build check imports settings.

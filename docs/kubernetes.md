@@ -44,6 +44,20 @@ Why not an init container that waits, or a workflow engine? A waiting pod is
 already scheduled, so a fold task waiting hours for design would hold a GPU;
 and Argo is a system to install and operate for two dependency kinds.
 
+## Eviction and preemption
+
+A pod evicted or preempted by the cluster -- a node drain, a higher-priority
+pod, a spot node reclaimed -- is not counted as the task failing. Every Job
+carries a `podFailurePolicy` that ignores failures with the `DisruptionTarget`
+condition, so Kubernetes makes a replacement pod for that index. The pod
+wrapper forwards SIGTERM to the whole stage, program included, so the stage
+records an interruption rather than a sticky failure before it stops; see
+[hpc.md](hpc.md#preemption-and-requeue) for what that means for `status`.
+
+The CI acceptance test does this for real: it evicts a running fold task
+through the Eviction API and requires the run to finish with every stage ok,
+the replacement's output scored, and the interruption on record.
+
 ## Resources
 
 Stage resources come from the same settings as on Slurm, translated:

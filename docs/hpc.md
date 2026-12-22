@@ -82,6 +82,39 @@ Two dependency edges are deliberate:
   tasks a few will fail to node problems, and two dead tasks must not hide 126
   good results.
 
+## Preemption and requeue
+
+On a preemptible partition a running task can be stopped and requeued. Most
+Slurm sites requeue batch jobs by default (`JobRequeue=1`);
+`BINDERFORGE_CLUSTER_REQUEUE=true` asks for it explicitly with `--requeue`,
+`false` refuses it with `--no-requeue`, and unset leaves the site's default.
+
+What happens to a stopped task:
+
+- **It records an interruption, not a failure.** A preemption, a time limit
+  and a cancel all arrive as SIGTERM, so from inside the job they cannot be
+  told apart. Failure markers are sticky -- a requeued task that then
+  succeeded could never clear one -- so the job appends a line to
+  `status/<stage>.interrupted` instead, and exits 143.
+- **`binderforge status` asks the scheduler for the verdict.** If the job then
+  ended without success (a time limit, a cancel, a requeue that failed), the
+  stage is reported failed, with the interruption as the reason. If the task
+  was rerun and succeeded, the stage is ok, and the interruption is listed.
+- **Its log is kept.** Every stage asks for `--open-mode=append`: a requeued
+  job keeps its job id, so its log has the same name, and Slurm's default
+  would truncate the first attempt's.
+- **Its output is all or nothing.** Design task output is written beside its
+  final name and renamed into place, so a task stopped mid-write leaves no
+  truncated file for its rerun or for triage.
+
+**The unit of lost work is one array task.** A preempted design task restarts
+from the beginning, not from where its optimisation loop had got to. Saving
+the loop mid-flight would mean changing the vendored engine's inner loop --
+a new entry in the patch series, against code that is not ours -- to save at
+most one task's minutes. Keep `BINDERFORGE_DESIGN_BATCH_SIZE` moderate on a
+preemptible partition. For the same reason there is no `--signal` warning
+before the time limit: there would be nothing to save.
+
 ## Interpreting a failure
 
 `sacct` reports `ExitCode` as `<code>:<signal>`. binderforge follows

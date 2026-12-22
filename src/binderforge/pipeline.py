@@ -208,6 +208,25 @@ def submit(
     return result
 
 
+def _requeue_directives(requeue: bool | None) -> list[str]:
+    """What a stage asks of Slurm about being preempted and run again.
+
+    ``--open-mode=append`` always: a requeued job keeps its job id, so its log
+    file has the same name, and Slurm's default (truncate) erases the first
+    attempt's log -- the one that says why it was stopped. Whether jobs are
+    requeued at all is the site's JobRequeue default (usually yes) unless the
+    profile says otherwise. A requeue is safe because a stopped task records an
+    interruption rather than a sticky failure (jobs/_common.sh) and writes its
+    output atomically (design/worker.py).
+    """
+    out = ["--open-mode=append"]
+    if requeue is True:
+        out.append("--requeue")
+    elif requeue is False:
+        out.append("--no-requeue")
+    return out
+
+
 def _build_plan(request: RunRequest, design: bool) -> Plan:
     from binderforge.stages import build_plan
 
@@ -292,7 +311,7 @@ def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,
             name=f"bforge-{stage.value}-{ids.run_suffix(rd.run_id)}",
             script=jobs_dir / (script_name or SCRIPTS[stage]),
             args=list(arg),
-            directives=res.sbatch_directives(),
+            directives=res.sbatch_directives() + _requeue_directives(s.cluster.requeue),
             array=array,
             log_dir=rd.logs_dir,
             account=s.cluster.account,

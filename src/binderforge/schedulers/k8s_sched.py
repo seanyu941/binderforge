@@ -232,6 +232,25 @@ def stage_label(script: Path) -> str:
     return re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-")[:63]
 
 
+#: How the wrapper waits for its stage. The stage runs in the background, in
+#: its own process group (setsid), and a stop signal is forwarded to that
+#: whole group -- the stage's bash AND the program it is running -- as Slurm
+#: does on preemption. Running it in the foreground instead would be wrong in
+#: a way that only shows on eviction: bash defers a trap until its foreground
+#: child exits, so the stage would run on until the SIGKILL that follows
+#: terminationGracePeriodSeconds, and its own TERM trap (which records the
+#: interruption) would never fire. A trapped signal interrupts `wait`, so it waits again for the
+#: stage's own exit code.
+_FORWARD_AND_WAIT = (
+    "child=$!",
+    "trap 'kill -TERM -- -\"$child\" 2>/dev/null"
+    " || kill -TERM \"$child\" 2>/dev/null' TERM INT",
+    "rc=0",
+    'wait "$child" || rc=$?',
+    'while kill -0 "$child" 2>/dev/null; do rc=0; wait "$child" || rc=$?; done',
+)
+
+
 def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
     """The shell each pod runs: the Kubernetes counterpart of build_script.
 
@@ -258,8 +277,13 @@ def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
             f'export BF_TASK_ID="$(( JOB_COMPLETION_INDEX + {first} ))"',
             f"export BF_TASK_COUNT={last - first + 1}",
         ]
-    cmd = " ".join(["bash", shlex.quote(script), *(shlex.quote(a) for a in spec.args)])
-    lines = ["set -uo pipefail", *exports]
+    # ${BF_SETSID} is setsid where the image has it (every binderforge image
+    # does: util-linux), and empty where it does not -- the forwarding trap
+    # then signals the stage's bash alone, which is the fallback it already has.
+    cmd = " ".join(["${BF_SETSID}", "bash", shlex.quote(script),
+                    *(shlex.quote(a) for a in spec.args)])
+    lines = ["set -uo pipefail", *exports,
+             'BF_SETSID="$(command -v setsid || true)"']
     if spec.log_dir:
         # The pod is Linux whatever built the manifest, hence as_posix().
         # The quoted prefix goes into a variable and is expanded from there:
@@ -274,14 +298,14 @@ def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
             'export BF_LOG_FILE="${BF_LOG_BASE}.err"',
             'echo "[binderforge] pod=$(hostname) job=${BF_JOB_ID} '
             'task=${BF_TASK_ID:-none} started=$(date -Is)" >> "${BF_LOG_FILE}"',
-            "rc=0",
-            f'{cmd} >> "${{BF_LOG_BASE}}.out" 2>> "${{BF_LOG_FILE}}" || rc=$?',
+            f'{cmd} >> "${{BF_LOG_BASE}}.out" 2>> "${{BF_LOG_FILE}}" &',
+            *_FORWARD_AND_WAIT,
             'echo "[binderforge] exit ${rc}; last lines of ${BF_LOG_FILE}:" >&2',
             'tail -n 50 "${BF_LOG_FILE}" >&2 || true',
             'exit "${rc}"',
         ]
     else:
-        lines.append(f"exec {cmd}")
+        lines += [f"{cmd} &", *_FORWARD_AND_WAIT, 'exit "${rc}"']
     return "\n".join(lines) + "\n"
 
 
@@ -366,6 +390,16 @@ def build_job(spec: JobSpec, *, template: JobTemplate) -> dict[str, Any]:
         })
     else:
         job_spec["backoffLimit"] = 0
+
+    # Kubernetes' --requeue. A pod evicted or preempted by the cluster -- a
+    # node drain, a higher-priority pod, a spot node reclaimed -- carries the
+    # DisruptionTarget condition. Ignoring those failures means the Job makes
+    # a replacement pod for that index instead of counting it against the
+    # zero retries above: the task was stopped, not wrong. Its own failures
+    # still count. (Requires restartPolicy Never, which it has.)
+    job_spec["podFailurePolicy"] = {"rules": [
+        {"action": "Ignore", "onPodConditions": [{"type": "DisruptionTarget"}]},
+    ]}
 
     return {
         "apiVersion": "batch/v1",
