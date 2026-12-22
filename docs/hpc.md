@@ -84,10 +84,19 @@ Two dependency edges are deliberate:
 
 ## Preemption and requeue
 
-On a preemptible partition a running task can be stopped and requeued. Most
-Slurm sites requeue batch jobs by default (`JobRequeue=1`);
-`BINDERFORGE_CLUSTER_REQUEUE=true` asks for it explicitly with `--requeue`,
-`false` refuses it with `--no-requeue`, and unset leaves the site's default.
+A running task can be stopped -- by a time limit, a cancel, preemption by a
+higher-priority partition -- and, if the job allows it, requeued.
+`BINDERFORGE_CLUSTER_REQUEUE=true` asks for `--requeue`, `false` for
+`--no-requeue`, and unset leaves the cluster's `JobRequeue` default.
+
+Check your site's defaults with `scontrol show config | grep -E
+'JobRequeue|PreemptMode|KillWait'`; a site page under `docs/sites/` records
+them where they have been measured. A site with `JobRequeue = 0` does not
+requeue by default, and one with `PreemptMode = CANCEL` cancels a preempted
+job rather than requeueing it -- there `--requeue` matters for node failures
+and a manual `scontrol requeue`. A requeued job keeps its id, gets
+`SLURM_RESTART_COUNT=1`, and with `--open-mode=append` both attempts land in
+one log.
 
 What happens to a stopped task:
 
@@ -106,6 +115,21 @@ What happens to a stopped task:
 - **Its output is all or nothing.** Design task output is written beside its
   final name and renamed into place, so a task stopped mid-write leaves no
   truncated file for its rerun or for triage.
+
+**On Slurm, the signal has to reach the program.** Measured on a Slurm 25.11
+cluster with throwaway jobs (`docs/sites/`): at a time limit, a batch script's
+*foreground* program was not
+signalled at all, so the script's trap was deferred until the SIGKILL 30 s
+later and never ran -- the stage died recording nothing. Run as its own job
+step (`srun <program>`), the program got SIGTERM, ended, and the trap ran
+within `KillWait`. So each stage runs its program -- the design
+worker, the core Python stages, AlphaFold 3 -- as an `srun` step (`bf_step` in
+`jobs/_common.sh`; `BINDERFORGE_CLUSTER_SRUN=false` turns it off). Wrapping the
+whole stage script in one step was measured too and does not work: the step's
+own process is then the stage's bash, and its program is again unsignalled.
+A step sees the job's CPUs and GPU (both measured; `--cpus-per-task` is still
+passed explicitly, because srun's inheritance of it has changed between Slurm
+releases).
 
 **The unit of lost work is one array task.** A preempted design task restarts
 from the beginning, not from where its optimisation loop had got to. Saving

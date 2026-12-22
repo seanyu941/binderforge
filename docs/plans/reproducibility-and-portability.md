@@ -809,8 +809,11 @@ neither image has been built, which needs a GPU node.
 
 - **The defect it fixes predates it.** SIGTERM ran `bf_trap`'s EXIT handler,
   which wrote a sticky `failed`; a requeued task that then succeeded could not
-  clear it. Slurm's `JobRequeue` defaults to on, so this could already happen
-  on any preemptible partition. A signal now appends to
+  clear it. **Corrected after measuring Bouchet:** this entry first said
+  Slurm's `JobRequeue` defaults to on so it "could already happen on any
+  preemptible partition". Bouchet sets `JobRequeue = 0` and
+  `PreemptMode = CANCEL`, so there it needed `--requeue`; on Kubernetes,
+  eviction triggered it unconditionally. A signal now appends to
   `status/<stage>.interrupted` and exits 128+n, never marking failed.
 - **The verdict is the scheduler's.** Preemption, time limit and cancel are
   all SIGTERM from inside the job. `runs.reconcile_states` (pure, tested)
@@ -853,6 +856,41 @@ neither image has been built, which needs a GPU node.
 - Tested with a runner that measures overlap and records each task's GPU:
   peak concurrency, no two tasks on one GPU, the cap honoured, results
   reported in index order whatever order tasks ran in.
+
+**Executed, part 5b.5 (srun, measured; Modal).** The last 5b item, decided
+by measurement on Bouchet rather than assumed. Two throwaway probes, run by
+the user (Slurm 25.11.9, ~10 CPU-minutes and ~2 GPU-minutes on `day` and
+`gpu_devel`):
+
+| measured | result |
+|---|---|
+| `JobRequeue`, `PreemptMode`, `KillWait` | 0, CANCEL, 30 s |
+| srun inside a job: CPUs | 2 of 2, with and without `--cpus-per-task` |
+| srun inside a job: GPU | the job's GPU, same UUID, no flags |
+| time limit, foreground program | **not signalled; trap never ran** |
+| time limit, `srun <program>` | program SIGTERMed; trap ran at +65 s |
+| time limit, whole stage under one srun | **trap never ran** (step's bash signalled, its program not) |
+| `scontrol requeue` with `--requeue --open-mode=append` | same id, `SLURM_RESTART_COUNT` unset -> 1, one appended log |
+
+- **Built: `bf_step`**, wrapping each stage's *program* (design worker, core
+  Python, AF3) as an srun step under Slurm. The whole-stage wrapping the plan
+  implied was measured and does not work. `cluster.srun` (default true;
+  contracts carry `BF_SRUN`, absent = off for runs queued before it).
+- **Corrected:** 5b.3 said `JobRequeue` defaults to on and the sticky failure
+  "could already happen on any preemptible partition"; Bouchet has it off and
+  cancels preempted jobs. And a code comment said Slurm signals the whole
+  process group on preemption; for a batch script's program, it does not.
+- **Found:** before this, a stage that hit its time limit on Bouchet was
+  SIGKILLed recording nothing. `status` still reported it failed only because
+  of 5b.3's reconciliation with the scheduler.
+- **Modal: provider re-homing dropped.** Providers make software available in
+  a job; Modal is remote execution from a 1-CPU proxy job that already runs
+  under any scheduler, and Kubernetes now answers "Modal is the only cloud
+  backend". **Still open:** the proxy cannot run on Kubernetes -- the core
+  image lacks the `modal` extra, and pods have no way to receive Modal's
+  token. Recorded, not fixed; small when wanted (an image extra and a Secret).
+- The probes stay out of the repository; their results are recorded here, in
+  `docs/hpc.md`, and in `config/sites/bouchet.toml`.
 
 ### Phase 6 — pin everything, record what ran
 - Capture a known-good design env to `env/locks/design-env.txt`, then pin:

@@ -234,8 +234,10 @@ def stage_label(script: Path) -> str:
 
 #: How the wrapper waits for its stage. The stage runs in the background, in
 #: its own process group (setsid), and a stop signal is forwarded to that
-#: whole group -- the stage's bash AND the program it is running -- as Slurm
-#: does on preemption. Running it in the foreground instead would be wrong in
+#: whole group -- the stage's bash AND the program it is running. (Slurm does
+#: NOT do this for a batch script's foreground program -- measured, see hpc.md;
+#: there, bf_step runs the program as its own step instead.) Running the stage
+#: in the foreground instead would be wrong in
 #: a way that only shows on eviction: bash defers a trap until its foreground
 #: child exits, so the stage would run on until the SIGKILL that follows
 #: terminationGracePeriodSeconds, and its own TERM trap (which records the

@@ -35,6 +35,11 @@ apptainer_note = "Apptainer is not on Bouchet login nodes; build on a compute no
 root = "$HOME/project/binderforge"
 
 [cluster]
+# Measured 2026-12-22 (Slurm 25.11.9, throwaway jobs; see docs/hpc.md):
+# JobRequeue = 0 and PreemptMode = CANCEL -- jobs are not requeued by default
+# and a preempted job is cancelled. KillWait = 30 s. An srun step inside a job
+# sees its CPUs and GPU. A time limit does not signal a batch script's
+# foreground program, which is why stages run programs as srun steps.
 provider = "lmod"        # software arrives as environment modules
 # scheduler is left at "auto": it finds sbatch on any Bouchet node, and a
 # laptop with this default profile still runs locally.

@@ -214,7 +214,7 @@ def _requeue_directives(requeue: bool | None) -> list[str]:
     ``--open-mode=append`` always: a requeued job keeps its job id, so its log
     file has the same name, and Slurm's default (truncate) erases the first
     attempt's log -- the one that says why it was stopped. Whether jobs are
-    requeued at all is the site's JobRequeue default (usually yes) unless the
+    requeued at all is the site's JobRequeue default (docs/sites/) unless the
     profile says otherwise. A requeue is safe because a stopped task records an
     interruption rather than a sticky failure (jobs/_common.sh) and writes its
     output atomically (design/worker.py).
@@ -251,6 +251,8 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "BINDERFORGE_PYTHON": sys.executable,
         # Which jobs/providers/<name>.sh makes software available in the job.
         "BF_PROVIDER": s.cluster.provider,
+        # Whether stage programs run as their own Slurm steps (bf_step).
+        "BF_SRUN": "1" if s.cluster.srun else "0",
     }
     runs.write_env_file(rd.run_env, {
         **common,

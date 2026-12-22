@@ -132,6 +132,12 @@ default, a moved path, a new required step — not every commit.
   `CUDA_VISIBLE_DEVICES`; up to `min(cpu_count, 4)` for a CPU stage; never
   more than the array's own cap. No GPU means one at a time, as before.
 
+- **On Slurm, each stage's program runs as its own job step (`srun`)**, so a
+  time limit or cancel reaches the program and the stage records why it
+  stopped. Measured on Bouchet: without it, a time limit SIGKILLed the stage
+  before its trap could run. `BINDERFORGE_CLUSTER_SRUN=false` turns it off; a
+  run queued before this keeps the old behaviour.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -192,8 +198,9 @@ default, a moved path, a new required step — not every commit.
 
 - **A preempted task marked its stage failed forever.** SIGTERM ran the
   stage's EXIT trap, which recorded a sticky failure, so a task Slurm requeued
-  and then completed still left the stage `failed` -- on most Slurm sites,
-  which requeue by default. Now an interruption.
+  and then completed still left the stage `failed`. Now an interruption.
+  (On Bouchet this needed `--requeue`: its `JobRequeue` is 0 and it cancels
+  preempted jobs. On Kubernetes, eviction triggered it unconditionally.)
 - **A requeued job truncated its first attempt's log.** Stages now ask for
   `--open-mode=append`.
 - **`status` could say `ok` while array tasks were still running**: the last
