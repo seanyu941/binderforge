@@ -1,0 +1,149 @@
+# Container images.
+#
+# Only the CORE image is built here. design compiles flash-attn against CUDA and
+# fold builds HMMER from source and JAX against CUDA; both need far more disk
+# and time than a GitHub-hosted runner has, and neither can be smoke-tested
+# without a GPU. They are built on a GPU node -- see containers/README.md -- and
+# containers/images.lock.json records that with built_in_ci: false and a reason.
+#
+# What this does get right for all three is the static half: every base pinned
+# by digest, every pinned version in step with the lock, and no AlphaFold 3
+# parameters in any layer. That check needs no runtime, so it runs on every PR.
+#
+# Publishing happens only from main, never from a pull request: a PR from a
+# fork must not be able to push an image to the org's registry.
+#
+# Actions are pinned by commit SHA: a tag is mutable and a compromised action
+# runs with the workflow's token.
+name: Containers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - containers/**
+      - scripts/containers.sh
+      - scripts/resolve_digest.py
+      - .github/workflows/containers.yml
+      - pyproject.toml
+      - src/**
+      - jobs/**
+  pull_request:
+    paths:
+      - containers/**
+      - scripts/containers.sh
+      - scripts/resolve_digest.py
+      - .github/workflows/containers.yml
+      - pyproject.toml
+      - src/**
+      - jobs/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: containers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Cheap, and it covers all three images. Kept separate from the build so a
+  # pinning mistake is reported as a pinning mistake rather than as a build
+  # failure twenty minutes in.
+  definitions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+      - name: Dockerfiles match the lock, and no image bakes AF3 parameters
+        run: bash scripts/containers.sh --check
+
+  core:
+    needs: definitions
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write          # only used by the publish step, only on main
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
+
+      - uses: docker/setup-buildx-action@e468171a9de216ec08956ac3ada2f0791b6bd435  # v3.11.1
+
+      # Only on main. A pull_request build must prove the image builds without
+      # being able to push anything.
+      - name: Log in to GHCR
+        if: github.event_name == 'push'
+        uses: docker/login-action@74a5d142397b4f367a81961eba4e8cd7edddf772  # v3.4.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags
+        id: tags
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/binderforge-core"
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+          echo "sha=${repo}:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Build core
+        uses: docker/build-push-action@263435318d21b8e681c14492fe198d362a7d2c83  # v6.18.0
+        id: build
+        with:
+          context: .
+          file: containers/core.Dockerfile
+          # Publish only from main; a PR build stops at "it builds".
+          push: ${{ github.event_name == 'push' }}
+          tags: |
+            ${{ steps.tags.outputs.sha }}
+            ${{ github.event_name == 'push' && format('{0}:main', steps.tags.outputs.repo) || '' }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
+          # Without load, a push:false build leaves nothing to run the smoke
+          # test against.
+          load: ${{ github.event_name != 'push' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The point of building it at all. An image whose CLI does not start is
+      # worse than no image: it fails in a queued job instead of here.
+      - name: Smoke test
+        if: github.event_name != 'push'
+        env:
+          IMG: ${{ steps.tags.outputs.sha }}
+        run: |
+          docker run --rm "$IMG" --help
+          docker run --rm --entrypoint python "$IMG" \
+            -c "import binderforge, pyarrow, pandas, Bio, pydantic; print('imports ok')"
+
+          # The site profiles must resolve inside the image, both by name and
+          # by default. The first build of this image could find neither, and
+          # with no BINDERFORGE_SITE it said nothing: default_site() returned
+          # None and the run would have had no profile at all.
+          docker run --rm --entrypoint python "$IMG" -c "
+          from binderforge.settings import default_site, load_site_profile
+          assert default_site(), 'config/default-site not found in the image'
+          for name in ('generic-slurm', default_site()):
+              path, _ = load_site_profile(name)
+              assert path, f'{name}: no profile found'
+              print('profile ok:', name, path)
+          "
+
+          # doctor exits non-zero in a container with no cluster, which is
+          # expected; a Python traceback is not. The first version of this step
+          # ended in `|| true` and so passed while doctor crashed -- the exit
+          # code is allowed to be non-zero, the output is not allowed to be a
+          # crash.
+          rc=0
+          out=$(docker run --rm -e BINDERFORGE_SITE=generic-slurm "$IMG" doctor 2>&1) || rc=$?
+          echo "$out"
+          if grep -q "Traceback" <<<"$out"; then
+            echo "::error::binderforge doctor crashed inside the image (exit $rc)"
+            exit 1
+          fi
+          echo "doctor ran to completion (exit $rc; non-zero is expected with no cluster)"
+
+      - name: Published digest
+        if: github.event_name == 'push'
+        run: |
+          echo "digest: ${{ steps.build.outputs.digest }}"
+          echo "Record it in containers/images.lock.json if you pin this image anywhere." >> "$GITHUB_STEP_SUMMARY"
+          echo '`${{ steps.tags.outputs.sha }}@${{ steps.build.outputs.digest }}`' >> "$GITHUB_STEP_SUMMARY"

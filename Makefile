@@ -2,7 +2,7 @@
 # Every target works on a login node with only the core environment present.
 
 .DEFAULT_GOAL := help
-.PHONY: help install lint typecheck test test-unit test-all layout check docs-links schema clean
+.PHONY: help install lint typecheck test test-unit test-all layout containers check docs-links schema clean
 
 help:  ## Show this help
 	@grep -hE '^[a-z-]+:.*?## ' $(MAKEFILE_LIST) \
@@ -37,6 +37,9 @@ schema:  ## Regenerate config/sites/site-profile.schema.json from the settings
 
 docs-links:  ## Offline link check over the Markdown
 	lychee --offline --config lychee.toml '**/*.md'
+
+containers:  ## Container definitions match containers/images.lock.json (no runtime needed)
+	bash scripts/containers.sh --check
 
 check: lint layout test  ## What a PR must pass before review
 

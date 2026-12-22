@@ -48,10 +48,19 @@ annotated template.
 
 `BINDERFORGE_CLUSTER_PROVIDER` says how a job finds conda, Apptainer and
 AlphaFold 3: `lmod` loads environment modules (`AF3_MODULE` names AlphaFold's,
-which also exports the database location), and `path` -- the default --
-expects them on `PATH` already. The default profile chooses `lmod`. If AlphaFold
-is reached some other way, `BINDERFORGE_FOLD_AF3_EXEC` gives the command, such
-as `apptainer exec --nv /sw/af3.sif python /app/run_alphafold.py`. See
+which also exports the database location), `path` -- the default -- expects
+them on `PATH` already, and `container` runs design and AlphaFold from the
+images in `containers/`. The default profile chooses `lmod`.
+
+With `container`, set `BINDERFORGE_DESIGN_ENV_MODE=apptainer`,
+`BINDERFORGE_DESIGN_SIF_PATH` and `BINDERFORGE_FOLD_SIF_PATH`; the provider
+builds AlphaFold's `apptainer exec` line, binding the model and database
+directories to themselves. If AlphaFold is reached some other way,
+`BINDERFORGE_FOLD_AF3_EXEC` gives the command outright -- a wrapper script, for
+instance -- and wins over the image. A hand-written `apptainer exec` line there
+must bind those directories itself, and AF3's own image keeps the script at
+`/app/alphafold/run_alphafold.py`. See
+[containers/README.md](../containers/README.md), and
 `jobs/providers/README.md` to add a provider.
 
 `config/sites/site-profile.schema.json` describes every table and key, and

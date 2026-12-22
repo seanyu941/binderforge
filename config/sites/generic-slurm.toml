@@ -40,7 +40,8 @@ scheduler = "slurm"
 
 [fold]
 # af3_module = "AlphaFold/3.0.1"   # with provider = "lmod"
-# af3_exec = "apptainer exec --nv /path/af3.sif python /app/run_alphafold.py"
+# sif_path = "/path/binderforge-fold.sif"   # with provider = "container", which
+#                     # builds the apptainer line and its binds; see containers/README.md
 # msa_partition = "<cpu partition>"
 # predict_partition = "<gpu partition>"
 # prepare_partition = "<cpu partition>"

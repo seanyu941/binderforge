@@ -3,6 +3,14 @@ From: nvidia/cuda:12.8.0-cudnn-devel-ubuntu24.04
 
 # Apptainer recipe for the binderforge DESIGN environment.
 #
+# SUPERSEDED by containers/design.Dockerfile, which builds the same stack
+# reproducibly. This recipe is NOT reproducible and nothing used to say so: it
+# runs `apt-get update`, fetches the *latest* Miniforge installer, and installs
+# `esm@main`, so two builds a week apart are two different environments. It is
+# kept only so the instructions below keep working for anyone mid-run; new
+# builds should use containers/README.md, then `apptainer pull` the image by
+# digest. Removal is tracked in docs/plans/reproducibility-and-portability.md.
+#
 # Build ON A COMPUTE NODE -- Apptainer is not installed on Bouchet login nodes:
 #     salloc --partition gpu_devel --gpus h200:1 --cpus-per-gpu 8 --time 2:00:00
 #     module load Apptainer

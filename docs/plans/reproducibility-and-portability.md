@@ -673,6 +673,76 @@ non-empty, and the rejection of a chain lacking MSA fields under
 - The stub needs no execute bit: it is run as `python <stub>` through
   `AF3_EXEC`.
 
+**Executed, part 5a.3 (the images).** `containers/{core,design,fold}.Dockerfile`
+with `containers/images.lock.json` as the one record of what they are built
+from, `scripts/containers.sh` to check, build and push them, and a `container`
+provider that makes them usable from the job layer. This completes 5a's code;
+its acceptance -- the pilot on Bouchet, unchanged -- needs a GPU node.
+
+- **Every base digest, action SHA and third-party pin was resolved from its
+  source, not written from memory.** The two Docker Hub digests from the
+  registry API (`scripts/resolve_digest.py` reproduces them), the three
+  `docker/*-action` SHAs from GitHub's tag refs, the Miniforge version and
+  installer sha256 from its release assets, and the AF3 commit from its `main`.
+  An invented digest is worse than none: it looks pinned.
+- **AF3's licence split was checked at the source.** The repository's own
+  `LICENSE` is Apache 2.0, though older copies of its README say CC-BY-NC-SA;
+  the parameters' terms say "You must not publish or share AlphaFold 3 model
+  parameters". So the fold image may be published and the parameters never
+  enter it. The lock records both, with the URLs they were read from.
+- **The fold image is a thin layer over AF3's own Dockerfile**, built from a
+  pinned commit of AF3's repository, rather than a copy of DeepMind's build.
+  DeepMind publishes no image, so this base is pinned by source commit, not
+  registry digest; the lock says why the digest is `null`.
+- **The design image and the vendored engine are pinned together.** It installs
+  `esm` at the same full commit `vendor/patches/manifest.json` records, and
+  `--check` fails if they diverge. Nothing compared the two before.
+- **Only `core` is built in CI.** `design` and `fold` compile against CUDA and
+  exceed a hosted runner; the lock says so per image, and a test checks that
+  any image claiming `built_in_ci` is actually in the workflow.
+- **Flat filenames** (`design.Dockerfile`, not `design/Dockerfile`): three
+  files called `Dockerfile` would break the no-shared-basenames rule, which did
+  not cover `containers/` or `scripts/`. It does now, and extending it caught
+  `containers/README.md` against `jobs/providers/README.md` at once.
+  `README.md` is now exempt alongside `__init__.py`: neither can shadow.
+- **The `container` provider builds AF3's `apptainer exec` line** with each
+  host directory bound to itself, because stage 6 passes `--model_dir` and
+  `--db_dir` as host paths. It refuses rather than rewrites a conda design
+  environment, and refuses a path with whitespace, which `bf_run_af3` cannot
+  carry. `doctor` checks the same conditions before the queue.
+- **Found and fixed:** `scripts/containers.sh` exited 1 with no message when
+  no Python was on PATH -- a failed command substitution under `set -e` ended
+  it before its own error ran. The first version of the no-runtime test found
+  it, by trimming PATH in a way that also removed Python on Windows. That test
+  now uses poison `docker`/`podman` stubs instead, and was confirmed to fail
+  when a `docker` call is planted.
+- **Not built here.** No Docker daemon or Apptainer was available, so no image
+  was built during this phase; CI builds `core` on this PR. `design` and
+  `fold` have been checked statically only.
+- `env/design_apptainer.def` is marked superseded but kept, so instructions in
+  use do not break. **Remove it once the design image has been built and run
+  on Bouchet**, with its entries in `verify_layout.sh`'s required list, the
+  `preflight.py` hint and `docs/installation.md`.
+- **Found and fixed: the documented hand-written AF3 container line was wrong
+  twice.** `config/sites/generic-slurm.toml` and the `af3_exec` comment in
+  `settings.py` gave `apptainer exec --nv /path/af3.sif python
+  /app/run_alphafold.py`: no bind for the model or database directories, and a
+  path that AF3's own Dockerfile does not use (`COPY . /app/alphafold`). Both
+  now point at the `container` provider.
+- **Found by CI's first build: a non-editable install finds no site
+  profiles, and with none named it says nothing.** `settings.CONFIG_DIR` is
+  `Path(__file__).parents[2] / "config"`, which holds only in a checkout. After
+  `pip install .` it points into the interpreter's `lib/`; an explicit
+  `BINDERFORGE_SITE` then raises, and `default_site()` silently returns
+  `None`, so a run gets *no* profile -- Bouchet's partitions and hints gone --
+  with no error. Reproduced locally in a fresh venv. The images now install
+  editable (as the repo documents) and **fail the build** if a profile cannot
+  be loaded; the smoke test, which ended `doctor || true` and so passed while
+  `doctor` crashed, now fails on a traceback and asserts both profiles
+  resolve. **Pre-existing for any non-editable install; Phase 10 owns the
+  general fix** -- ship `config/` as package data, and make a missing
+  `CONFIG_DIR` an error rather than "no default".
+
 - The vendored engine's docstring names `jobs/03_design_modal.sh`, so the patch
   series was regenerated; `vendor.sh --check` passes. **The builder that
   derives the series lives outside the repository** -- worth committing

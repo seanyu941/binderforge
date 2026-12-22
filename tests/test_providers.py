@@ -172,3 +172,238 @@ def test_preflight_reports_an_unknown_provider_before_anything_is_queued(monkeyp
     bad = Settings.load().with_overrides(cluster={"provider": "atlantis"})
     (problem,) = preflight.check_provider(bad, JOBS)
     assert "atlantis" in problem.what and "lmod" in problem.fix and problem.fatal
+
+
+# ---------------------------------------------------------------- container
+
+def _fake_apptainer(tmp_path: Path) -> Path:
+    """An `apptainer` that prints its arguments instead of running a container.
+
+    Enough to prove the provider builds the right command line, which is the
+    only thing it is responsible for. Whether Apptainer then does the right
+    thing with that line is Apptainer's business, and is not testable without a
+    compute node.
+    """
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir(exist_ok=True)
+    f = bin_dir / "apptainer"
+    f.write_text('#!/usr/bin/env bash\necho "APPTAINER $*"\n', encoding="utf-8")
+    f.chmod(0o755)
+    return bin_dir
+
+
+def _with_sif(tmp_path: Path, name: str = "fold.sif") -> Path:
+    sif = tmp_path / name
+    sif.write_text("not really a squashfs image", encoding="utf-8")
+    return sif
+
+
+@pytest.fixture
+def spaceless_tmp(tmp_path: Path) -> Path:
+    """tmp_path, or a skip if it cannot be used as an AF3_EXEC argument.
+
+    pytest puts tmp_path under the user's temp directory, which on Windows
+    includes the account name -- so for an account called "Jane Doe" every
+    path below it has a space, and the container provider rightly refuses it.
+    The tests using this are about something else, and should say why they
+    did not run rather than fail on the one limitation they are not testing.
+    That limitation has its own test.
+    """
+    if any(c.isspace() for c in str(tmp_path)):
+        pytest.skip(f"tmp_path has whitespace ({tmp_path}); AF3_EXEC cannot carry it")
+    return tmp_path
+
+
+@requires_posix_shell
+def test_container_requires_the_design_environment_to_be_an_image(tmp_path):
+    """provider=container with env_mode=conda is a configuration mistake.
+
+    The provider does not quietly rewrite the mode: the two disagreeing is
+    worth a loud failure here, before the queue wait, rather than a conda
+    error on a GPU node.
+    """
+    out, _ = _run(tmp_path, "bf_use_provider\nbf_provider_activate_design",
+                  {"BF_PROVIDER": "container", "DESIGN_ENV_MODE": "conda"})
+    assert out.returncode == EX_CONFIG
+    assert "BINDERFORGE_DESIGN_ENV_MODE=apptainer" in out.stderr
+
+
+@requires_posix_shell
+def test_container_accepts_an_apptainer_design_environment(tmp_path):
+    bin_dir = _fake_apptainer(tmp_path)
+    out, _ = _run(tmp_path, f'export PATH="{sh_path(bin_dir)}:$PATH"\n'
+                            "bf_use_provider\nbf_provider_activate_design\necho ACTIVATED",
+                  {"BF_PROVIDER": "container", "DESIGN_ENV_MODE": "apptainer"})
+    assert out.returncode == 0, out.stderr
+    assert "ACTIVATED" in out.stdout
+
+
+@requires_posix_shell
+def test_container_builds_the_af3_command_from_the_image_and_the_binds(spaceless_tmp):
+    tmp_path = spaceless_tmp
+    """Every directory is bound to ITSELF, and that is the whole point.
+
+    jobs/06_fold_array.sh passes --model_dir and --db_dir as host paths. A bind
+    that renamed them would leave AF3 looking for its databases at a path that
+    does not exist inside the container -- after the queue wait, on a GPU.
+    """
+    sif = _with_sif(tmp_path)
+    db, models = tmp_path / "db", tmp_path / "models"
+    db.mkdir(), models.mkdir()
+    out, _ = _run(tmp_path, 'bf_load_af3\necho "EXEC=$AF3_EXEC"',
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "",
+                   "FOLD_SIF": sh_path(sif), "AF3_DB_DIR": sh_path(db),
+                   "AF3_MODEL_DIR": sh_path(models)})
+    assert out.returncode == 0, out.stderr
+    line = next(ln for ln in out.stdout.splitlines() if ln.startswith("EXEC="))
+    assert f"--bind {sh_path(db)}:{sh_path(db)}:ro" in line, line
+    assert f"--bind {sh_path(models)}:{sh_path(models)}:ro" in line, line
+    assert "--nv" in line and "--cleanenv" in line, line
+    assert line.endswith("run_alphafold.py"), line
+
+
+@requires_posix_shell
+def test_container_leaves_an_explicit_af3_exec_alone(tmp_path):
+    """A site that has already worked out its invocation keeps it.
+
+    This is also what lets tests/test_fold_pilot.py point AF3_EXEC at the stub
+    while the rest of the contract says container.
+    """
+    sif = _with_sif(tmp_path)
+    out, _ = _run(tmp_path, 'bf_load_af3\necho "EXEC=$AF3_EXEC"',
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "my-af3-wrapper",
+                   "FOLD_SIF": sh_path(sif), "AF3_DB_DIR": "/db"})
+    assert out.returncode == 0, out.stderr
+    assert "EXEC=my-af3-wrapper" in out.stdout
+
+
+@requires_posix_shell
+def test_container_without_a_fold_image_is_a_config_error(tmp_path):
+    out, _ = _run(tmp_path, "bf_load_af3",
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "", "FOLD_SIF": "",
+                   "AF3_DB_DIR": "/db"})
+    assert out.returncode == EX_CONFIG
+    assert "BINDERFORGE_FOLD_SIF_PATH" in out.stderr
+
+
+@requires_posix_shell
+def test_container_with_a_missing_fold_image_is_unavailable_not_misconfigured(tmp_path):
+    """A named image that is not there is a different failure from none named.
+
+    EX_UNAVAILABLE rather than EX_CONFIG: the configuration is right and the
+    file is missing, which is what the exit code is for.
+    """
+    out, _ = _run(tmp_path, "bf_load_af3",
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "",
+                   "FOLD_SIF": sh_path(tmp_path / "absent.sif"), "AF3_DB_DIR": "/db"})
+    assert out.returncode == EX_UNAVAILABLE
+    assert "not found" in out.stderr
+
+
+@requires_posix_shell
+def test_container_refuses_a_path_with_a_space_in_it(tmp_path):
+    """bf_run_af3 splits AF3_EXEC on whitespace and cannot carry quoting.
+
+    So a space in the image path would silently become two arguments. Caught
+    here, with the reason, rather than surfacing as an apptainer usage error.
+    """
+    sif = _with_sif(tmp_path, "fold image.sif")
+    out, _ = _run(tmp_path, "bf_load_af3",
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "",
+                   "FOLD_SIF": sh_path(sif), "AF3_DB_DIR": "/db",
+                   "AF3_MODEL_DIR": "/models"})
+    assert out.returncode == EX_CONFIG
+    assert "contains a space" in out.stderr
+
+
+@requires_posix_shell
+def test_the_command_the_container_provider_builds_is_one_bf_run_af3_can_run(spaceless_tmp):
+    tmp_path = spaceless_tmp
+    """End to end through the real helper, not just a string comparison.
+
+    bf_run_af3 does the whitespace splitting, so building a line the provider
+    thinks is right and bf_run_af3 mangles is a real failure mode. This runs
+    both halves against a fake apptainer.
+    """
+    bin_dir = _fake_apptainer(tmp_path)
+    sif = _with_sif(tmp_path)
+    db, models = tmp_path / "db", tmp_path / "models"
+    db.mkdir(), models.mkdir()
+    out, _ = _run(tmp_path, f'export PATH="{sh_path(bin_dir)}:$PATH"\n'
+                            "bf_load_af3\nbf_run_af3 --json_path=x.json",
+                  {"BF_PROVIDER": "container", "AF3_EXEC": "",
+                   "FOLD_SIF": sh_path(sif), "AF3_DB_DIR": sh_path(db),
+                   "AF3_MODEL_DIR": sh_path(models)})
+    assert out.returncode == 0, out.stderr
+    assert "APPTAINER exec --nv --cleanenv" in out.stdout
+    assert "run_alphafold.py --json_path=x.json" in out.stdout
+
+
+# -------------------------------------------- container, caught by doctor
+
+def _container_settings(**overrides):
+    """Settings for the container provider, independent of the real home.
+
+    The AF3 directories default to paths under $HOME, and the whitespace check
+    reads them -- so without pinning them here, these tests would fail on any
+    machine whose home directory has a space in it, for a reason unrelated to
+    what each test is about.
+    """
+    from binderforge.settings import Settings
+    base = {"cluster": {"provider": "container"},
+            "design": {"env_mode": "apptainer"},
+            "paths": {"af3_model_dir": "/data/af3/models",
+                      "af3_db_dir": "/data/af3/db"}}
+    for section, values in overrides.items():
+        base.setdefault(section, {}).update(values)
+    return Settings.load().with_overrides(**base)
+
+
+def test_doctor_catches_a_container_provider_with_a_conda_design_env():
+    from binderforge import preflight
+    s = _container_settings(design={"env_mode": "conda"},
+                            fold={"af3_exec": "something"})
+    (problem,) = preflight.check_provider(s, JOBS)
+    assert "env_mode" in problem.what and "apptainer" in problem.fix
+
+
+def test_doctor_catches_a_container_provider_with_no_fold_image():
+    from binderforge import preflight
+    (problem,) = preflight.check_provider(_container_settings(), JOBS)
+    assert "no fold image" in problem.what
+    assert "BINDERFORGE_FOLD_SIF_PATH" in problem.fix
+
+
+def test_doctor_catches_a_fold_image_that_is_not_there(spaceless_tmp):
+    tmp_path = spaceless_tmp
+    from binderforge import preflight
+    s = _container_settings(fold={"sif_path": str(tmp_path / "absent.sif")})
+    (problem,) = preflight.check_provider(s, JOBS)
+    assert "not found" in problem.what
+
+
+def test_doctor_accepts_a_working_container_configuration(spaceless_tmp):
+    tmp_path = spaceless_tmp
+    from binderforge import preflight
+    sif = _with_sif(tmp_path)
+    s = _container_settings(fold={"sif_path": str(sif)},
+                            paths={"af3_model_dir": str(tmp_path / "m"),
+                                   "af3_db_dir": str(tmp_path / "d")})
+    assert preflight.check_provider(s, JOBS) == []
+
+
+def test_doctor_lets_an_explicit_af3_exec_stand_in_for_the_fold_image():
+    """The same precedence as the provider: an explicit command wins."""
+    from binderforge import preflight
+    s = _container_settings(fold={"af3_exec": "my-af3-wrapper"})
+    assert preflight.check_provider(s, JOBS) == []
+
+
+def test_doctor_catches_a_path_with_whitespace(tmp_path):
+    from binderforge import preflight
+    sif = _with_sif(tmp_path, "fold image.sif")
+    s = _container_settings(fold={"sif_path": str(sif)},
+                            paths={"af3_model_dir": str(tmp_path / "m"),
+                                   "af3_db_dir": str(tmp_path / "d")})
+    (problem,) = preflight.check_provider(s, JOBS)
+    assert "whitespace" in problem.what

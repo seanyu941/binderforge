@@ -1,14 +1,15 @@
 # Providers
 
 A provider is how a site makes software available inside a job: environment
-modules, a plain `PATH`, or (Phase 5) a container image. `jobs/_common.sh`
-sources `providers/$BF_PROVIDER.sh` and calls two functions. Nothing else in
-the job layer knows which provider is in use.
+modules, a plain `PATH`, or a container image. `jobs/_common.sh` sources
+`providers/$BF_PROVIDER.sh` and calls two functions. Nothing else in the job
+layer knows which provider is in use.
 
 | file | for |
 |---|---|
 | `lmod.sh` | environment modules (Lmod, Tcl modules), as at most HPC centres |
 | `path.sh` | no module system; tools already on `PATH`. The site-neutral default |
+| `container.sh` | container images, through Apptainer. See [containers/README.md](../../containers/README.md) |
 
 `BINDERFORGE_CLUSTER_PROVIDER` chooses one, usually from a site profile
 (`[cluster] provider = "lmod"`), and the run's contracts record it as
@@ -42,3 +43,9 @@ words are split on whitespace, so it cannot contain quoted arguments.
 Copy `path.sh`, implement both functions, and add a test beside
 `tests/test_providers.py`. `binderforge doctor` reports a provider name with
 no file here before anything is queued.
+
+`container.sh` is the one that does real work in `bf_provider_load_af3`: it
+builds the `apptainer exec` line for AF3 from the fold image and the directories
+the contract carries, binding each host path to itself because stage 6 passes
+`--model_dir` and `--db_dir` as host paths. An explicit `AF3_EXEC` still wins,
+which is how `tests/test_fold_pilot.py` points it at the AF3 stub.
