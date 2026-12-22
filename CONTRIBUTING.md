@@ -53,6 +53,26 @@ Before opening a pull request:
 ./verify_layout.sh
 ```
 
+## Running the pipeline without AlphaFold 3
+
+`tests/stubs/af3/run_alphafold.py` stands in for AF3. It predicts nothing, but
+it reproduces the output layout and flag handling binderforge depends on, taken
+from AF3 3.0.1's own source. Point `BINDERFORGE_FOLD_AF3_EXEC` at it and the
+real stage scripts run with no AlphaFold, no GPU and no module system:
+
+```bash
+export BINDERFORGE_CLUSTER_PROVIDER=path
+export BINDERFORGE_FOLD_AF3_EXEC="python $PWD/tests/stubs/af3/run_alphafold.py"
+export BINDERFORGE_PATHS_AF3_DB_DIR=/tmp/fake-db      # must exist
+export BINDERFORGE_PATHS_AF3_MODEL_DIR=/tmp/fake-model # must exist
+```
+
+Its confidences are a deterministic function of the sequences, seed and
+sample, so runs are reproducible and candidates rank differently. Numbers out
+of it mean nothing biologically. `tests/test_fold_pilot.py` drives the real
+fold-side scripts this way; if AF3 changes its output naming, the stub and
+`tests/test_af3_stub.py` change together.
+
 ## Conventions the layout script enforces
 
 **No two files share a basename**, `__init__.py` excepted. A file copied into
