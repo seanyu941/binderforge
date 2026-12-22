@@ -229,4 +229,17 @@ SH
 )"
 wait_job check 300
 kubectl -n "$NS" logs job/check
+
+# The controller, and nothing else, must have released the three Jobs that
+# were created suspended (prepare, fold, score), and cancelled none. Without
+# this the pass would only imply it: a suspended Job never runs otherwise,
+# but an assertion is better than an inference.
+ctl=$(kubectl -n "$NS" logs deploy/binderforge-controller)
+echo "$ctl"
+releases=$(grep -c '^\[controller\] release ' <<< "$ctl" || true)
+cancels=$(grep -c '^\[controller\] cancel ' <<< "$ctl" || true)
+if [[ "$releases" != 3 || "$cancels" != 0 ]]; then
+    log "expected 3 releases and 0 cancels from the controller, saw $releases and $cancels"
+    false
+fi
 log "PASSED"
