@@ -34,7 +34,8 @@ def get_scheduler(name: str, **kwargs) -> Scheduler:
     if key == "local":
         from binderforge.schedulers.local_sched import LocalScheduler
 
-        return LocalScheduler(**{k: v for k, v in kwargs.items() if k in ("runner", "echo")})
+        accepted = ("runner", "echo", "gpus", "cpu_slots")
+        return LocalScheduler(**{k: v for k, v in kwargs.items() if k in accepted})
     if key in ("kubernetes", "k8s"):
         from binderforge.schedulers.k8s_sched import KubernetesScheduler
 
