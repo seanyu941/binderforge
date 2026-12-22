@@ -73,7 +73,9 @@ class DesignPlan:
         }
 
     def write(self, path: Path) -> Path:
-        write_json_atomic(Path(path), self.to_dict())
+        from binderforge import records
+
+        write_json_atomic(Path(path), records.check(records.DesignPlanRecord, self.to_dict()))
         return Path(path)
 
     @classmethod
@@ -141,8 +143,10 @@ class ScreenLedger:
         }
 
     def write(self, path: Path) -> Path:
+        from binderforge import records
+
         self._check_unique()
-        write_json_atomic(Path(path), self.to_dict())
+        write_json_atomic(Path(path), records.check(records.ScreenLedgerRecord, self.to_dict()))
         return Path(path)
 
     @classmethod

@@ -1,0 +1,111 @@
+{
+  "$defs": {
+    "CandidateRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "array_index": {
+          "title": "Array Index",
+          "type": "integer"
+        },
+        "candidate_id": {
+          "title": "Candidate Id",
+          "type": "string"
+        },
+        "sequence": {
+          "title": "Sequence",
+          "type": "string"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Seed"
+        },
+        "task_id": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Task Id"
+        },
+        "design_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Design Score"
+        },
+        "is_antibody": {
+          "default": false,
+          "title": "Is Antibody",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "array_index",
+        "candidate_id",
+        "sequence",
+        "source"
+      ],
+      "title": "CandidateRecord",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "target_id": {
+      "title": "Target Id",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "n": {
+      "title": "N",
+      "type": "integer"
+    },
+    "entries": {
+      "items": {
+        "$ref": "#/$defs/CandidateRecord"
+      },
+      "title": "Entries",
+      "type": "array"
+    }
+  },
+  "required": [
+    "run_id",
+    "target_id",
+    "created_at",
+    "n",
+    "entries"
+  ],
+  "title": "ScreenLedgerRecord",
+  "type": "object",
+  "$id": "https://github.com/seanyu941/binderforge/config/schemas/screen-ledger.schema.json",
+  "description": "binderforge run record. Generated from src/binderforge/records.py; do not edit by hand."
+}

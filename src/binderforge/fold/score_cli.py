@@ -29,6 +29,9 @@ def main(argv: list[str] | None = None) -> int:
                           min_score=args.min_ranking_score)
 
     rd.results_dir.mkdir(parents=True, exist_ok=True)
+    # Checked before it is written: a malformed scores.csv is the end of the
+    # pipeline, and the first thing anyone reads.
+    scoring.check_scores(ranked, sort_by=args.sort_by)
     ranked.to_csv(rd.results_dir / "scores.csv", index=False)
     failures.to_csv(rd.results_dir / "failures.csv", index=False)
     if not ranked.empty:

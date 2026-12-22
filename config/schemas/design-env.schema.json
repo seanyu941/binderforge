@@ -1,0 +1,371 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "BINDERFORGE_RUN_ID": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Run Id"
+    },
+    "BINDERFORGE_RUN_DIR": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Run Dir"
+    },
+    "BINDERFORGE_TARGET_JSON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Target Json"
+    },
+    "BINDERFORGE_PYTHON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Python"
+    },
+    "BF_PROVIDER": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Bf Provider"
+    },
+    "BF_SRUN": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Bf Srun"
+    },
+    "DESIGN_PLAN_JSON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Plan Json"
+    },
+    "DESIGN_BACKEND": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Backend"
+    },
+    "DESIGN_ENV_MODE": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Env Mode"
+    },
+    "DESIGN_CONDA_ENV": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Conda Env"
+    },
+    "DESIGN_SIF": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Sif"
+    },
+    "DESIGN_STEPS": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Steps"
+    },
+    "DESIGN_LEARNING_RATE": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Learning Rate"
+    },
+    "DESIGN_COMPILE": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Compile"
+    },
+    "DESIGN_SCALING_CRITICS": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Scaling Critics"
+    },
+    "HF_HOME": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Hf Home"
+    },
+    "MODAL_APP_NAME": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Modal App Name"
+    },
+    "MODAL_CLS_NAME": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Modal Cls Name"
+    },
+    "MODAL_ENVIRONMENT_NAME": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Modal Environment Name"
+    },
+    "SCREEN_TOP": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Screen Top"
+    }
+  },
+  "required": [
+    "BINDERFORGE_RUN_ID",
+    "BINDERFORGE_RUN_DIR",
+    "BINDERFORGE_TARGET_JSON",
+    "BINDERFORGE_PYTHON",
+    "BF_PROVIDER",
+    "BF_SRUN",
+    "DESIGN_PLAN_JSON",
+    "DESIGN_BACKEND",
+    "DESIGN_ENV_MODE",
+    "DESIGN_CONDA_ENV",
+    "DESIGN_SIF",
+    "DESIGN_STEPS",
+    "DESIGN_LEARNING_RATE",
+    "DESIGN_COMPILE",
+    "DESIGN_SCALING_CRITICS",
+    "HF_HOME",
+    "MODAL_APP_NAME",
+    "MODAL_CLS_NAME",
+    "MODAL_ENVIRONMENT_NAME",
+    "SCREEN_TOP"
+  ],
+  "title": "DesignEnv",
+  "type": "object",
+  "$id": "https://github.com/seanyu941/binderforge/config/schemas/design-env.schema.json",
+  "description": "binderforge run record. Generated from src/binderforge/records.py; do not edit by hand."
+}

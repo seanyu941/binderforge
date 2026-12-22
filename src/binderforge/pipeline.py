@@ -17,7 +17,7 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from binderforge import ids, runs
+from binderforge import ids, records, runs
 from binderforge.design import emit, planner
 from binderforge.design.scaffold import Scaffold
 from binderforge.errors import NotReadyError, UserError
@@ -267,7 +267,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         # Whether stage programs run as their own Slurm steps (bf_step).
         "BF_SRUN": "1" if s.cluster.srun else "0",
     }
-    runs.write_env_file(rd.run_env, {
+    runs.write_env_file(rd.run_env, records.check_contract('run.env', {
         **common,
         "AF3_MODULE": s.fold.af3_module,
         "AF3_EXEC": s.fold.af3_exec,
@@ -276,8 +276,8 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "AF3_DB_DIR": str(s.paths.af3_db_dir) if s.paths.af3_db_dir else "",
         "MSA_DB_VERSION": s.fold.db_version,
         "MSA_CACHE_DIR": str(s.paths.cache_dir / "msa"),
-    })
-    runs.write_env_file(rd.design_env, {
+    }))
+    runs.write_env_file(rd.design_env, records.check_contract('design.env', {
         **common,
         "DESIGN_PLAN_JSON": str(rd.design_plan_path),
         "DESIGN_BACKEND": s.design.backend,
@@ -293,8 +293,8 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "MODAL_CLS_NAME": s.modal.cls_name,
         "MODAL_ENVIRONMENT_NAME": s.modal.environment_name or "",
         "SCREEN_TOP": screen_top,
-    })
-    runs.write_env_file(rd.screen_env, {
+    }))
+    runs.write_env_file(rd.screen_env, records.check_contract('screen.env', {
         **common,
         "AF3_MODULE": s.fold.af3_module,
         "AF3_EXEC": s.fold.af3_exec,
@@ -305,7 +305,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "SCREEN_LEDGER": str(rd.screen_ledger_path),
         "SCREEN_TOP": screen_top,
         "HAVE_DESIGN": design,
-    })
+    }))
 
 
 def build_job_specs(rd: runs.RunDir, plan: Plan, s: Settings, *, jobs_dir: Path,

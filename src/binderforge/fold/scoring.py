@@ -186,3 +186,46 @@ def to_fasta_records(scores: pd.DataFrame, top: int | None = None):
         out.append(seqio.Record(id=str(r.candidate_id), description=" ".join(bits),
                                 sequence=str(r.sequence)))
     return out
+
+
+#: What a downstream reader of scores.csv may rely on. Checked by hand, not
+#: with a dataframe-schema library: a new dependency on a login node to check
+#: a handful of columns is a poor trade (see the plan's Phase 6 notes).
+SCORES_REQUIRED = ("candidate_id", "sequence", "source", "n_samples")
+#: AF3 bounds these to [0, 1]; ranking_score is not bounded (clashes subtract).
+SCORES_UNIT_INTERVAL = ("iptm", "ptm", "interface_iptm")
+#: Metrics where a SMALLER value is better: a predicted error, in angstroms.
+#: `rank` sorts every key descending, so sorting by one of these puts the
+#: worst candidates first -- a pre-existing defect, recorded in the plan for
+#: Phase 9 (it changes what a reported ranking means). Until then the
+#: ordering check below does not pretend such a table is correctly ranked.
+SCORES_LOWER_IS_BETTER = ("min_pae_interface", "pae_interface", "min_pae")
+
+
+def check_scores(df: pd.DataFrame, *, sort_by: str) -> None:
+    """Raise ValueError unless ``df`` is a scores.csv readers can rely on.
+
+    An empty table is valid: every candidate failing is a result, recorded in
+    failures.csv, not a malformed scores file.
+    """
+    if df.empty:
+        return
+    missing = [c for c in (*SCORES_REQUIRED, sort_by) if c not in df.columns]
+    if missing:
+        raise ValueError(f"scores.csv would lack {missing}")
+    if df["candidate_id"].duplicated().any():
+        raise ValueError("scores.csv would have more than one row for a candidate; "
+                         "it must hold each candidate's best sample once")
+    bad = set(df["source"]) - {"design", "byo"}
+    if bad:
+        raise ValueError(f"scores.csv has unknown source(s) {sorted(bad)}")
+    for col in SCORES_UNIT_INTERVAL:
+        if col in df.columns:
+            vals = pd.to_numeric(df[col], errors="coerce").dropna()
+            if not vals.between(0, 1).all():
+                raise ValueError(f"scores.csv {col} outside [0, 1]")
+    if sort_by not in SCORES_LOWER_IS_BETTER:
+        key = pd.to_numeric(df[sort_by], errors="coerce").dropna()
+        if not key.is_monotonic_decreasing:
+            raise ValueError(f"scores.csv is not ranked by {sort_by}")
+

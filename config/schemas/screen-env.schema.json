@@ -1,0 +1,281 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "AF3_MODULE": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Af3 Module"
+    },
+    "AF3_EXEC": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Af3 Exec"
+    },
+    "FOLD_SIF": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Fold Sif"
+    },
+    "AF3_MODEL_DIR": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Af3 Model Dir"
+    },
+    "AF3_DB_DIR": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Af3 Db Dir"
+    },
+    "BINDERFORGE_RUN_ID": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Run Id"
+    },
+    "BINDERFORGE_RUN_DIR": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Run Dir"
+    },
+    "BINDERFORGE_TARGET_JSON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Target Json"
+    },
+    "BINDERFORGE_PYTHON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Binderforge Python"
+    },
+    "BF_PROVIDER": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Bf Provider"
+    },
+    "BF_SRUN": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Bf Srun"
+    },
+    "CANDIDATES_DIR": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Candidates Dir"
+    },
+    "SCREEN_LEDGER": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Screen Ledger"
+    },
+    "SCREEN_TOP": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Screen Top"
+    },
+    "HAVE_DESIGN": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Have Design"
+    }
+  },
+  "required": [
+    "AF3_MODULE",
+    "AF3_EXEC",
+    "FOLD_SIF",
+    "AF3_MODEL_DIR",
+    "AF3_DB_DIR",
+    "BINDERFORGE_RUN_ID",
+    "BINDERFORGE_RUN_DIR",
+    "BINDERFORGE_TARGET_JSON",
+    "BINDERFORGE_PYTHON",
+    "BF_PROVIDER",
+    "BF_SRUN",
+    "CANDIDATES_DIR",
+    "SCREEN_LEDGER",
+    "SCREEN_TOP",
+    "HAVE_DESIGN"
+  ],
+  "title": "ScreenEnv",
+  "type": "object",
+  "$id": "https://github.com/seanyu941/binderforge/config/schemas/screen-env.schema.json",
+  "description": "binderforge run record. Generated from src/binderforge/records.py; do not edit by hand."
+}
