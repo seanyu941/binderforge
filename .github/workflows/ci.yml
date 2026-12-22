@@ -43,6 +43,12 @@ jobs:
       - name: Lint
         run: ruff check src tests
 
+      # uv.lock is the core environment's resolution. A pyproject.toml edit
+      # that is not re-locked would leave the published image built from a
+      # lock that no longer matches what the package declares.
+      - name: uv.lock matches pyproject.toml
+        run: uv lock --check
+
       # The execute bit is the reason this step exists at all: it is a property
       # of the index, so only a fresh clone can tell you the truth about it.
       - name: Job scripts are executable in the index

@@ -201,10 +201,12 @@ class RunDir:
         return json.loads(self.manifest_path.read_text())
 
     def update_manifest(self, **changes) -> dict:
+        from binderforge.manifest import validate
+
         m = self.read_manifest()
         m.update(changes)
         m["updated_at"] = _now()
-        write_json_atomic(self.manifest_path, m)
+        write_json_atomic(self.manifest_path, validate(m))
         return m
 
     # -- stage status -----------------------------------------------------

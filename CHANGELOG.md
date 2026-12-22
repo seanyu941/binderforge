@@ -138,6 +138,17 @@ default, a moved path, a new required step — not every commit.
   before its trap could run. `BINDERFORGE_CLUSTER_SRUN=false` turns it off; a
   run queued before this keeps the old behaviour.
 
+- **Every run records what produced it.** `manifest.json` gains
+  `schema_version` (1) and a `provenance` block: the binderforge version, the
+  git commit and whether the tree had uncommitted changes, the Python and core
+  package versions actually imported, the image, and the sha256 of `uv.lock`.
+  The manifest is validated against a model on every write;
+  `config/schemas/manifest.schema.json` is generated from it.
+- **`uv.lock`**: the core environment's lockfile. The core image installs from
+  it, hash-checked, instead of whatever PyPI served on the day; CI fails if it
+  falls out of step with `pyproject.toml`. Images record the commit they were
+  built from.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version

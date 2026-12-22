@@ -53,6 +53,20 @@ Before opening a pull request:
 ./verify_layout.sh
 ```
 
+## Changing a dependency
+
+`uv.lock` is the core environment's exact resolution: the published core image
+installs from it, hash-checked, and every run's manifest records its digest.
+After editing dependencies in `pyproject.toml`, re-lock with the `uv` pinned in
+the `dev` extra and commit both files:
+
+```bash
+pip install -e '.[dev]'
+uv lock
+```
+
+CI runs `uv lock --check` and fails if the two disagree.
+
 ## Running the pipeline without AlphaFold 3
 
 `tests/stubs/af3/run_alphafold.py` stands in for AF3. It predicts nothing, but

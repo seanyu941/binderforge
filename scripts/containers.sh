@@ -212,6 +212,7 @@ build() {
         --tag "$(image_tag "$name")" \
         --tag "binderforge-${name}:latest" \
         --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" \
+        --build-arg "BINDERFORGE_GIT_COMMIT=$(git rev-parse HEAD)" \
         .
     echo "[containers] built $(image_tag "$name")"
 }
