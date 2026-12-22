@@ -7,7 +7,7 @@ issue is drafted for it below; it is **not** filed and **not** fixed here.
 
 Measured on Windows 11 Home 10.0.26300, Python 3.13 (anaconda3), Git Bash
 (`bash` on `PATH`), developer mode **off**, NTFS, repo on
-`C:\Users\seany\OneDrive\Desktop\binderforge` — i.e. inside the real home
+`C:\Users\<user>\OneDrive\Desktop\binderforge` — i.e. inside the real home
 directory. Branch `claude/phase-1-test-triage` at `f11df61`.
 
 ---
@@ -82,7 +82,7 @@ bash: line 1: C:UsersseanyAppDataLocalTempbf_probe.env: No such file or director
 ```
 $ python -c "import os,pathlib; os.environ['HOME']=r'C:\Temp\fakehome'
 print(pathlib.Path.home())"
-C:\Users\seany
+C:\Users\<user>
 ```
 
 ### Capability each artefact class needs, named
@@ -99,7 +99,7 @@ C:\Users\seany
 - **`posix-home` (9)** — *`HOME`-honouring `expanduser()`*, i.e. POSIX
   `Path.home()` semantics. Three of the nine additionally need *a temporary
   directory that is not inside the user's home*: `tmp_path` here is
-  `C:\Users\seany\AppData\Local\Temp\...`, which is under the real home, so
+  `C:\Users\<user>\AppData\Local\Temp\...`, which is under the real home, so
   `preflight.check_home_storage()` legitimately flags fixtures the test
   intended to place outside home. On Linux `/tmp` is outside `$HOME` and the
   same code is silent.
@@ -198,7 +198,7 @@ Evidence: `logs/bforge-*.err` for every stage reads
 | 35 | `test_non_executable_script_still_runs` | posix-modebits | `assert not True where True = os.access(..., os.X_OK)` — `X_OK` is unconditionally true on Windows |
 | 86 | `test_preflight_warns_but_does_not_block_on_lost_exec_bit` | posix-modebits | `assert []` "should mention it" — `chmod(0o644)` left the file executable, so preflight correctly found nothing |
 | 124 | `test_shipped_scripts_are_executable_in_the_repo` | **real defect** | all 8 `jobs/*.sbatch` lack `S_IXUSR`. See §4 |
-| 157 | `test_contracts_record_the_submitting_interpreter` | posix-pathsyntax | `'C:\\Users\\seany\\anaconda3\\python.exe'.startswith('/')` is false |
+| 157 | `test_contracts_record_the_submitting_interpreter` | posix-pathsyntax | `'C:\\Users\\<user>\\anaconda3\\python.exe'.startswith('/')` is false |
 | 205 | `test_bf_core_python_uses_the_recorded_interpreter` | shell-path | `'PICKED=\n'`; stderr shows `C:Usersseany...jobs_common.sh: No such file` |
 | 212 | `test_bf_core_python_ignores_a_shadowing_python_on_path` | privilege | `OSError [WinError 1314]` at `(fake_bin/"python").symlink_to(shadow)` (`:219`) |
 | 239 | `test_missing_binderforge_gives_an_actionable_error` | shell-path | `assert 127 == 69`; same stderr |
@@ -251,14 +251,14 @@ The 19 `shell-path` rows all carry the identical stderr, emitted by `_sh()`
 |---|---|---|---|
 | 231 | `test_bf_fail_does_not_treat_the_message_as_an_exit_code` | shell-path | `assert 127 == 70` at `:243`; stderr `C:Usersseany...jobs_common.sh: No such file`, `bf_fail: command not found`. Previously cited as an assertion failure — **not** one. Under a POSIX path `bf_fail design "77 things went wrong"` exits 70 and records the message (§2) |
 | 287 | `test_large_pip_cache_in_home_is_flagged` | posix-home | `assert False` at `:293`; `_fake_home` set `HOME`, `Path.home()` ignored it, the 3 GB fixture is not under the real home's `.cache/pip` |
-| 306 | `test_pip_cache_outside_home_is_ignored` | posix-home | `assert not True` at `:313`; `tmp_path.parent / "scratch-cache"` is *inside* `C:\Users\seany`, so preflight correctly flags it. Needs a temp dir outside home |
+| 306 | `test_pip_cache_outside_home_is_ignored` | posix-home | `assert not True` at `:313`; `tmp_path.parent / "scratch-cache"` is *inside* `C:\Users\<user>`, so preflight correctly flags it. Needs a temp dir outside home |
 | 317 | `test_large_hf_cache_in_home_is_flagged` | posix-home | `assert False` at `:323`; same `HOME` no-op |
 | 351 | `test_usage_does_not_follow_symlinks_out_of_home` | privilege | `OSError [WinError 1314]` at `:360` `symlink_to` |
 | 376 | `test_working_outside_home_is_not_mentioned` | posix-home | `assert not True` at `:383`; `monkeypatch.chdir(other)` where `other` is under the real home |
 | 387 | `test_conda_env_report_includes_a_file_count` | posix-home | `StopIteration` at `:395`; no `.conda/envs` problem because the fake home is not home |
 | 403 | `test_real_conda_envs_dir_is_flagged` | posix-home | `StopIteration` at `:410`; same |
 | 416 | `test_symlinked_conda_envs_is_fine` | privilege | `OSError [WinError 1314]` at `:423` |
-| 427 | `test_clean_home_produces_nothing` | posix-home | `assert [Problem(...)] == []` at `:431`; the one `Problem` is "you are working inside your home directory (C:\Users\seany\OneDrive\Desktop\binderforge)" — true, because the repo lives under the real home and `HOME` was not redirected. Previously cited as an assertion failure; it is an artefact, and a correct product judgement besides |
+| 427 | `test_clean_home_produces_nothing` | posix-home | `assert [Problem(...)] == []` at `:431`; the one `Problem` is "you are working inside your home directory (C:\Users\<user>\OneDrive\Desktop\binderforge)" — true, because the repo lives under the real home and `HOME` was not redirected. Previously cited as an assertion failure; it is an artefact, and a correct product judgement besides |
 | 558 | `test_symlinked_root_is_resolved_before_comparing` | privilege | `OSError [WinError 1314]`: `'/proc' -> ...\home\project` |
 | 631 | `test_hf_fix_names_the_real_destination` | posix-home | `StopIteration` at `:638` |
 | 645 | `test_hf_fix_degrades_without_a_destination` | posix-home | `StopIteration` at `:650` |
