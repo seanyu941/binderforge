@@ -33,18 +33,32 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/binderforge
 
-# Dependency metadata first, so editing source does not invalidate the layer
-# that resolved and downloaded the dependencies.
 COPY pyproject.toml README.md LICENSE NOTICE ./
 COPY src ./src
+# The site profiles. settings.py finds them relative to its own file
+# (CONFIG_DIR = <settings.py>/../../../config), which holds only in a checkout.
+COPY config ./config
 
+# EDITABLE, deliberately. A plain `pip install .` puts settings.py in
+# site-packages, where that relative path points at /usr/local/lib/python3.12
+# and finds no profiles: an explicit BINDERFORGE_SITE then raises, and with none
+# set default_site() quietly returns None, so the image would run with NO site
+# profile and say nothing. CI's first build of this image did exactly that. An
+# editable install keeps settings.py in this checkout, which is also how the
+# repository documents installing it. (Shipping config/ as package data is the
+# general fix, for any non-editable install; see the plan's Phase 10.)
+#
 # parquet is an extra rather than a hard dependency because of a glibc problem
 # on RHEL 8 login nodes (see pyproject.toml). Inside this image that problem
 # cannot arise -- the base is Debian and the wheel links against its libstdc++
 # -- so the image installs it and the ledgers get their fast path.
+#
+# The last line fails the BUILD if the profiles cannot be found, rather than
+# leaving it to a run.
 RUN python -m pip install --upgrade pip \
- && python -m pip install '.[parquet]' \
- && python -c "import binderforge, pandas, pyarrow, Bio, typer, pydantic; print(binderforge.__name__, 'ok')"
+ && python -m pip install -e '.[parquet]' \
+ && python -c "import binderforge, pandas, pyarrow, Bio, typer, pydantic; print(binderforge.__name__, 'ok')" \
+ && python -c "from binderforge.settings import load_site_profile as f; p, _ = f('generic-slurm'); assert p, 'no site profiles found'; print('profiles ok:', p)"
 
 # The job layer and the stage scripts are not installed by pip: jobs/_common.sh
 # derives BF_REPO from its own location, so the checkout must be present as a
@@ -52,7 +66,6 @@ RUN python -m pip install --upgrade pip \
 # inside the image with no environment variable pointing at it. COPY preserves
 # the mode bits git recorded, so the stage scripts keep their execute bit.
 COPY jobs ./jobs
-COPY config ./config
 COPY verify_layout.sh ./
 
 # A non-root uid matters for Kubernetes (Phase 5b), where the kubelet honours

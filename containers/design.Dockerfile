@@ -108,9 +108,18 @@ RUN pip install abnumber biopython pandas typer \
 # binderforge itself, so `python -m binderforge.design.worker` resolves without
 # PYTHONPATH. --no-deps: every dependency is already here, and letting pip
 # resolve them again risks pulling a different torch over the one just built.
-COPY pyproject.toml README.md LICENSE NOTICE ./binderforge/
-COPY src ./binderforge/src
-RUN pip install --no-deps ./binderforge
+#
+# Editable, with config/ beside it, for the reason given in core.Dockerfile: a
+# plain install puts settings.py in site-packages, where it finds no site
+# profiles and default_site() silently returns None. (Under Apptainer the job
+# layer sets PYTHONPATH to the bind-mounted checkout, which hides this; the
+# image should not depend on that.)
+WORKDIR /opt/binderforge
+COPY pyproject.toml README.md LICENSE NOTICE ./
+COPY src ./src
+COPY config ./config
+RUN pip install --no-deps -e . \
+ && python -c "from binderforge.settings import load_site_profile as f; p, _ = f('generic-slurm'); assert p, 'no site profiles found'; print('profiles ok:', p)"
 
 # Settings the design engine needs at run time, and the reasons they are set
 # are in docs/vendoring.md: deterministic cuBLAS workspaces, the flash-attn

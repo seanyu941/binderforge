@@ -107,15 +107,39 @@ jobs:
       # worse than no image: it fails in a queued job instead of here.
       - name: Smoke test
         if: github.event_name != 'push'
+        env:
+          IMG: ${{ steps.tags.outputs.sha }}
         run: |
-          docker run --rm "${{ steps.tags.outputs.sha }}" --help
-          docker run --rm --entrypoint python "${{ steps.tags.outputs.sha }}" \
+          docker run --rm "$IMG" --help
+          docker run --rm --entrypoint python "$IMG" \
             -c "import binderforge, pyarrow, pandas, Bio, pydantic; print('imports ok')"
-          # doctor exits non-zero when a site is unreachable, which is the
-          # expected state in a container with no cluster; the assertion is
-          # that it RUNS and names the generic profile, not that it passes.
-          docker run --rm -e BINDERFORGE_SITE=generic-slurm \
-            "${{ steps.tags.outputs.sha }}" doctor || true
+
+          # The site profiles must resolve inside the image, both by name and
+          # by default. The first build of this image could find neither, and
+          # with no BINDERFORGE_SITE it said nothing: default_site() returned
+          # None and the run would have had no profile at all.
+          docker run --rm --entrypoint python "$IMG" -c "
+          from binderforge.settings import default_site, load_site_profile
+          assert default_site(), 'config/default-site not found in the image'
+          for name in ('generic-slurm', default_site()):
+              path, _ = load_site_profile(name)
+              assert path, f'{name}: no profile found'
+              print('profile ok:', name, path)
+          "
+
+          # doctor exits non-zero in a container with no cluster, which is
+          # expected; a Python traceback is not. The first version of this step
+          # ended in `|| true` and so passed while doctor crashed -- the exit
+          # code is allowed to be non-zero, the output is not allowed to be a
+          # crash.
+          rc=0
+          out=$(docker run --rm -e BINDERFORGE_SITE=generic-slurm "$IMG" doctor 2>&1) || rc=$?
+          echo "$out"
+          if grep -q "Traceback" <<<"$out"; then
+            echo "::error::binderforge doctor crashed inside the image (exit $rc)"
+            exit 1
+          fi
+          echo "doctor ran to completion (exit $rc; non-zero is expected with no cluster)"
 
       - name: Published digest
         if: github.event_name == 'push'

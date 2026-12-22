@@ -729,6 +729,19 @@ its acceptance -- the pilot on Bouchet, unchanged -- needs a GPU node.
   /app/run_alphafold.py`: no bind for the model or database directories, and a
   path that AF3's own Dockerfile does not use (`COPY . /app/alphafold`). Both
   now point at the `container` provider.
+- **Found by CI's first build: a non-editable install finds no site
+  profiles, and with none named it says nothing.** `settings.CONFIG_DIR` is
+  `Path(__file__).parents[2] / "config"`, which holds only in a checkout. After
+  `pip install .` it points into the interpreter's `lib/`; an explicit
+  `BINDERFORGE_SITE` then raises, and `default_site()` silently returns
+  `None`, so a run gets *no* profile -- Bouchet's partitions and hints gone --
+  with no error. Reproduced locally in a fresh venv. The images now install
+  editable (as the repo documents) and **fail the build** if a profile cannot
+  be loaded; the smoke test, which ended `doctor || true` and so passed while
+  `doctor` crashed, now fails on a traceback and asserts both profiles
+  resolve. **Pre-existing for any non-editable install; Phase 10 owns the
+  general fix** -- ship `config/` as package data, and make a missing
+  `CONFIG_DIR` an error rather than "no default".
 
 - The vendored engine's docstring names `jobs/03_design_modal.sh`, so the patch
   series was regenerated; `vendor.sh --check` passes. **The builder that
