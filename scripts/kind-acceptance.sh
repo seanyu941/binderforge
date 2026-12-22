@@ -267,16 +267,22 @@ SH
 wait_job check 300
 kubectl -n "$NS" logs job/check
 
-# The eviction happened as intended: the victim pod failed with the
-# DisruptionTarget condition, and the fold Job made a replacement for it, so
-# the fold array ran three pods for two tasks.
-reason=$(kubectl -n "$NS" get pod "$victim" \
-    -o jsonpath='{.status.conditions[?(@.type=="DisruptionTarget")].reason}')
-log "victim $victim DisruptionTarget reason: ${reason:-<none>}"
-[[ -n "$reason" ]] || { log "the evicted pod has no DisruptionTarget condition"; false; }
-fold_pods=$(kubectl -n "$NS" get pods -l binderforge.io/stage=fold-array --no-headers | wc -l)
-log "fold pods: $fold_pods (two tasks, one replaced)"
-(( fold_pods == 3 )) || { log "expected 3 fold pods, saw $fold_pods"; false; }
+# The eviction happened, and the index was redone by a replacement. Eviction
+# DELETES the pod once it has terminated, so the victim itself cannot be
+# inspected afterwards (the first version of this check assumed it would
+# linger, Failed, with its DisruptionTarget condition -- it does not). What is
+# observable: the victim is gone, and its index was completed by a different
+# pod. That the stage saw the SIGTERM is already asserted above, from the
+# interruption it recorded.
+if kubectl -n "$NS" get pod "$victim" >/dev/null 2>&1; then
+    log "the evicted pod $victim still exists"; false
+fi
+index=$(sed -E 's/^.*-([0-9]+)-[a-z0-9]+$/\1/' <<< "$victim")
+redone=$(kubectl -n "$NS" get pods -l "binderforge.io/stage=fold-array,batch.kubernetes.io/job-completion-index=$index" \
+    --field-selector=status.phase=Succeeded -o jsonpath='{.items[*].metadata.name}')
+log "fold index $index: evicted $victim, completed by ${redone:-nothing}"
+[[ -n "$redone" && "$redone" != *"$victim"* ]] \
+    || { log "index $index was not completed by a replacement pod"; false; }
 
 # The controller, and nothing else, must have released the three Jobs that
 # were created suspended (prepare, fold, score), and cancelled none. Without
