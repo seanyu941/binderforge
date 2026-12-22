@@ -29,6 +29,8 @@ required=(
   src/binderforge/preflight.py src/binderforge/units.py
   src/binderforge/schedulers/__init__.py src/binderforge/schedulers/protocol.py
   src/binderforge/schedulers/slurm_sched.py src/binderforge/schedulers/local_sched.py
+  src/binderforge/schedulers/k8s_sched.py src/binderforge/schedulers/k8s_controller.py
+  docs/kubernetes.md deploy/kubernetes/kustomization.yaml scripts/kind-acceptance.sh
   src/binderforge/targets/__init__.py src/binderforge/targets/aliases.py
   src/binderforge/targets/rcsb_client.py src/binderforge/targets/resolver.py
   src/binderforge/design/__init__.py src/binderforge/design/scaffold.py

@@ -102,7 +102,14 @@ RUN SITE="$(python -c 'import site; print(site.getsitepackages()[0])')" \
       "transformer-engine[core-cu12,pytorch]==${TRANSFORMER_ENGINE_VERSION}" \
       "xformers==${XFORMERS_VERSION}"
 
-RUN pip install abnumber biopython pandas typer \
+# pydantic: binderforge.settings imports it at module level, and binderforge
+# is installed below with --no-deps, so nothing else would bring it in. The
+# design worker itself does not need it -- but the profile check at the end of
+# this file does, and so does any stage pod on Kubernetes that reads settings.
+# The first version of this file did not install it. Whether some transitive
+# dependency happened to is unknown -- this image is not built in CI -- and a
+# direct dependency should not rest on that.
+RUN pip install abnumber biopython pandas typer "pydantic>=2.7" \
  && pip install "esm@git+https://github.com/Biohub/esm.git@${ESM_COMMIT}"
 
 # binderforge itself, so `python -m binderforge.design.worker` resolves without

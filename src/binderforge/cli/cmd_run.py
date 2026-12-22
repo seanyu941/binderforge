@@ -23,7 +23,7 @@ def run(
     design_on: str = typer.Option(None, "--design-on",
                                   help="slurm | modal. Only stage 3 can use Modal."),
     scheduler: str = typer.Option(
-        None, help="slurm | local | auto. Default: BINDERFORGE_CLUSTER_SCHEDULER, "
+        None, help="slurm | local | kubernetes | auto. Default: BINDERFORGE_CLUSTER_SCHEDULER, "
                    "then the site profile, then auto."),
     stop_after: str = typer.Option(None, help="Stop after this stage, e.g. triage."),
     apo: bool = typer.Option(False, help="Also fold the target alone."),

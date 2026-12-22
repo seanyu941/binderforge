@@ -28,7 +28,8 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from tests._platform import requires_posix_paths, requires_posix_shell, sh_path
+
+from _platform import requires_posix_paths, requires_posix_shell, sh_path
 
 pytestmark = [pytest.mark.unit, requires_posix_shell]
 

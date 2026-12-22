@@ -543,7 +543,13 @@ def check_layout(s: Settings, jobs_dir: Path | None) -> list[Problem]:
 
 
 def check_scheduler(s: Settings, scheduler) -> list[Problem]:
-    return [Problem(p, "see the message above", fatal="not found" in p or "account" in p)
+    # Slurm's preflight mixes warnings with failures and marks neither, so its
+    # failures are recognised by wording. A backend whose every finding means
+    # the run cannot work says so with `preflight_is_fatal` instead, rather
+    # than phrasing its messages to match these substrings.
+    every_one_fatal = getattr(scheduler, "preflight_is_fatal", False)
+    return [Problem(p, "see the message above",
+                    fatal=every_one_fatal or "not found" in p or "account" in p)
             for p in scheduler.preflight()]
 
 

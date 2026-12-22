@@ -238,7 +238,9 @@ class SlurmResources:
 @dataclass(frozen=True)
 class Cluster:
     """Scheduler-wide settings, not per-stage."""
-    # auto | slurm | local. auto picks slurm when sbatch is on PATH. Every CLI
+    # auto | slurm | local | kubernetes. auto picks slurm when sbatch is on
+    # PATH, else local -- never kubernetes, which must be asked for: a pod is
+    # not evidence that the user wants jobs created in its namespace. Every CLI
     # command resolves --scheduler, then this; it used to be bypassed by `run`.
     scheduler: str = "auto"
     # How jobs get their software: "path" (already on PATH, the neutral
@@ -330,6 +332,48 @@ class ModalBackend:
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> ModalBackend:
         return _from_env(cls, "MODAL", profile, **kw)
+
+
+@dataclass(frozen=True)
+class KubernetesBackend:
+    """Where and how jobs run under ``--scheduler kubernetes``.
+
+    Each stage becomes a Kubernetes Job -- an Indexed Job for an array -- in
+    ``namespace``, created suspended when it has dependencies. The controller
+    (``python -m binderforge.schedulers.k8s_controller``, deployed from
+    ``deploy/kubernetes/binderforge.yaml``) releases each one when its
+    dependencies are met. See docs/kubernetes.md.
+
+    Submit from INSIDE the cluster, in a pod that mounts the same volume: the
+    run directory is written before anything is queued, so it has to be on the
+    volume every stage will mount, at the same path.
+    """
+    # Empty: the pod's own namespace when submitting in-cluster.
+    namespace: str = ""
+    # The image every stage runs in unless the two below say otherwise. It must
+    # hold the job layer (jobs/) and binderforge's core environment, because a
+    # stage script runs inside it with no host to fall back on. The core image
+    # from containers/core.Dockerfile does; design and fold do not yet.
+    image: str = ""
+    design_image: str = ""   # empty: image
+    fold_image: str = ""     # empty: image -- stages 1, 2 and 6, which run AF3
+    image_pull_policy: str = "IfNotPresent"
+    # The shared volume. ReadWriteMany on a multi-node cluster; on a single
+    # node (kind) ReadWriteOnce works, since that limit is per node.
+    pvc: str = "binderforge-data"
+    # Where the volume is mounted in every pod. paths.root must be inside it.
+    mount_path: str = "/data"
+    # Where the image keeps jobs/. A stage script is found here by basename,
+    # which the repository's no-shared-basenames rule makes unambiguous.
+    jobs_dir: str = "/opt/binderforge/jobs"
+    # Empty: in-cluster (https://kubernetes.default.svc, service-account token).
+    # Set it to use `kubectl proxy` from outside, e.g. http://127.0.0.1:8001.
+    api_url: str = ""
+    poll_seconds: int = 5    # how often the controller looks
+
+    @classmethod
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> KubernetesBackend:
+        return _from_env(cls, "KUBERNETES", profile, **kw)
 
 
 @dataclass(frozen=True)
@@ -427,7 +471,7 @@ def default_site() -> str | None:
     except OSError:
         return None
     return next((x.strip() for x in lines if x.strip() and not x.startswith("#")), None)
-_SECTIONS = ("paths", "cluster", "design", "modal", "fold", "triage")
+_SECTIONS = ("paths", "cluster", "design", "modal", "kubernetes", "fold", "triage")
 
 
 def site_profile_path(choice: str | None = None) -> Path | None:
@@ -478,6 +522,7 @@ class Settings:
     cluster: Cluster = field(default_factory=Cluster)
     design: DesignStage = field(default_factory=DesignStage)
     modal: ModalBackend = field(default_factory=ModalBackend)
+    kubernetes: KubernetesBackend = field(default_factory=KubernetesBackend)
     fold: FoldStage = field(default_factory=FoldStage)
     triage: Triage = field(default_factory=Triage)
     site: Site = field(default_factory=Site)
@@ -499,6 +544,7 @@ class Settings:
             cluster=Cluster.from_env(prof.get("cluster")),
             design=DesignStage.from_env(prof.get("design")),
             modal=ModalBackend.from_env(prof.get("modal")),
+            kubernetes=KubernetesBackend.from_env(prof.get("kubernetes")),
             fold=FoldStage.from_env(prof.get("fold")),
             triage=Triage.from_env(prof.get("triage")),
             site=site_info,

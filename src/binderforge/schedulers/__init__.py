@@ -1,7 +1,7 @@
 """Compute schedulers.
 
-``get_scheduler("slurm" | "local")`` returns something satisfying the
-``Scheduler`` protocol. Modal is deliberately *not* a scheduler: it cannot
+``get_scheduler("slurm" | "local" | "kubernetes")`` returns something
+satisfying the ``Scheduler`` protocol. Modal is deliberately *not* a scheduler: it cannot
 express ``afterok`` dependencies, and AF3 cannot run there at all (licensed
 weights, ~630GB databases staged on the cluster). Instead the design stage
 gets a Modal-flavoured job script that a Slurm proxy job runs -- see
@@ -22,7 +22,7 @@ from binderforge.schedulers.protocol import (
     SubmittedJob,
 )
 
-SCHEDULERS = ("slurm", "local")
+SCHEDULERS = ("slurm", "local", "kubernetes")
 
 
 def get_scheduler(name: str, **kwargs) -> Scheduler:
@@ -35,11 +35,19 @@ def get_scheduler(name: str, **kwargs) -> Scheduler:
         from binderforge.schedulers.local_sched import LocalScheduler
 
         return LocalScheduler(**{k: v for k, v in kwargs.items() if k in ("runner", "echo")})
+    if key in ("kubernetes", "k8s"):
+        from binderforge.schedulers.k8s_sched import KubernetesScheduler
+
+        return KubernetesScheduler(**kwargs)
     raise UserError(f"unknown scheduler {name!r}. Choose from {SCHEDULERS}.")
 
 
 def detect_scheduler() -> str:
-    """On a cluster login node, prefer Slurm."""
+    """On a cluster login node, prefer Slurm.
+
+    Never Kubernetes: running inside a pod is not evidence that the user
+    wants Jobs created in its namespace, so that one is always asked for.
+    """
     return "slurm" if shutil.which("sbatch") else "local"
 
 

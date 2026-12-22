@@ -1,0 +1,42 @@
+# What binderforge may do in its namespace: manage its own Jobs, nothing else.
+#
+# One ServiceAccount, used by two kinds of pod: the controller, which lists and
+# patches Jobs, and the pod you submit runs from, which creates them. Stage
+# pods use neither -- they are created with automountServiceAccountToken: false
+# and never talk to the API.
+#
+# A Role, not a ClusterRole: binderforge has no business outside its namespace.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: binderforge
+  labels:
+    app.kubernetes.io/name: binderforge
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: binderforge
+  labels:
+    app.kubernetes.io/name: binderforge
+rules:
+  # create: submit.  get/list: status and the controller.  patch: release a
+  # suspended Job, or mark one cancelled.  No delete: cancelling keeps the
+  # record, so `status` can still say what happened.
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["create", "get", "list", "watch", "patch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: binderforge
+  labels:
+    app.kubernetes.io/name: binderforge
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: binderforge
+subjects:
+  - kind: ServiceAccount
+    name: binderforge

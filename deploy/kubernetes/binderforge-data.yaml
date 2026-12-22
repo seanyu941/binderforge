@@ -1,0 +1,21 @@
+# The shared volume every stage mounts. The run directory is written on it
+# before anything is queued, and every stage reads and writes it there.
+#
+# ReadWriteMany, because array tasks land on different nodes and all write to
+# the same run directory. That needs a storage class that supports it -- NFS,
+# CephFS, EFS, Filestore, Azure Files -- and the size depends entirely on your
+# screens. This file is an example: most clusters will replace it.
+#
+# On a single-node cluster (kind) ReadWriteOnce is enough, because that limit
+# is per node, not per pod; the CI acceptance test uses that.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: binderforge-data
+  labels:
+    app.kubernetes.io/name: binderforge
+spec:
+  accessModes: ["ReadWriteMany"]
+  resources:
+    requests:
+      storage: 500Gi
