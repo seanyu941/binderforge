@@ -1,9 +1,10 @@
 # kubectl apply -k deploy/kubernetes -n <namespace>
 #
-# Pin the image by digest before applying. The controller must come from an
-# image that contains binderforge.schedulers.k8s_controller, and a tag such as
-# :main means a different image every time main moves. The Containers
-# workflow prints each published digest in its run summary.
+# The image is pinned by digest: a tag such as :main means a different image
+# every time main moves. This digest is the core image published from
+# c6af5ba (PR #16), the first to contain binderforge.schedulers.k8s_controller;
+# it was confirmed pullable anonymously and equal to :main at the time. To
+# move it, take the digest the Containers workflow prints in its run summary.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -13,6 +14,4 @@ resources:
 images:
   - name: binderforge-core
     newName: ghcr.io/seanyu941/binderforge-core
-    # Replace with the digest from the Containers workflow, e.g.
-    #   digest: sha256:...
-    newTag: main
+    digest: sha256:f097d70185b7e35d6b671400eda6eeac06419e4c27de5a793f1c5221ddc928dc

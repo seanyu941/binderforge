@@ -78,10 +78,10 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: $NS
 resources: [base]
-images:
-  - name: ghcr.io/seanyu941/binderforge-core
-    newName: ${IMAGE%%:*}
-    newTag: ${IMAGE##*:}
+# The image is set by a JSON patch on the container, not kustomize's images
+# transformer: the base pins a digest, and retargeting that with newTag can
+# keep the digest (name:tag@sha256:...), which a never-pulled local image
+# would never match.
 patches:
   - target: {kind: PersistentVolumeClaim, name: binderforge-data}
     patch: |-
@@ -89,6 +89,7 @@ patches:
       - {op: replace, path: /spec/resources/requests/storage, value: 1Gi}
   - target: {kind: Deployment, name: binderforge-controller}
     patch: |-
+      - {op: replace, path: /spec/template/spec/containers/0/image, value: "$IMAGE"}
       - {op: add, path: /spec/template/spec/containers/0/imagePullPolicy, value: Never}
       - {op: replace, path: /spec/template/spec/containers/0/env/0/value, value: "2"}
 EOF
