@@ -127,6 +127,11 @@ default, a moved path, a new required step — not every commit.
   the site's default). On Kubernetes, evicted pods are replaced rather than
   counted as failures. See `docs/hpc.md`.
 
+- **The local scheduler runs an array's tasks concurrently**, by what they
+  need: one per visible GPU for a GPU stage, each pinned with
+  `CUDA_VISIBLE_DEVICES`; up to `min(cpu_count, 4)` for a CPU stage; never
+  more than the array's own cap. No GPU means one at a time, as before.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version

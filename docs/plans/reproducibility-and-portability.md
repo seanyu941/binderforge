@@ -837,6 +837,23 @@ neither image has been built, which needs a GPU node.
   dead attempt wrote no confidences, so nothing is lost or doubled; the kind
   test exercises exactly this.
 
+**Executed, part 5b.4 (concurrent local scheduler).**
+
+- **The plan's bound was wrong, and was not built as written.** It said
+  `min(cpu_count, 4)`. But every array in this pipeline is a GPU stage
+  (design, fold), so on a one-GPU workstation that bound would run four
+  AlphaFold processes on one GPU and exhaust its memory. Built instead: a GPU
+  array runs one task per visible GPU (`CUDA_VISIBLE_DEVICES` first, then
+  `nvidia-smi`), each pinned to its own; a CPU array runs up to
+  `min(cpu_count, 4)`; the array's own `%M` cap always applies; no GPU means
+  one at a time, which is exactly the old behaviour.
+- **Jobs stay synchronous.** Stages run in order, so `afterok` needs no state
+  store; only tasks within an array overlap. Running independent stages
+  concurrently (design alongside MSA) would need one, and is not done.
+- Tested with a runner that measures overlap and records each task's GPU:
+  peak concurrency, no two tasks on one GPU, the cap honoured, results
+  reported in index order whatever order tasks ran in.
+
 ### Phase 6 — pin everything, record what ran
 - Capture a known-good design env to `env/locks/design-env.txt`, then pin:
   `esm` to a commit SHA, torch/CUDA/flash-attn as constraints.

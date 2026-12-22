@@ -7,18 +7,42 @@ cli/           formats. No logic.
 api/service    every operation, framework-free. dict in, dict out.
 pipeline       allocate, decide, write contracts, queue. "Python decides."
 stages         the graph as data, not control flow
-schedulers/    slurm | local. Arrays and dependencies.
+schedulers/    slurm | local | kubernetes. Arrays and dependencies.
 runs, ledger,  shared state: run dirs, .env contracts, identity
 ids, settings
 targets/       PDB id | FASTA | sequence | alias  ->  one Target
 design/        generation + triage         (only esmfold2.py imports torch)
-fold/          MSA, screening, scoring     (AF3 arrives as a cluster module)
+fold/          MSA, screening, scoring     (AF3 via a provider: module, PATH, image)
 jobs/NN_*.sh   "Bash obeys." One argument: a run directory.
 ```
 
 Arrows point downward only. `design/` and `fold/` never import each other;
 they meet at two files inside a run directory, and at runtime they execute
 concurrently -- design uses no alignment, so it does not wait for the MSA.
+
+## Schedulers
+
+The pipeline queues every stage at once, with dependencies, and never learns
+which backend it got. Each backend expresses an array and a dependency in its
+own terms:
+
+| | array | `afterok` / `afterany` | stopped task |
+|---|---|---|---|
+| **slurm** | `--array=0-N%M` | `--dependency` | requeued per the site's `JobRequeue`, or `cluster.requeue` |
+| **kubernetes** | an Indexed Job | Jobs created suspended; a stateless controller releases them ([kubernetes.md](kubernetes.md)) | evicted pods are replaced |
+| **local** | the tasks, concurrently (below) | stages run in order; a failed `afterok` cancels the rest | -- |
+
+**local** runs each job to completion before the next, so stages are in
+order and dependencies need no bookkeeping. Within an array, tasks run
+concurrently by what they need: a GPU array runs one task per visible GPU,
+each pinned with `CUDA_VISIBLE_DEVICES` (and one at a time where there is no
+GPU), a CPU array up to `min(cpu_count, 4)`, and never more than the array's
+own cap. Every array in this pipeline is a GPU stage, so a CPU-count bound
+would put several AlphaFold processes on one GPU.
+
+In every backend a task stopped by a signal records an interruption, not a
+failure, and `binderforge status` takes the verdict from the scheduler; see
+[hpc.md](hpc.md#preemption-and-requeue).
 
 ## The two seams
 
