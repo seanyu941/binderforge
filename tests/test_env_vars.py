@@ -8,13 +8,12 @@ correctly typed, in the right field -- for all of them, not a sample.
 """
 from __future__ import annotations
 
-import dataclasses
 import os
 from pathlib import Path
 
 import pytest
 
-from binderforge.settings import Settings, env_var_table
+from binderforge.settings import Settings, env_var_table, field_types
 
 pytestmark = pytest.mark.unit
 
@@ -28,9 +27,7 @@ def clean_env(monkeypatch):
             monkeypatch.delenv(k, raising=False)
 
 
-def _field_type(section: str, name: str) -> str:
-    cls = type(getattr(Settings(), section))
-    return next(f.type for f in dataclasses.fields(cls) if f.name == name)
+TYPES = field_types()
 
 
 def _sample(var: str, typ: str, default: str, tmp: Path) -> tuple[str, object]:
@@ -52,6 +49,7 @@ def _sample(var: str, typ: str, default: str, tmp: Path) -> tuple[str, object]:
 
 
 def test_the_table_is_the_surface_we_think_it_is():
+    assert set(TYPES) == {row[2] for row in TABLE}, "field_types() and the table disagree"
     names = [row[0] for row in TABLE]
     assert len(names) == len(set(names)), "two fields map to one variable"
     assert all(n.startswith("BINDERFORGE_") for n in names)
@@ -61,9 +59,8 @@ def test_the_table_is_the_surface_we_think_it_is():
 
 @pytest.mark.parametrize("var,default,where", TABLE, ids=[r[0] for r in TABLE])
 def test_every_variable_resolves(monkeypatch, tmp_path, var, default, where):
-    section, name = where.split(".")
-    raw, want = _sample(var, _field_type(section, name), default, tmp_path)
+    raw, want = _sample(var, TYPES[where], default, tmp_path)
     monkeypatch.setenv(var, raw)
-    got = getattr(getattr(Settings.load(), section), name)
+    got = Settings.load().get(where)
     assert got == want, f"{var}={raw!r} gave {where}={got!r}, wanted {want!r}"
     assert type(got) is type(want), f"{var}: {type(got).__name__} not {type(want).__name__}"

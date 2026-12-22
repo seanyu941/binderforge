@@ -503,6 +503,11 @@ class Settings:
             patch[name] = replace(current, **clean) if clean else current
         return replace(self, **patch)
 
+    def get(self, key: str) -> Any:
+        """The typed value of one setting by its ``section.field`` key."""
+        section, _, name = key.partition(".")
+        return getattr(getattr(self, section), name)
+
     def describe(self) -> dict:
         """Flat dict for manifests, ``doctor``, and a future settings endpoint."""
         out: dict[str, Any] = {"site.name": self.site.name,
@@ -522,6 +527,24 @@ def _jsonable(v: Any) -> Any:
     if isinstance(v, tuple):
         return list(v)
     return v
+
+
+def field_types() -> dict[str, str]:
+    """``{"section.field": "type"}`` for every env-overridable setting.
+
+    The keys are the third column of ``env_var_table()``. Public so that tools
+    and tests can reason about the surface without introspecting how the
+    sections happen to be implemented.
+    """
+    s = Settings()
+    out = {}
+    for f in fields(s):
+        if f.name == "site":
+            continue
+        for sf in fields(getattr(s, f.name)):
+            typ = sf.type
+            out[f"{f.name}.{sf.name}"] = typ if isinstance(typ, str) else typ.__name__
+    return out
 
 
 def env_var_table() -> list[tuple[str, str, str]]:
