@@ -173,7 +173,13 @@ def submit(
         "notes": request.notes,
         # What produced the run, not just what it was asked to do: the
         # commit, the environment as imported, the lockfile. See provenance.py.
-        "provenance": provenance.collect(Path(jobs_dir).resolve().parent),
+        "provenance": provenance.collect(
+            Path(jobs_dir).resolve().parent,
+            af3_model_dir=(settings.paths.af3_model_dir
+                           if any(plan.includes(x) for x in (Stage.FOLD, Stage.APO))
+                           else None),
+            cache=settings.paths.cache_dir / "weights-digests.json",
+        ),
     }
     runs.write_json_atomic(rd.manifest_path, manifest_schema.validate(manifest))
 

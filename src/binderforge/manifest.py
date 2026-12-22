@@ -12,10 +12,11 @@ places it is written (``pipeline.submit`` and ``RunDir.update_manifest``).
 outside Python that reads manifests; ``tests/test_provenance.py`` fails if the
 checked-in copy is stale.
 
-A manifest written before schema version 1 has no ``schema_version`` and is
-not validated: those runs exist, and updating one must not fail because it
-predates this. Bump ``SCHEMA_VERSION`` whenever a field is added, removed or
-changes meaning, and say what changed in CHANGELOG.md.
+A manifest of an older schema version -- or none, from before versioning --
+is not validated: those runs exist, and updating one must not fail because
+the schema has moved on since it was written. Bump ``SCHEMA_VERSION``
+whenever a field is added, removed or changes meaning, and say what changed
+in CHANGELOG.md.
 """
 from __future__ import annotations
 
@@ -24,7 +25,8 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 #: 1: first versioned manifest; adds ``provenance``.
-SCHEMA_VERSION = 1
+#: 2: ``provenance.weights`` -- the AF3 parameters a run used, by digest.
+SCHEMA_VERSION = 2
 
 
 class _Strict(BaseModel):
@@ -52,6 +54,13 @@ class Platform(_Strict):
     machine: str
 
 
+class Weights(_Strict):
+    file: str
+    bytes: int
+    digest: str
+    known_as: str | None
+
+
 class Provenance(_Strict):
     binderforge: Binderforge
     git: Git
@@ -60,6 +69,7 @@ class Provenance(_Strict):
     platform: Platform
     packages: dict[str, str]
     locks: dict[str, str]
+    weights: dict[str, Weights | None]
 
 
 class Manifest(_Strict):
@@ -84,11 +94,13 @@ class Manifest(_Strict):
 def validate(data: dict[str, Any]) -> dict[str, Any]:
     """Raise pydantic.ValidationError unless ``data`` is a valid manifest.
 
-    Pre-versioned manifests pass through untouched (see the module docstring).
-    Returns ``data`` itself, not a re-serialisation, so validating changes
-    nothing that is written.
+    Only a manifest of the CURRENT schema version is checked. An older one --
+    including the unversioned manifests from before schema version 1 -- was
+    valid when it was written and is left as it is, so updating an old run
+    cannot fail because the schema has moved on since. Returns ``data``
+    itself, not a re-serialisation, so validating changes nothing written.
     """
-    if "schema_version" not in data:
+    if data.get("schema_version") != SCHEMA_VERSION:
         return data
     Manifest.model_validate(data)
     return data

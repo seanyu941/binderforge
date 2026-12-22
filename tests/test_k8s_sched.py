@@ -566,7 +566,7 @@ def test_af3_stages_mount_the_databases_and_parameters_read_only(script):
 @pytest.mark.parametrize("script", ["03_design_array.sh", "05_prepare_screen.sh",
                                     "07_score.sh"])
 def test_no_other_stage_sees_the_af3_parameters(script):
-    """They are licensed to a named requester. A stage that does not run AF3
+    """Their terms forbid sharing them. A stage that does not run AF3
     has no reason to be able to read them."""
     pod = build_job(spec(script=script), template=AF3_TEMPLATE)["spec"]["template"]["spec"]
     assert [v["name"] for v in pod["volumes"]] == ["data"]

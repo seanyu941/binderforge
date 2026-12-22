@@ -590,11 +590,34 @@ def check_kubernetes(s: Settings, plan: Plan) -> list[Problem]:
     return out
 
 
+def check_af3_digest(s: Settings) -> list[Problem]:
+    """Warn when the parameters are not ones this site has listed.
+
+    A warning, never fatal: there is no published digest, two official
+    variants exist, and an empty config/weights.sha256 is the shipped state
+    -- in which case there is nothing to compare against and nothing is said.
+    """
+    known = weights.known_digests()
+    if not known or s.paths.af3_model_dir is None:
+        return []
+    found = weights.describe(s.paths.af3_model_dir,
+                             s.paths.cache_dir / "weights-digests.json", known)
+    if found is None or found["known_as"] is not None:
+        return []
+    return [Problem(
+        f"the AF3 parameters at {s.paths.af3_model_dir / found['file']} "
+        f"({found['digest']}) are not among those listed in config/weights.sha256.",
+        "if this copy is the one you meant to use, add its digest there "
+        "(sha256sum af3.bin); otherwise point BINDERFORGE_PATHS_AF3_MODEL_DIR at it.",
+        fatal=False,
+    )]
+
+
 def check_af3(s: Settings) -> list[Problem]:
     out: list[Problem] = []
     st = weights.locate(s.paths.af3_model_dir)
     if not st.present:
-        out.extend(Problem(p, "request weights at github.com/google-deepmind/alphafold3, "
+        out.extend(Problem(p, "see docs/installation.md section 3 for getting them, "
                               "then set BINDERFORGE_PATHS_AF3_MODEL_DIR") for p in st.problems)
     else:
         for p in st.problems:
@@ -754,6 +777,8 @@ def run(s: Settings, plan: Plan, scheduler=None,
             if not weights_needed and "af3.bin" in p.what:
                 continue
             problems.append(p)
+        if weights_needed:
+            problems += check_af3_digest(s)
     return problems
 
 

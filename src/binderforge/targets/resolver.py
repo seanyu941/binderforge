@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from binderforge import seqio
@@ -56,14 +57,27 @@ class Target:
     hotspots: tuple[str, ...] = ()
     n_entities: int | None = None
     description: str | None = None
+    # Where the sequence came from, and which version of it. Remote targets
+    # only: a FASTA or a literal sequence is its own record.
+    source_url: str | None = None
+    source_revision: str | None = None
+    source_revision_date: str | None = None
+    retrieved_at: str | None = None
 
     @property
     def length(self) -> int:
         return len(self.sequence)
 
+    @property
+    def crc64(self) -> str:
+        """UniProt's checksum of the sequence -- comparable with any UniProt
+        record. Derived, so it cannot disagree with the sequence it names."""
+        return seqio.crc64(self.sequence)
+
     def to_dict(self) -> dict:
         d = asdict(self)
         d["length"] = self.length
+        d["crc64"] = self.crc64
         d["residue_range"] = list(self.residue_range) if self.residue_range else None
         d["hotspots"] = list(self.hotspots)
         return d
@@ -72,6 +86,7 @@ class Target:
     def from_dict(cls, d: dict) -> Target:
         d = dict(d)
         d.pop("length", None)
+        d.pop("crc64", None)   # derived; recomputed from the sequence
         rr = d.get("residue_range")
         d["residue_range"] = tuple(rr) if rr else None
         d["hotspots"] = tuple(d.get("hotspots") or ())
@@ -215,6 +230,9 @@ def _from_entity(info: rcsb_client.EntityInfo, *, label: str,
         uniprot=info.uniprot, organism=info.organism,
         residue_range=info.residue_range, hotspots=hotspots,
         n_entities=info.n_entities, description=info.description,
+        source_url=info.source_url, source_revision=info.revision,
+        source_revision_date=info.revision_date,
+        retrieved_at=datetime.now(UTC).isoformat(timespec="seconds"),
     )
 
 

@@ -200,3 +200,31 @@ def _duplicates(items: list[str]) -> set[str]:
     for i in items:
         (dupes if i in seen else seen).add(i)
     return dupes
+
+
+def _crc64_table() -> tuple[int, ...]:
+    poly = 0xD800000000000000  # ISO 3309, as SWISS-PROT and UniProt use it
+    table = []
+    for i in range(256):
+        part = i
+        for _ in range(8):
+            part = (part >> 1) ^ poly if part & 1 else part >> 1
+        table.append(part)
+    return tuple(table)
+
+
+_CRC64 = _crc64_table()
+
+
+def crc64(sequence: str) -> str:
+    """UniProt's CRC64 of a protein sequence, as 16 upper-case hex digits.
+
+    The same checksum UniProt prints for every entry, so a target's value can
+    be compared directly with UniProt's record: equal means the sequences are
+    identical, without comparing hundreds of residues by eye. Checked against
+    UniProt's own values in tests/test_target_provenance.py.
+    """
+    crc = 0
+    for ch in sequence:
+        crc = _CRC64[(crc ^ ord(ch)) & 0xFF] ^ (crc >> 8)
+    return f"{crc:016X}"

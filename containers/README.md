@@ -77,8 +77,8 @@ against a library it was never diffed against. See
 | AF3 output | [separate terms](https://github.com/google-deepmind/alphafold3/blob/main/OUTPUT_TERMS_OF_USE.md) | n/a |
 
 DeepMind's terms are explicit: *"You must not publish or share AlphaFold 3 model
-parameters."* They are released only to a named requester, for non-commercial
-use by non-commercial organizations. **Pushing an image publishes everything in
+parameters."* They are for non-commercial use by non-commercial organizations,
+under those terms. **Pushing an image publishes everything in
 it**, so baking the parameters into a layer is a licence violation rather than a
 bad habit — including into a private image, which can be pulled by anyone the
 registry later grants access to.

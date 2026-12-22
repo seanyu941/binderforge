@@ -121,5 +121,5 @@ As everywhere: never in an image. Put them on a claim of their own, set
 `BINDERFORGE_KUBERNETES_AF3_MODEL_PVC` and `BINDERFORGE_PATHS_AF3_MODEL_DIR`,
 and they are mounted read-only into the stages that run AlphaFold 3 and no
 others: a stage that does not run AF3 has no reason to be able to read
-parameters licensed to a named requester. See
+parameters whose terms forbid sharing them. See
 [containers/README.md](../containers/README.md).

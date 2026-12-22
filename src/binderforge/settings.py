@@ -325,9 +325,9 @@ class DesignStage:
 
 @dataclass(frozen=True)
 class ModalBackend:
-    """Only ever runs stage 3. AF3 cannot go to Modal: its weights are
-    licensed to a named requester and its databases are ~630GB staged on the
-    cluster."""
+    """Only ever runs stage 3. AF3 cannot go to Modal: its parameters' terms
+    forbid sharing them, which uploading them to a third party's service would
+    do, and its databases are ~630GB staged on the cluster."""
     app_name: str = "binderforge-design"
     cls_name: str = "DesignService"
     environment_name: str | None = None  # namespaces; do NOT rely on MODAL_ENVIRONMENT

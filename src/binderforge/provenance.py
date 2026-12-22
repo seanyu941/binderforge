@@ -14,6 +14,9 @@ the rest, once, at submit time, into the manifest's ``provenance`` block:
   which is the difference this exists to catch.
 * **locks**    -- a sha256 of each lockfile in the repository, so a run names
   the exact resolution it was meant to have.
+* **weights**  -- for a run that loads AlphaFold 3's parameters, their file,
+  size and sha256, and the label they are listed under in
+  config/weights.sha256 if any (see fold/weights.py).
 
 Everything here is a pure function of the code and environment, so two runs
 submitted from the same checkout, environment and settings produce identical
@@ -97,9 +100,16 @@ def lock_digests(repo: Path) -> dict[str, str]:
     return {name: _sha256(repo / name) for name in LOCKFILES if (repo / name).is_file()}
 
 
-def collect(repo: Path) -> dict[str, Any]:
-    """The provenance block for a run submitted from this process."""
+def collect(repo: Path, *, af3_model_dir: Path | None = None,
+            cache: Path | None = None) -> dict[str, Any]:
+    """The provenance block for a run submitted from this process.
+
+    ``af3_model_dir`` only for a run that will load the parameters: hashing a
+    gigabyte for an MSA-only or design-only run would cost time to record a
+    file the run never touches.
+    """
     from binderforge import __version__
+    from binderforge.fold import weights
 
     try:
         installed = metadata.version("binderforge")
@@ -116,4 +126,6 @@ def collect(repo: Path) -> dict[str, Any]:
         "platform": {"system": platform.system(), "machine": platform.machine()},
         "packages": package_versions(),
         "locks": lock_digests(repo),
+        "weights": {"af3": (weights.describe(af3_model_dir, cache)
+                            if af3_model_dir is not None else None)},
     }
