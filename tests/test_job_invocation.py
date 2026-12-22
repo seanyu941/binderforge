@@ -32,16 +32,16 @@ JOBS = Path(__file__).resolve().parent.parent / "jobs"
 
 @requires_posix_paths
 def test_generated_wrapper_invokes_through_bash():
-    spec = JobSpec(name="j", script=Path("/x/03_design_array.sbatch"), args=["/run"])
+    spec = JobSpec(name="j", script=Path("/x/03_design_array.sh"), args=["/run"])
     text = build_script(spec)
-    assert "exec bash /x/03_design_array.sbatch /run" in text
+    assert "exec bash /x/03_design_array.sh /run" in text
     assert "\nexec /x/" not in text, "must not exec the script directly"
 
 
 @requires_posix_shell
 def test_non_executable_script_still_runs(tmp_path, posix_modebits):
     """The whole point: a script with mode 644 must still work."""
-    script = tmp_path / "stage.sbatch"
+    script = tmp_path / "stage.sh"
     script.write_text("#!/bin/bash\necho ran with arg=$1\n")
     script.chmod(0o644)
     assert not os.access(script, os.X_OK)
@@ -54,7 +54,7 @@ def test_non_executable_script_still_runs(tmp_path, posix_modebits):
 
 
 def test_local_scheduler_also_ignores_the_bit(tmp_path):
-    script = tmp_path / "stage.sbatch"
+    script = tmp_path / "stage.sh"
     script.write_text("#!/bin/bash\nexit 0\n")
     script.chmod(0o600)
     sched = LocalScheduler()
@@ -64,7 +64,7 @@ def test_local_scheduler_also_ignores_the_bit(tmp_path):
 
 @requires_posix_shell
 def test_quoting_survives_the_bash_indirection(tmp_path):
-    script = tmp_path / "s.sbatch"
+    script = tmp_path / "s.sh"
     script.write_text('#!/bin/bash\nprintf "%s" "$1"\n')
     script.chmod(0o644)
     evil = 'a b"; rm -rf / #'
@@ -93,9 +93,9 @@ def test_preflight_flags_missing_directory(tmp_path):
 
 def test_preflight_warns_but_does_not_block_on_lost_exec_bit(tmp_path, posix_modebits):
     """Not fatal: we run them through bash. Still worth saying."""
-    for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
-                 "05_prepare_screen.sbatch", "06_fold_array.sbatch",
-                 "07_score.sbatch", "_common.sh"):
+    for name in ("01_msa.sh", "03_design_array.sh", "04_triage.sh",
+                 "05_prepare_screen.sh", "06_fold_array.sh",
+                 "07_score.sh", "_common.sh"):
         p = tmp_path / name
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o644)
@@ -107,9 +107,9 @@ def test_preflight_warns_but_does_not_block_on_lost_exec_bit(tmp_path, posix_mod
 
 
 def test_preflight_clean_when_everything_is_present(tmp_path):
-    for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
-                 "05_prepare_screen.sbatch", "06_fold_array.sbatch",
-                 "07_score.sbatch", "_common.sh"):
+    for name in ("01_msa.sh", "03_design_array.sh", "04_triage.sh",
+                 "05_prepare_screen.sh", "06_fold_array.sh",
+                 "07_score.sh", "_common.sh"):
         p = tmp_path / name
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o755)
@@ -118,7 +118,7 @@ def test_preflight_clean_when_everything_is_present(tmp_path):
 
 def test_preflight_only_checks_scripts_the_plan_uses(tmp_path):
     """A design-only run must not demand the AF3 stage scripts."""
-    for name in ("03_design_array.sbatch", "04_triage.sbatch", "_common.sh"):
+    for name in ("03_design_array.sh", "04_triage.sh", "_common.sh"):
         p = tmp_path / name
         p.write_text("#!/bin/bash\ntrue\n")
         p.chmod(0o755)
@@ -131,21 +131,21 @@ def test_preflight_only_checks_scripts_the_plan_uses(tmp_path):
 
 def test_shipped_scripts_are_executable_in_the_repo(posix_modebits):
     """They should ship with the bit set even though we no longer need it."""
-    missing = [p.name for p in sorted(JOBS.glob("*.sbatch"))
+    missing = [p.name for p in sorted(JOBS.glob("[0-9][0-9]_*.sh"))
                if not (p.stat().st_mode & stat.S_IXUSR)]
     assert not missing, f"not executable in the repo: {missing}"
 
 
 @requires_posix_shell
 def test_every_shipped_script_parses_as_bash():
-    for p in [*sorted(JOBS.glob("*.sbatch")), JOBS / "_common.sh"]:
+    for p in [*sorted(JOBS.glob("[0-9][0-9]_*.sh")), JOBS / "_common.sh"]:
         assert subprocess.run(["bash", "-n", str(p)]).returncode == 0, p
 
 
 @requires_posix_shell
 def test_shipped_scripts_reject_a_missing_run_dir():
     """_common.sh must fail cleanly rather than acting on an empty path."""
-    out = subprocess.run(["bash", str(JOBS / "04_triage.sbatch")],
+    out = subprocess.run(["bash", str(JOBS / "04_triage.sh")],
                          capture_output=True, text=True)
     assert out.returncode == 64
     assert "usage" in out.stderr.lower()
@@ -173,9 +173,9 @@ def test_contracts_record_the_submitting_interpreter(tmp_path, monkeypatch):
     monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", str(tmp_path / "forge"))
     jobs = tmp_path / "jobs"
     jobs.mkdir()
-    for name in ("01_msa.sbatch", "03_design_array.sbatch", "04_triage.sbatch",
-                 "05_prepare_screen.sbatch", "06_fold_array.sbatch",
-                 "07_score.sbatch", "_common.sh"):
+    for name in ("01_msa.sh", "03_design_array.sh", "04_triage.sh",
+                 "05_prepare_screen.sh", "06_fold_array.sh",
+                 "07_score.sh", "_common.sh"):
         (jobs / name).write_text("#!/bin/bash\ntrue\n")
 
     class NullSched:
@@ -284,7 +284,7 @@ def test_design_env_runs_the_provider_cleanup_before_activating():
 def test_every_stage_resolves_its_interpreter():
     """No job script may call a bare `python`."""
     import re
-    for p in sorted(JOBS.glob("*.sbatch")):
+    for p in sorted(JOBS.glob("[0-9][0-9]_*.sh")):
         body = p.read_text()
         bad = re.findall(r"(?<![\w/\$])python[3]? ", body)
         assert not bad, f"{p.name} calls bare python: {bad}"
@@ -294,8 +294,8 @@ def test_every_stage_resolves_its_interpreter():
 
 
 def test_core_stages_call_bf_core_python_before_using_it():
-    for name in ("01_msa.sbatch", "04_triage.sbatch", "05_prepare_screen.sbatch",
-                 "06_fold_array.sbatch", "07_score.sbatch"):
+    for name in ("01_msa.sh", "04_triage.sh", "05_prepare_screen.sh",
+                 "06_fold_array.sh", "07_score.sh"):
         body = (JOBS / name).read_text()
         assert "bf_core_python" in body, name
         assert body.index("bf_core_python") < body.index("bf_py "), name

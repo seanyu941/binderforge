@@ -26,7 +26,7 @@ careless edit is both a licence problem and a silent numerical problem.
    - 4 — `.float()` before `.cpu().numpy()` on the two autocast-affected
      tensors, because NumPy has no bfloat16
 3. **No `import modal` and no Modal section.** Deployment belongs to
-   binderforge (`design/modal_proxy.py`, `jobs/03_design_modal.sbatch`).
+   binderforge (`design/modal_proxy.py`, `jobs/03_design_modal.sh`).
 4. **`TARGET_SEQUENCES` and `BINDER_PROMPT_FACTORIES` stay** even though
    binderforge never reaches them — `design_binder()` looks them up at runtime
    and removing them is a `NameError`.

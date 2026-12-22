@@ -5,7 +5,7 @@
 express ``afterok`` dependencies, and AF3 cannot run there at all (licensed
 weights, ~630GB databases staged on the cluster). Instead the design stage
 gets a Modal-flavoured job script that a Slurm proxy job runs -- see
-``jobs/03_design_modal.sbatch`` and ``docs/modal.md``.
+``jobs/03_design_modal.sh`` and ``docs/modal.md``.
 """
 
 from __future__ import annotations

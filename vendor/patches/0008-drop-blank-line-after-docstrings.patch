@@ -1,5 +1,5 @@
 diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
-index e1e6e08..5b3d7f0 100644
+index 78a6b81..42c4664 100644
 --- a/src/binderforge/design/esmfold2.py
 +++ b/src/binderforge/design/esmfold2.py
 @@ -154,7 +154,6 @@ REUSE_ESMC = True

@@ -624,7 +624,7 @@ the interpreter path, the `PYTHONPATH`, and the two likely causes.
 
 ```
 /var/spool/slurmd/jobNNNNN/slurm_script: line 16:
-    /home/you/binderforge/jobs/03_design_array.sbatch: Permission denied
+    /home/you/binderforge/jobs/03_design_array.sh: Permission denied
 ```
 
 The executable bit was lost in transfer. Job scripts are invoked through
@@ -632,7 +632,7 @@ The executable bit was lost in transfer. Job scripts are invoked through
 
 ```bash
 ./verify_layout.sh                 # restores it
-chmod +x jobs/*.sbatch env/*.sh    # or do it directly
+chmod +x jobs/[0-9][0-9]_*.sh env/*.sh    # or do it directly
 ```
 
 `binderforge doctor` also reports it before you queue anything.

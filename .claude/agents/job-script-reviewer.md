@@ -1,6 +1,6 @@
 ---
 name: job-script-reviewer
-description: Reviews binderforge's shell and Slurm layer — jobs/_common.sh, jobs/*.sbatch, env/*.sh, and the scheduler backends — for set -euo pipefail hazards, marker and trap correctness, array and dependency semantics, exit-code discipline, and resource sizing. Use when job scripts or schedulers change, when a run fails in a way the logs do not explain, or as part of a periodic audit. Read-only.
+description: Reviews binderforge's shell and Slurm layer — jobs/_common.sh, jobs/[0-9][0-9]_*.sh, env/*.sh, and the scheduler backends — for set -euo pipefail hazards, marker and trap correctness, array and dependency semantics, exit-code discipline, and resource sizing. Use when job scripts or schedulers change, when a run fails in a way the logs do not explain, or as part of a periodic audit. Read-only.
 tools: Read, Grep, Glob, Bash
 ---
 

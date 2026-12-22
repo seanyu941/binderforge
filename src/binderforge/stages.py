@@ -69,19 +69,19 @@ ENVIRONMENT = {
 
 #: Job script filename per stage. Numbered so `ls jobs/` reads in run order.
 SCRIPTS = {
-    Stage.MSA: "01_msa.sbatch",
-    Stage.APO: "02_apo_predict.sbatch",
-    Stage.DESIGN: "03_design_array.sbatch",
-    Stage.TRIAGE: "04_triage.sbatch",
-    Stage.PREPARE: "05_prepare_screen.sbatch",
-    Stage.FOLD: "06_fold_array.sbatch",
-    Stage.SCORE: "07_score.sbatch",
+    Stage.MSA: "01_msa.sh",
+    Stage.APO: "02_apo_predict.sh",
+    Stage.DESIGN: "03_design_array.sh",
+    Stage.TRIAGE: "04_triage.sh",
+    Stage.PREPARE: "05_prepare_screen.sh",
+    Stage.FOLD: "06_fold_array.sh",
+    Stage.SCORE: "07_score.sh",
 }
 
 #: Alternative design script when the work is pushed to Modal. It is a 1-CPU
 #: Slurm job that spawns Modal functions and waits, so the dependency graph is
 #: unchanged -- Modal becomes an implementation detail inside one script.
-MODAL_DESIGN_SCRIPT = "03_design_modal.sbatch"
+MODAL_DESIGN_SCRIPT = "03_design_modal.sh"
 
 
 @dataclass(frozen=True)

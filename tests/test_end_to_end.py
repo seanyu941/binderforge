@@ -57,7 +57,7 @@ def repo(tmp_path, monkeypatch):
     jobs.mkdir()
 
     # stage 1: pretend AF3 produced an MSA document
-    _stub(jobs / "01_msa.sbatch", f"""
+    _stub(jobs / "01_msa.sh", f"""
 RUN_DIR="$1"
 mkdir -p "$RUN_DIR/msa/$(basename "$RUN_DIR")" "$RUN_DIR/input"
 {SH_PYTHON} -m binderforge.fold.msa_cli input --run-dir "$RUN_DIR" > "$RUN_DIR/input/target.json"
@@ -77,9 +77,9 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/msa.ok"
 """)
 
     # stage 3: write a task parquet exactly as the real worker would
-    _stub(jobs / "03_design_array.sbatch", f"""
+    _stub(jobs / "03_design_array.sh", f"""
 RUN_DIR="$1"
-{SH_PYTHON} - "$RUN_DIR" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+{SH_PYTHON} - "$RUN_DIR" "${{BF_TASK_ID:-0}}" <<'PY'
 import sys
 from pathlib import Path
 import pandas as pd
@@ -104,19 +104,19 @@ PY
 mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/design.ok"
 """)
 
-    _stub(jobs / "04_triage.sbatch",
+    _stub(jobs / "04_triage.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.design.triage_cli --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/triage.ok"\n')
 
-    _stub(jobs / "05_prepare_screen.sbatch",
+    _stub(jobs / "05_prepare_screen.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/prepare.ok"\n')
 
     # stage 6: pretend AF3 folded each complex
-    _stub(jobs / "06_fold_array.sbatch", f"""
+    _stub(jobs / "06_fold_array.sh", f"""
 RUN_DIR="$1"
-JOB_JSON="$({SH_PYTHON} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{SLURM_ARRAY_TASK_ID:-0}}")"
-{SH_PYTHON} - "$RUN_DIR" "$JOB_JSON" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+JOB_JSON="$({SH_PYTHON} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{BF_TASK_ID:-0}}")"
+{SH_PYTHON} - "$RUN_DIR" "$JOB_JSON" "${{BF_TASK_ID:-0}}" <<'PY'
 import json, sys
 from pathlib import Path
 rd, job_json, idx = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
@@ -133,11 +133,11 @@ PY
 mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/fold.ok"
 """)
 
-    _stub(jobs / "07_score.sbatch",
+    _stub(jobs / "07_score.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.score_cli --run-dir "$RUN_DIR"\n'
           'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/score.ok"\n')
 
-    for extra in ("02_apo_predict.sbatch", "03_design_modal.sbatch"):
+    for extra in ("02_apo_predict.sh", "03_design_modal.sh"):
         _stub(jobs / extra, 'true\n')
 
     return jobs

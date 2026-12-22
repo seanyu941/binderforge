@@ -50,9 +50,9 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", str(tmp_path / "forge"))
     jobs = tmp_path / "jobs"
     jobs.mkdir()
-    for name in ["01_msa.sbatch", "02_apo_predict.sbatch", "03_design_array.sbatch",
-                 "03_design_modal.sbatch", "04_triage.sbatch", "05_prepare_screen.sbatch",
-                 "06_fold_array.sbatch", "07_score.sbatch"]:
+    for name in ["01_msa.sh", "02_apo_predict.sh", "03_design_array.sh",
+                 "03_design_modal.sh", "04_triage.sh", "05_prepare_screen.sh",
+                 "06_fold_array.sh", "07_score.sh"]:
         (jobs / name).write_text("#!/bin/bash\ntrue\n")
         (jobs / name).chmod(0o755)
     return Settings.load(), jobs
@@ -272,7 +272,7 @@ def test_modal_backend_uses_proxy_job_not_an_array(env):
     design = next((sp for sp in sched.specs if "-design-" in sp.name), None)
     assert design is not None, [sp.name for sp in sched.specs]
     assert design.array is None, "the Modal proxy is one job, not an array"
-    assert design.script.name == "03_design_modal.sbatch"
+    assert design.script.name == "03_design_modal.sh"
     # and the graph is otherwise unchanged
     assert any("-triage-" in sp.name for sp in sched.specs)
 

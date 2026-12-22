@@ -99,5 +99,5 @@ def posix_modebits():
     if not posix_modebits_available():
         pytest.skip(
             "needs POSIX permission bits (Windows chmod only toggles read-only, "
-            "and os.stat reports S_IXUSR from PATHEXT, which excludes .sbatch)"
+            "and os.stat reports S_IXUSR from PATHEXT, which excludes .sh)"
         )

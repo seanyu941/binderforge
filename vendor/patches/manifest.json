@@ -14,7 +14,7 @@
   },
   "target": {
     "path": "src/binderforge/design/esmfold2.py",
-    "sha256": "24fa97e922557967b48e657c16b8f64d7fb1588e80fe6124008544eba132122b"
+    "sha256": "679d5c26d8fae8ce75e8f35017e5a0018b1e713ff1b065dc25a33d35ae41604a"
   },
   "apply": "In list order, with `git apply -p1`, starting from the baseline. scripts/vendor.sh does this.",
   "patches": [
@@ -79,7 +79,7 @@
       "marker": null,
       "hunks": 1,
       "summary": "Removes the `# ---- Modal ----` section (app, image, ESMFold2DesignModal, main).",
-      "why": "Deployment lives in design/modal_proxy.py and jobs/03_design_modal.sbatch."
+      "why": "Deployment lives in design/modal_proxy.py and jobs/03_design_modal.sh."
     },
     {
       "id": "0008-drop-blank-line-after-docstrings",

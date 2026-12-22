@@ -1,5 +1,5 @@
 diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
-index 5137444..e1e6e08 100644
+index 8916d2f..78a6b81 100644
 --- a/src/binderforge/design/esmfold2.py
 +++ b/src/binderforge/design/esmfold2.py
 @@ -1406,156 +1406,3 @@ class ESMFold2Design:

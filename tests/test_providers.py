@@ -72,7 +72,7 @@ def test_every_provider_is_valid_bash(path):
 
 
 def test_af3_stages_never_call_run_alphafold_by_name():
-    for name in ("01_msa.sbatch", "02_apo_predict.sbatch", "06_fold_array.sbatch"):
+    for name in ("01_msa.sh", "02_apo_predict.sh", "06_fold_array.sh"):
         body = (JOBS / name).read_text()
         assert "bf_run_af3" in body and "run_alphafold.py" not in body, name
 

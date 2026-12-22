@@ -77,7 +77,7 @@ def test_parse_sacct_empty():
 @requires_posix_shell
 def test_build_script_is_valid_bash(tmp_path):
     spec = JobSpec(
-        name="bforge-msa", script=Path("/x/01_msa.sbatch"), args=[str(tmp_path)],
+        name="bforge-msa", script=Path("/x/01_msa.sh"), args=[str(tmp_path)],
         directives=["--partition=day", "--time=06:00:00"], log_dir=tmp_path,
     )
     text = build_script(spec, account="pi_abc")

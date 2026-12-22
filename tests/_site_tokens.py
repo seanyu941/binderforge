@@ -32,7 +32,7 @@ SITE_TOKEN_RE = re.compile(
 
 SCOPE_DIRS = ("src", "jobs", "env", "docs")
 SCOPE_EXCLUDE = ("docs/sites/", "docs/plans/")
-SUFFIXES = (".py", ".sh", ".sbatch", ".md")
+SUFFIXES = (".py", ".sh", ".md")
 
 #: Files whose whole purpose is one site. They are site-scoped by nature, like
 #: docs/sites/, so their site tokens are not a coupling defect.

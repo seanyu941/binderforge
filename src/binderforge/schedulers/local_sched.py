@@ -49,11 +49,16 @@ class LocalScheduler:
         indices = range(spec.array[0], spec.array[1] + 1) if spec.array else [None]
         task_states: dict[int, State] = {}
         for idx in indices:
+            # The BF_* names every backend exports; see jobs/_common.sh.
             env = dict(os.environ)
+            env["BF_SCHEDULER"] = "local"
+            env["BF_JOB_ID"] = job_id
             if idx is not None:
-                env["SLURM_ARRAY_TASK_ID"] = str(idx)
-                env["SLURM_ARRAY_JOB_ID"] = job_id
-            env["SLURM_JOB_ID"] = job_id
+                env["BF_TASK_ID"] = str(idx)
+                env["BF_TASK_COUNT"] = str(n)
+            if spec.log_dir:
+                suffix = f"_{idx}" if idx is not None else ""
+                env["BF_LOG_FILE"] = str(Path(spec.log_dir) / f"{spec.name}{suffix}.err")
             self._echo(f"[local] {spec.name}" + (f" task {idx}" if idx is not None else ""))
             # Through bash for the same reason as the Slurm backend: the
             # executable bit is not a dependency worth having.

@@ -165,7 +165,7 @@ def posix_modebits_available() -> bool:
 
     Windows `chmod` only toggles the read-only attribute: 0o644 leaves a file
     reporting as executable and 0o400 reports as 0o444. `os.stat` reports
-    S_IXUSR purely from the extension (PATHEXT), and ``.sbatch`` is not one, so
+    S_IXUSR purely from the extension (PATHEXT), and ``.sh`` is not one, so
     a committed execute bit is invisible here in both directions.
     """
     if WINDOWS:
