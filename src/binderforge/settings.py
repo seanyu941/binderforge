@@ -22,11 +22,15 @@ uppercase, e.g. ``BINDERFORGE_DESIGN_PARTITION=gpu_devel``. Booleans accept
 
 from __future__ import annotations
 
+import functools
 import os
 import tomllib
+import typing
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
+
+from pydantic import TypeAdapter, ValidationError
 
 ENV_PREFIX = "BINDERFORGE"
 
@@ -37,74 +41,63 @@ def _env_name(section: str, fname: str) -> str:
     return f"{ENV_PREFIX}_{section.upper()}_{fname.upper()}"
 
 
-def _coerce(raw: str, typ: Any) -> Any:
-    if typ is bool:
-        low = raw.strip().lower()
-        if low in {"1", "true", "yes", "on"}:
-            return True
-        if low in {"0", "false", "no", "off"}:
-            return False
-        raise ValueError(f"cannot read {raw!r} as a boolean")
-    if typ is int:
-        return int(raw)
-    if typ is float:
-        return float(raw)
-    if typ is Path:
-        return Path(os.path.expandvars(os.path.expanduser(raw)))
-    if typ in (tuple, tuple[str, ...]):
-        return tuple(x for x in (p.strip() for p in raw.split(",")) if x)
-    return raw
+def _base(t: Any) -> Any:
+    """``X`` for ``X | None``; ``t`` otherwise."""
+    args = [a for a in typing.get_args(t) if a is not type(None)]
+    return args[0] if args else t
 
 
-_TYPES = {
-    "bool": bool, "int": int, "float": float, "str": str, "Path": Path,
-    "str | None": str, "int | None": int, "Path | None": Path,
-    "tuple[str, ...]": tuple,
-}
+def _is_optional(t: Any) -> bool:
+    return type(None) in typing.get_args(t)
 
 
-def _field_type(f) -> Any:
-    return _TYPES.get(f.type, str) if isinstance(f.type, str) else f.type
-
-
-def _from_profile(value: Any, typ: Any, where: str) -> Any:
-    """A profile value: strings parse exactly as env vars do; native TOML
-    values must already be the right type."""
-    if isinstance(value, str):
-        try:
-            return _coerce(value, typ)
-        except ValueError as e:
-            raise ValueError(f"{where}: {e}") from e
-    ok = (isinstance(value, bool) if typ is bool
-          else isinstance(value, int) and not isinstance(value, bool) if typ is int
-          else isinstance(value, (int, float)) and not isinstance(value, bool) if typ is float
-          else False)
-    if not ok:
-        raise ValueError(f"{where}: {value!r} is not a valid {getattr(typ, '__name__', typ)}")
-    return float(value) if typ is float else value
+@functools.cache
+def _adapter(cls) -> TypeAdapter:
+    return TypeAdapter(cls)
 
 
 def _from_env(cls, section: str, profile: dict[str, Any] | None = None, **overrides):
-    """Build a settings dataclass: defaults, site profile, env vars, explicit args."""
-    known = {f.name: f for f in fields(cls)}
+    """Build a settings section: defaults, site profile, env vars, explicit args.
+
+    Parsing and type checking are pydantic's. Three rules are ours, because no
+    validator can know them: an empty string means "unset" for an optional
+    field (so ``BINDERFORGE_DESIGN_SIF_PATH=`` is None, not the current
+    directory); paths expand ``~`` and ``$VARS``; and a TOML boolean is never
+    accepted as a number, which pydantic's lax mode would allow.
+    """
+    hints = typing.get_type_hints(cls)
+    known = {f.name for f in fields(cls)}
     values: dict[str, Any] = {}
+    origin: dict[str, str] = {}
     for key, value in (profile or {}).items():
         if key not in known:
             raise ValueError(
                 f"site profile [{section.lower()}] has no field {key!r}; "
                 f"known: {', '.join(sorted(known))}")
-        values[key] = _from_profile(value, _field_type(known[key]),
-                                    f"site profile [{section.lower()}].{key}")
-    for f in known.values():
-        raw = os.environ.get(_env_name(section, f.name))
-        if raw is None:
-            continue
-        try:
-            values[f.name] = _coerce(raw, _field_type(f))
-        except ValueError as e:
-            raise ValueError(f"{_env_name(section, f.name)}: {e}") from e
-    values.update({k: v for k, v in overrides.items() if v is not None})
-    return cls(**values)
+        values[key], origin[key] = value, f"site profile [{section.lower()}].{key}"
+    for name in known:
+        raw = os.environ.get(_env_name(section, name))
+        if raw is not None:
+            values[name], origin[name] = raw, _env_name(section, name)
+    for key, value in overrides.items():
+        if value is not None:
+            values[key], origin[key] = value, key
+    for key, value in list(values.items()):
+        t = hints[key]
+        if isinstance(value, bool) and _base(t) is not bool:
+            raise ValueError(f"{origin[key]}: {value!r} is a boolean, "
+                             f"not a {getattr(_base(t), '__name__', _base(t))}")
+        if isinstance(value, str):
+            if value == "" and _is_optional(t):
+                values[key] = None
+            elif _base(t) is Path:
+                values[key] = _expand(value)
+    try:
+        return _adapter(cls).validate_python(values)
+    except ValidationError as e:
+        raise ValueError("; ".join(
+            f"{origin.get(str(err['loc'][0]), err['loc'][0])}: {err['msg']} "
+            f"(got {err['input']!r})" for err in e.errors())) from None
 
 
 def _expand(p: str | Path) -> Path:

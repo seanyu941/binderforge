@@ -97,13 +97,29 @@ def test_profile_strings_parse_like_env_vars(tmp_path):
     ('[design]\npartiton = "x"\n', "no field 'partiton'"),
     ('[desing]\npartition = "x"\n', "unknown table"),
     ('[design]\ncpus = "many"\n', "cpus"),
-    ('[design]\ncpus = 1.5\n', "not a valid int"),
+    ('[design]\ncpus = 1.5\n', "[design].cpus: Input should be a valid integer"),
+    ('[design]\nsteps = true\n', "is a boolean, not a int"),
     ('[site]\nlogin = "x"\n', "[site] has no field"),
-], ids=["typo-key", "typo-table", "bad-string", "wrong-type", "site-key"])
+], ids=["typo-key", "typo-table", "bad-string", "wrong-type", "bool-as-int", "site-key"])
 def test_mistakes_in_a_profile_are_loud(tmp_path, body, needle):
     with pytest.raises(ValueError, match=None) as e:
         Settings.load(site=str(_profile(tmp_path, body)))
     assert needle in str(e.value)
+
+
+def test_an_empty_value_unsets_an_optional_field(monkeypatch):
+    """It used to become "" -- or, for a path, Path("."): the current directory."""
+    monkeypatch.setenv("BINDERFORGE_DESIGN_SIF_PATH", "")
+    monkeypatch.setenv("BINDERFORGE_CLUSTER_ACCOUNT", "")
+    s = Settings.load()
+    assert s.design.sif_path is None
+    assert s.cluster.account is None
+
+
+def test_an_env_error_names_the_variable(monkeypatch):
+    monkeypatch.setenv("BINDERFORGE_DESIGN_CPUS", "eight")
+    with pytest.raises(ValueError, match=r"BINDERFORGE_DESIGN_CPUS.*'eight'"):
+        Settings.load()
 
 
 def test_an_unknown_site_lists_the_real_ones():
