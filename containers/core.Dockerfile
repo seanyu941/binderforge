@@ -38,7 +38,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /opt/binderforge
 
-COPY pyproject.toml README.md LICENSE NOTICE ./
+COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
 COPY src ./src
 # The site profiles. settings.py finds them relative to its own file
 # (CONFIG_DIR = <settings.py>/../../../config), which holds only in a checkout.
@@ -60,8 +60,22 @@ COPY config ./config
 #
 # The last line fails the BUILD if the profiles cannot be found, rather than
 # leaving it to a run.
+#
+# The dependencies come from uv.lock, hash-checked: `uv export` writes the
+# locked resolution as a requirements file with hashes, and pip installs
+# exactly that and nothing it would resolve on its own (--no-deps,
+# --require-hashes). Before this, the image installed whatever versions PyPI
+# offered on the day it was built. binderforge itself is then installed
+# editable on top, with no dependencies of its own to resolve.
+ARG UV_VERSION=0.14.0
 RUN python -m pip install --upgrade pip \
- && python -m pip install -e '.[parquet]' \
+ && python -m pip install "uv==${UV_VERSION}" \
+ && uv export --frozen --extra parquet --no-emit-project --format requirements-txt \
+      > /tmp/locked-requirements.txt \
+ && python -m pip install --no-deps --require-hashes -r /tmp/locked-requirements.txt \
+ && python -m pip install --no-deps -e . \
+ && python -m pip uninstall -y uv \
+ && rm /tmp/locked-requirements.txt \
  && python -c "import binderforge, pandas, pyarrow, Bio, typer, pydantic; print(binderforge.__name__, 'ok')" \
  && python -c "from binderforge.settings import load_site_profile as f; p, _ = f('generic-slurm'); assert p, 'no site profiles found'; print('profiles ok:', p)"
 
@@ -76,6 +90,13 @@ COPY verify_layout.sh ./
 # A non-root uid matters for Kubernetes (Phase 5b), where the kubelet honours
 # USER. Apptainer ignores it and runs as the invoking user, which is why the
 # Slurm path does not depend on this.
+# The commit this image was built from, for the manifest's provenance block:
+# there is no .git in here. Late in the file on purpose -- it changes with
+# every commit, and every layer after it is rebuilt when it does. Empty when
+# built by hand without --build-arg; provenance then records "unknown".
+ARG BINDERFORGE_GIT_COMMIT=""
+ENV BINDERFORGE_GIT_COMMIT=${BINDERFORGE_GIT_COMMIT}
+
 RUN useradd --uid 1001 --create-home --shell /usr/sbin/nologin binderforge
 USER 1001
 

@@ -27,7 +27,12 @@
         "digest": "sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2",
         "resolved": "2026-12-22"
       },
-      "pins": {}
+      "pins": {
+        "UV_VERSION": "0.14.0"
+      },
+      "pin_notes": {
+        "UV_VERSION": "Exports uv.lock for a hash-checked pip install. Must equal the uv pinned in pyproject.toml's dev extra, which wrote the lock."
+      }
     },
     "design": {
       "dockerfile": "containers/design.Dockerfile",

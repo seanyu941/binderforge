@@ -95,4 +95,11 @@ RUN printf '%s\n' \
 RUN mkdir -p /models/af3 /databases
 VOLUME ["/models/af3", "/databases"]
 
+# The commit this image was built from, for the manifest's provenance block:
+# there is no .git in here. Late in the file on purpose -- it changes with
+# every commit, and every layer after it is rebuilt when it does. Empty when
+# built by hand without --build-arg; provenance then records "unknown".
+ARG BINDERFORGE_GIT_COMMIT=""
+ENV BINDERFORGE_GIT_COMMIT=${BINDERFORGE_GIT_COMMIT}
+
 CMD ["run_alphafold.py", "--help"]

@@ -50,7 +50,9 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 
       - name: Build the core image from this commit
-        run: docker build -f containers/core.Dockerfile -t binderforge-core:base .
+        run: >
+          docker build -f containers/core.Dockerfile -t binderforge-core:base
+          --build-arg BINDERFORGE_GIT_COMMIT=${{ github.sha }} .
 
       # The stub is a test fixture and does not belong in the published image,
       # so it is layered on here and nowhere else.

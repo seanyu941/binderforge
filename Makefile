@@ -31,9 +31,11 @@ test-all:  ## Everything CI runs, slow tests included
 layout:  ## Repository invariants: basenames, torch rule, patch markers, exec bits
 	bash verify_layout.sh
 
-schema:  ## Regenerate config/sites/site-profile.schema.json from the settings
+schema:  ## Regenerate the checked-in JSON Schemas (site profiles, run manifests)
 	python -c "import json; from binderforge.settings import site_profile_schema as s; \
 	  open('config/sites/site-profile.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
+	python -c "import json; from binderforge.manifest import json_schema as s; \
+	  open('config/schemas/manifest.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
 
 docs-links:  ## Offline link check over the Markdown
 	lychee --offline --config lychee.toml '**/*.md'

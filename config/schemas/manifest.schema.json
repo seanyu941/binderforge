@@ -1,0 +1,265 @@
+{
+  "$defs": {
+    "Binderforge": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "installed_version": {
+          "title": "Installed Version",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "installed_version"
+      ],
+      "title": "Binderforge",
+      "type": "object"
+    },
+    "Git": {
+      "additionalProperties": false,
+      "properties": {
+        "commit": {
+          "title": "Commit",
+          "type": "string"
+        },
+        "dirty": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Dirty"
+        },
+        "source": {
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "commit",
+        "dirty",
+        "source"
+      ],
+      "title": "Git",
+      "type": "object"
+    },
+    "Platform": {
+      "additionalProperties": false,
+      "properties": {
+        "system": {
+          "title": "System",
+          "type": "string"
+        },
+        "machine": {
+          "title": "Machine",
+          "type": "string"
+        }
+      },
+      "required": [
+        "system",
+        "machine"
+      ],
+      "title": "Platform",
+      "type": "object"
+    },
+    "Provenance": {
+      "additionalProperties": false,
+      "properties": {
+        "binderforge": {
+          "$ref": "#/$defs/Binderforge"
+        },
+        "git": {
+          "$ref": "#/$defs/Git"
+        },
+        "image": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Image"
+        },
+        "python": {
+          "$ref": "#/$defs/Python"
+        },
+        "platform": {
+          "$ref": "#/$defs/Platform"
+        },
+        "packages": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Packages",
+          "type": "object"
+        },
+        "locks": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "title": "Locks",
+          "type": "object"
+        }
+      },
+      "required": [
+        "binderforge",
+        "git",
+        "image",
+        "python",
+        "platform",
+        "packages",
+        "locks"
+      ],
+      "title": "Provenance",
+      "type": "object"
+    },
+    "Python": {
+      "additionalProperties": false,
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "implementation": {
+          "title": "Implementation",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "implementation"
+      ],
+      "title": "Python",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "title": "Schema Version",
+      "type": "integer"
+    },
+    "run_id": {
+      "title": "Run Id",
+      "type": "string"
+    },
+    "created_at": {
+      "title": "Created At",
+      "type": "string"
+    },
+    "updated_at": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Updated At"
+    },
+    "target": {
+      "additionalProperties": true,
+      "title": "Target",
+      "type": "object"
+    },
+    "scaffold": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Scaffold"
+    },
+    "n_designs": {
+      "title": "N Designs",
+      "type": "integer"
+    },
+    "screen_top": {
+      "title": "Screen Top",
+      "type": "integer"
+    },
+    "stages": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Stages",
+      "type": "array"
+    },
+    "skipped": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "title": "Skipped",
+      "type": "object"
+    },
+    "design_backend": {
+      "title": "Design Backend",
+      "type": "string"
+    },
+    "scheduler": {
+      "title": "Scheduler",
+      "type": "string"
+    },
+    "settings": {
+      "additionalProperties": true,
+      "title": "Settings",
+      "type": "object"
+    },
+    "notes": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Notes"
+    },
+    "provenance": {
+      "$ref": "#/$defs/Provenance"
+    },
+    "jobs": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "title": "Jobs",
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "run_id",
+    "created_at",
+    "target",
+    "scaffold",
+    "n_designs",
+    "screen_top",
+    "stages",
+    "skipped",
+    "design_backend",
+    "scheduler",
+    "settings",
+    "notes",
+    "provenance"
+  ],
+  "title": "Manifest",
+  "type": "object",
+  "$id": "https://github.com/seanyu941/binderforge/config/schemas/manifest.schema.json",
+  "description": "binderforge run manifest, schema_version 1. Generated from src/binderforge/manifest.py; do not edit by hand."
+}

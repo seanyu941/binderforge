@@ -151,6 +151,13 @@ ENV CUBLAS_WORKSPACE_CONFIG=:4096:8 \
 ENV HF_HOME=/models/hf
 VOLUME ["/models/hf"]
 
+# The commit this image was built from, for the manifest's provenance block:
+# there is no .git in here. Late in the file on purpose -- it changes with
+# every commit, and every layer after it is rebuilt when it does. Empty when
+# built by hand without --build-arg; provenance then records "unknown".
+ARG BINDERFORGE_GIT_COMMIT=""
+ENV BINDERFORGE_GIT_COMMIT=${BINDERFORGE_GIT_COMMIT}
+
 # No USER: Apptainer runs as the invoking user regardless, and a fixed uid here
 # would only mislead. The Kubernetes backend (Phase 5b) sets a security context.
 CMD ["python", "-m", "binderforge.design.worker", "--help"]

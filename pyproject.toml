@@ -35,7 +35,9 @@ modal = ["modal>=1.5"]
 # ruff is pinned exactly: an unpinned linter makes CI nondeterministic,
 # since a new release can fail a commit that changed nothing. Bump it
 # deliberately, with the fixes its new rules demand in the same commit.
-dev = ["pytest>=8", "ruff==0.17.8", "mypy==1.18.2"]
+# uv resolves and checks uv.lock, the core environment's lockfile; pinned for
+# the same reason, since a newer uv may write a lock an older one rejects.
+dev = ["pytest>=8", "ruff==0.17.8", "mypy==1.18.2", "uv==0.14.0"]
 
 [project.scripts]
 binderforge = "binderforge.cli.app:main"

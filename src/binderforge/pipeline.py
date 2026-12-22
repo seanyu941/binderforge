@@ -154,7 +154,11 @@ def submit(
     # -- contracts ---------------------------------------------------------
     _write_contracts(rd, request, settings, screen_top, design)
 
+    from binderforge import manifest as manifest_schema
+    from binderforge import provenance
+
     manifest = {
+        "schema_version": manifest_schema.SCHEMA_VERSION,
         "run_id": rd.run_id,
         "created_at": _now(),
         "target": request.target.to_dict(),
@@ -167,8 +171,11 @@ def submit(
         "scheduler": scheduler.name,
         "settings": settings.describe(),
         "notes": request.notes,
+        # What produced the run, not just what it was asked to do: the
+        # commit, the environment as imported, the lockfile. See provenance.py.
+        "provenance": provenance.collect(Path(jobs_dir).resolve().parent),
     }
-    runs.write_json_atomic(rd.manifest_path, manifest)
+    runs.write_json_atomic(rd.manifest_path, manifest_schema.validate(manifest))
 
     # -- queue -------------------------------------------------------------
     specs = build_job_specs(rd, plan, settings, jobs_dir=jobs_dir,

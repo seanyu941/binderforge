@@ -17,6 +17,11 @@ containers/**  text eol=lf
 
 *.parquet binary
 *.png     binary
+
+# Run manifests record uv.lock by its sha256. With CRLF on a Windows checkout
+# the same lock would hash differently there, and two identical runs from two
+# platforms would look like different environments. One set of bytes.
+uv.lock   text eol=lf
 *.sif     binary
 *.pdb     text
 *.cif     text

@@ -920,6 +920,31 @@ the user (Slurm 25.11.9, ~10 CPU-minutes and ~2 GPU-minutes on `day` and
   the Phase 5 stub; two pilots produce identical manifests except
   `created_at`, `run_id` and `run_dir`, which embed a timestamp by design.
 
+**Executed, part 6a (provenance and the core lock).** 6 ships as several PRs:
+this; weights and target provenance; result schemas; then the MSA cache key,
+`sacct` capture and the deterministic tier. The GPU environment locks need a
+GPU node and are last.
+
+- **`provenance.collect`** records the binderforge version, git commit + dirty
+  flag (or, in an image with no `.git`, the commit baked in at build), the
+  image, Python and the core packages *as imported*, and lockfile digests.
+  Pure of the environment: **two identical dry runs differ only in
+  `created_at` and `run_id`** -- tested, and the reason the block is usable.
+- **The manifest is a pydantic model** that forbids unknown keys, validated in
+  both places it is written; a pre-versioned manifest is not validated, so
+  updating an old run cannot fail. JSON Schema generated and checked current,
+  as for site profiles. No new dependency: pydantic is already core.
+- **`uv.lock`**, universal, 52 packages (two numpy pins: the newer one drops
+  3.11). It resolves **pandas 3**, a major version the unpinned CI install was
+  presumably already using. The core image installs it via `uv export` and
+  `pip install --require-hashes --no-deps`; `uv` is pinned in the dev extra and
+  in `images.lock.json`, and CI runs `uv lock --check`.
+- **Found in my own change:** the manifest records the lock's sha256, and a
+  CRLF checkout would hash differently -- the same environment would look
+  different across platforms. `uv.lock` is pinned to LF.
+- The plan's "pandera for scores.csv" is left to 6c, where it will be weighed
+  against a dependency-free check.
+
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,
   pytest on ubuntu/macos/windows, shellcheck, `lychee`, `mkdocs build`,
