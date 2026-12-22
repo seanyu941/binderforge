@@ -123,6 +123,18 @@
             }
           ],
           "description": "Overridden per run by BINDERFORGE_CLUSTER_REQUEUE."
+        },
+        "srun": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": true,
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_SRUN."
         }
       }
     },

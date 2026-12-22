@@ -318,19 +318,46 @@ bf_activate_design_env() {
     fi
 }
 
+bf_step() {
+    # Run a stage's program as its own Slurm job step, so that a time limit
+    # (or a cancel) reaches the PROGRAM. Measured on a Slurm 25.11.9 site
+    # (docs/hpc.md, docs/sites/):
+    # at a time limit Slurm signals a step's own process, and the batch
+    # script's foreground child is not signalled at all. Bash defers its trap
+    # until that child exits, so the stage ran on until SIGKILL, 30 s later,
+    # and recorded nothing. As a step, the program gets SIGTERM, ends, and
+    # the stage's trap runs within KillWait. Wrapping the whole stage
+    # script in srun instead was also measured, and does not work: the step's
+    # process is then the stage's bash, and its foreground program is again
+    # left unsignalled.
+    #
+    # --cpus-per-task is passed explicitly: srun's inheritance of it from the
+    # allocation has changed between Slurm releases (it inherits on 25.11).
+    # GPUs need nothing -- a step sees the job's GPU (measured: same UUID).
+    #
+    # Off outside Slurm, and off for a contract written before this existed
+    # (BF_SRUN unset): such a run was queued expecting the old behaviour.
+    if [[ "${BF_SCHEDULER:-}" == slurm && "${BF_SRUN:-0}" == 1 ]] \
+            && command -v srun >/dev/null 2>&1; then
+        srun --ntasks=1 --cpus-per-task="${SLURM_CPUS_PER_TASK:-1}" "$@"
+    else
+        "$@"
+    fi
+}
+
 bf_python() {
     # Run python in the DESIGN environment.
     if [[ "${DESIGN_ENV_MODE:-conda}" == "apptainer" ]]; then
-        apptainer exec --nv --bind "${BF_REPO}","${RUN_DIR}" "${DESIGN_SIF}" python "$@"
+        bf_step apptainer exec --nv --bind "${BF_REPO}","${RUN_DIR}" "${DESIGN_SIF}" python "$@"
     else
-        "$BF_PY" "$@"
+        bf_step "$BF_PY" "$@"
     fi
 }
 
 bf_py() {
     # Run python in the CORE environment. Call bf_core_python first.
     [[ -n "$BF_PY" ]] || { echo "[binderforge] bf_core_python was not called" >&2; exit 70; }
-    "$BF_PY" "$@"
+    bf_step "$BF_PY" "$@"
 }
 
 bf_load_af3() {
@@ -351,5 +378,5 @@ bf_run_af3() {
     local -a cmd
     read -r -a cmd <<< "${AF3_EXEC:-run_alphafold.py}"
     bf_log "AF3: ${cmd[*]}"
-    "${cmd[@]}" "$@"
+    bf_step "${cmd[@]}" "$@"
 }

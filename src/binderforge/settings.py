@@ -254,11 +254,16 @@ class Cluster:
     # run because fan-out is expressed as arrays, but a user scripting many
     # runs can still trip it, so the pipeline refuses to loop-submit.
     max_jobs_per_submit: int = 12
-    # Whether a preempted stage is requeued: True asks for --requeue, False for
-    # --no-requeue, and unset leaves the cluster's JobRequeue default (on most
-    # sites, requeue). Requeueing is safe: a stopped task records an
+    # Whether a stopped stage may be requeued: True asks for --requeue, False
+    # for --no-requeue, and unset leaves the cluster's JobRequeue default
+    # (some sites set it to 0 and cancel preempted jobs rather than requeue
+    # them; docs/sites/ records which). Requeueing is safe: a stopped task records an
     # interruption, not a sticky failure. See docs/hpc.md.
     requeue: bool | None = None
+    # Under Slurm, run each stage's program as its own job step (srun), so a
+    # time limit or cancel signals the program and the stage records why it
+    # stopped. Measured; see bf_step in jobs/_common.sh.
+    srun: bool = True
 
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Cluster:

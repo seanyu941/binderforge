@@ -650,3 +650,24 @@ binderforge status <run_id>
 
 The pilot is the gate. It exercises every stage in one queue cycle before you
 commit a full run's GPU hours.
+
+## Measured scheduler behaviour
+
+Measured on 2026-12-22 with throwaway jobs (Slurm 25.11.9; about ten CPU
+minutes on `day` and two GPU minutes on `gpu_devel`). These are the facts
+binderforge's preemption and `srun` handling rest on; re-measure after a
+Slurm upgrade.
+
+| | result |
+|---|---|
+| `JobRequeue`, `PreemptMode`, `PreemptType`, `KillWait` | `0`, `CANCEL`, `preempt/partition_prio`, 30 s |
+| an `srun` step inside a job: CPUs | inherits them (2 of 2), with or without `--cpus-per-task` |
+| an `srun` step inside a job: GPU | sees the job's GPU (same UUID), no flags |
+| time limit, batch script's foreground program | **not signalled**; the script's trap never ran |
+| time limit, program run as `srun <program>` | SIGTERMed; the script's trap ran at +65 s |
+| time limit, whole script under one `srun` | the step's bash was signalled, its program not; trap never ran |
+| `scontrol requeue` with `--requeue --open-mode=append` | same job id, `SLURM_RESTART_COUNT` unset then 1, one appended log |
+
+So jobs are not requeued here unless submitted with `--requeue`, a preempted
+job is cancelled, and stages run their programs as `srun` steps
+(`BINDERFORGE_CLUSTER_SRUN`, on by default) so a time limit reaches them.
