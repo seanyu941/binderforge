@@ -111,11 +111,25 @@ def build_script(spec: JobSpec, *, account: str | None = None,
         pattern = "%A_%a" if arr else "%j"
         lines.append(f"#SBATCH --output={log_dir}/{spec.name}_{pattern}.out")
         lines.append(f"#SBATCH --error={log_dir}/{spec.name}_{pattern}.err")
+    # The one place Slurm's variables are translated into the BF_* names the
+    # stage scripts read; jobs/_common.sh documents them.
+    exports = [
+        "export BF_SCHEDULER=slurm",
+        'export BF_JOB_ID="${SLURM_ARRAY_JOB_ID:-${SLURM_JOB_ID:-}}"',
+        'export BF_CPUS="${SLURM_CPUS_PER_TASK:-1}"',
+    ]
+    if arr:
+        exports += ['export BF_TASK_ID="${SLURM_ARRAY_TASK_ID}"',
+                    'export BF_TASK_COUNT="${SLURM_ARRAY_TASK_COUNT}"']
+    if log_dir:
+        ids = '"${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}"' if arr else '"${SLURM_JOB_ID}"'
+        exports.append(f"export BF_LOG_FILE={_q(f'{log_dir}/{spec.name}_')}{ids}.err")
     lines += [
         "",
         "set -euo pipefail",
-        'echo "[binderforge] host=$(hostname) job=${SLURM_JOB_ID:-none} '
-        'task=${SLURM_ARRAY_TASK_ID:-none} started=$(date -Is)"',
+        *exports,
+        'echo "[binderforge] host=$(hostname) job=${BF_JOB_ID:-none} '
+        'task=${BF_TASK_ID:-none} started=$(date -Is)"',
         "",
         # Invoked through `bash`, deliberately, rather than executed directly.
         # Relying on the executable bit is fragile in ways that only surface

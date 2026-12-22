@@ -8,7 +8,7 @@ bf_trap fold
 bf_mark fold running
 bf_load_af3
 
-TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
+TASK_ID="${BF_TASK_ID:-0}"
 JOB_JSON="$(bf_py -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "$TASK_ID")"
 bf_log "folding task ${TASK_ID}: ${JOB_JSON}"
 
@@ -19,7 +19,7 @@ bf_run_af3 \
     --model_dir="${AF3_MODEL_DIR}" \
     --norun_data_pipeline
 
-if [[ "${TASK_ID}" == "${SLURM_ARRAY_TASK_MAX:-$TASK_ID}" ]]; then
+if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
     bf_mark fold ok
 fi
 trap - EXIT

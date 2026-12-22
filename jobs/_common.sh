@@ -40,6 +40,19 @@ readonly BF_EX_UNAVAILABLE=69  # a module, env or interpreter could not be loade
 readonly BF_EX_SOFTWARE=70     # the stage's own program failed (see the log)
 readonly BF_EX_CONFIG=78       # the run is configured inconsistently
 
+# ------------------------------------------------------------ where am I?
+# Each scheduler backend exports these before running a stage, and stage
+# scripts read nothing scheduler-specific. Array tasks only: BF_TASK_ID (the
+# 0-based index) and BF_TASK_COUNT (tasks in the array).
+#   BF_SCHEDULER  slurm | local          BF_JOB_ID    the job's id (the array's)
+#   BF_CPUS       CPUs for this task     BF_LOG_FILE  where its stderr is going
+# One fallback, for a stage started under Slurm by anything but binderforge's
+# own wrapper: without it every array task would silently run as task 0.
+if [[ -z "${BF_TASK_ID:-}" && -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
+    BF_TASK_ID="$SLURM_ARRAY_TASK_ID"
+    BF_TASK_COUNT="${SLURM_ARRAY_TASK_COUNT:-}"
+fi
+
 bf_log() { echo "[binderforge $(date -Is)] $*"; }
 
 bf_load() {
@@ -107,12 +120,13 @@ bf_explain_exit() {
         69)  echo "an environment could not be loaded (conda env, cluster \
 module, or interpreter) -- see the message above in the log" ;;
         70)  echo "the stage's own program failed -- the traceback is above in \
-this log, not in Slurm's accounting" ;;
-        137) echo "killed (SIGKILL) -- almost always out of MEMORY, or scancel. \
-Check 'sacct -j \$SLURM_JOB_ID --format=JobID,State,MaxRSS,ReqMem'. Raise \
-BINDERFORGE_DESIGN_MEM, or set BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0." ;;
-        143) echo "terminated (SIGTERM) -- usually the Slurm time limit. Raise \
-BINDERFORGE_DESIGN_TIME." ;;
+this log, not in the scheduler's accounting" ;;
+        137) echo "killed (SIGKILL) -- almost always out of MEMORY, or a cancel. \
+$( [[ "${BF_SCHEDULER:-}" == slurm ]] && echo "Check 'sacct -j ${BF_JOB_ID:-<job>} \
+--format=JobID,State,MaxRSS,ReqMem'. ")Raise BINDERFORGE_DESIGN_MEM, or set \
+BINDERFORGE_DESIGN_USE_SCALING_CRITICS=0." ;;
+        143) echo "terminated (SIGTERM) -- usually the scheduler's time limit. \
+Raise BINDERFORGE_DESIGN_TIME." ;;
         124) echo "timed out" ;;
         64)  echo "bad arguments to the job script" ;;
         65)  echo "a contract file was missing from the run directory" ;;
@@ -123,14 +137,10 @@ above in the log" ;;
 }
 
 bf_logfile() {
-    # Where Slurm is writing this task's stderr, so the marker can point at it
-    # precisely instead of saying "check the logs".
-    local base="$RUN_DIR/logs"
-    if [[ -n "${SLURM_ARRAY_JOB_ID:-}" && -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
-        ls "$base"/*"${SLURM_ARRAY_JOB_ID}_${SLURM_ARRAY_TASK_ID}".err 2>/dev/null | head -1
-    elif [[ -n "${SLURM_JOB_ID:-}" ]]; then
-        ls "$base"/*"${SLURM_JOB_ID}".err 2>/dev/null | head -1
-    fi
+    # Where this task's stderr is going, so a marker can point at it precisely
+    # instead of saying "check the logs". The backend names the log file, so
+    # the backend says where it is.
+    echo "${BF_LOG_FILE:-}"
 }
 
 bf_trap() {
@@ -140,7 +150,7 @@ bf_trap() {
     local stage="$1"
     trap 'rc=$?; if [[ $rc -ne 0 ]]; then
               if [[ ! -s "$RUN_DIR/status/'"$stage"'.failed" ]]; then
-                  bf_mark '"$stage"' failed                       "exit $rc on $(hostname)${SLURM_ARRAY_TASK_ID:+ (task $SLURM_ARRAY_TASK_ID)}. log: $(bf_logfile)"
+                  bf_mark '"$stage"' failed                       "exit $rc on $(hostname)${BF_TASK_ID:+ (task $BF_TASK_ID)}. log: $(bf_logfile)"
               fi
           fi; exit $rc' EXIT
 }

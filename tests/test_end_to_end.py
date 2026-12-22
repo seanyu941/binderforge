@@ -79,7 +79,7 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/msa.ok"
     # stage 3: write a task parquet exactly as the real worker would
     _stub(jobs / "03_design_array.sbatch", f"""
 RUN_DIR="$1"
-{SH_PYTHON} - "$RUN_DIR" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+{SH_PYTHON} - "$RUN_DIR" "${{BF_TASK_ID:-0}}" <<'PY'
 import sys
 from pathlib import Path
 import pandas as pd
@@ -115,8 +115,8 @@ mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/design.ok"
     # stage 6: pretend AF3 folded each complex
     _stub(jobs / "06_fold_array.sbatch", f"""
 RUN_DIR="$1"
-JOB_JSON="$({SH_PYTHON} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{SLURM_ARRAY_TASK_ID:-0}}")"
-{SH_PYTHON} - "$RUN_DIR" "$JOB_JSON" "${{SLURM_ARRAY_TASK_ID:-0}}" <<'PY'
+JOB_JSON="$({SH_PYTHON} -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "${{BF_TASK_ID:-0}}")"
+{SH_PYTHON} - "$RUN_DIR" "$JOB_JSON" "${{BF_TASK_ID:-0}}" <<'PY'
 import json, sys
 from pathlib import Path
 rd, job_json, idx = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])

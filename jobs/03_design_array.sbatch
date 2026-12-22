@@ -12,7 +12,7 @@ bf_load design.env
 bf_trap design
 bf_mark design running
 
-TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
+TASK_ID="${BF_TASK_ID:-0}"
 bf_log "design task ${TASK_ID} on $(hostname)"
 nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 
@@ -21,7 +21,7 @@ export CUBLAS_WORKSPACE_CONFIG=:4096:8
 export XFORMERS_IGNORE_FLASH_VERSION_CHECK=1
 export TORCHINDUCTOR_SHAPE_PADDING=0
 export TOKENIZERS_PARALLELISM=false
-export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-1}"
+export OMP_NUM_THREADS="${BF_CPUS:-1}"
 
 bf_activate_design_env
 
@@ -31,9 +31,9 @@ if ! bf_python -m binderforge.design.worker \
     bf_fail design "design worker failed on task ${TASK_ID} ($(hostname)). log: $(bf_logfile)"
 fi
 
-# Only the last task marks the stage complete; Slurm's afterok on the array
-# already means "every task succeeded", so this is for `status` readability.
-if [[ "${TASK_ID}" == "${SLURM_ARRAY_TASK_MAX:-$TASK_ID}" ]]; then
+# Only the last task marks the stage complete; the scheduler's afterok on the
+# array already means "every task succeeded", so this is for `status`.
+if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
     bf_mark design ok
 fi
 trap - EXIT
