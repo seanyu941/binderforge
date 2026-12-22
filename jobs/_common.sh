@@ -194,20 +194,37 @@ bf_core_python() {
     bf_log "core interpreter: $BF_PY"
 }
 
+bf_use_provider() {
+    # How this site makes software available -- environment modules, a plain
+    # PATH -- lives in jobs/providers/<name>.sh, never here. A contract written
+    # before providers existed has no BF_PROVIDER; every such run used modules.
+    local name="${BF_PROVIDER:-lmod}"
+    local file="${BF_JOBS_DIR}/providers/${name}.sh"
+    [[ -f "$file" ]] || {
+        echo "[binderforge] unknown provider '${name}'. Available:" \
+             "$(cd "${BF_JOBS_DIR}/providers" && ls -- *.sh | sed 's/\.sh$//' | tr '\n' ' ')" >&2
+        echo "  Set BINDERFORGE_CLUSTER_PROVIDER (see jobs/providers/README.md)." >&2
+        exit "$BF_EX_CONFIG"; }
+    # shellcheck source=/dev/null
+    source "$file"
+}
+
 bf_activate_design_env() {
     # The design environment is separate from everything else: torch 2.8 +
     # cu128 + compiled flash-attn cannot share an environment with AF3's JAX.
     #
-    # module purge first: inherited modules are the most common cause of the
-    # wrong Python being found here.
-    module purge 2>/dev/null || true
+    # The provider goes first: it makes the tool for DESIGN_ENV_MODE reachable
+    # and clears whatever the submitting shell left behind that could shadow
+    # the environment. Everything after it is the same on every site.
+    bf_use_provider
+    bf_provider_activate_design
 
     case "${DESIGN_ENV_MODE:-conda}" in
         conda)
-            module load miniconda 2>/dev/null || true
             command -v conda >/dev/null 2>&1 || {
-                echo "[binderforge] conda not found after 'module load miniconda'." >&2
-                echo "  Set BINDERFORGE_DESIGN_ENV_MODE=apptainer, or fix the module." >&2
+                echo "[binderforge] conda not found on PATH after the '${BF_PROVIDER:-lmod}'" \
+                     "provider prepared the environment." >&2
+                echo "  Set BINDERFORGE_DESIGN_ENV_MODE=apptainer, or fix the provider." >&2
                 exit "$BF_EX_UNAVAILABLE"
             }
             eval "$(conda shell.bash hook)"
@@ -219,7 +236,7 @@ bf_activate_design_env() {
             set +u
             conda activate "${DESIGN_CONDA_ENV}" || {
                 echo "[binderforge] could not activate '${DESIGN_CONDA_ENV}'." >&2
-                echo "  Build it first:  bash ${BF_REPO}/env/design_bouchet.sh" >&2
+                echo "  Build it first; see docs/installation.md." >&2
                 exit "$BF_EX_UNAVAILABLE"
             }
             set -u
@@ -231,7 +248,10 @@ bf_activate_design_env() {
                 exit "$BF_EX_UNAVAILABLE"; }
             ;;
         apptainer)
-            module load Apptainer 2>/dev/null || true
+            command -v apptainer >/dev/null 2>&1 || {
+                echo "[binderforge] apptainer not found on PATH after the" \
+                     "'${BF_PROVIDER:-lmod}' provider prepared the environment." >&2
+                exit "$BF_EX_UNAVAILABLE"; }
             [[ -f "${DESIGN_SIF}" ]] || {
                 echo "[binderforge] container image not found: ${DESIGN_SIF}" >&2
                 exit "$BF_EX_UNAVAILABLE"; }
@@ -245,8 +265,8 @@ bf_activate_design_env() {
     esac
 
     export PYTHONNOUSERSITE=1
-    # Same reasoning as bf_core_python: replace, never extend. `module purge`
-    # above already cleared most of it, but conda activate does not touch
+    # Same reasoning as bf_core_python: replace, never extend. The provider
+    # may already have cleared most of it, but conda activate does not touch
     # PYTHONPATH and an inherited one would outrank the design environment.
     export PYTHONPATH="${BF_REPO}/src"
     if [[ -n "$BF_PY" ]]; then
@@ -271,14 +291,22 @@ bf_py() {
 }
 
 bf_load_af3() {
-    module load "${AF3_MODULE}" || {
-        echo "could not load ${AF3_MODULE}; check 'module avail AlphaFold'" >&2
-        exit "$BF_EX_UNAVAILABLE"
-    }
-    if [[ -z "${AF3_DB_DIR}" ]]; then
-        AF3_DB_DIR="${DB_DIR:-}"
-    fi
-    [[ -n "${AF3_DB_DIR}" ]] || { echo "no AF3 database directory" >&2
+    # The provider makes AF3 runnable and fills AF3_DB_DIR if it can discover
+    # it; whatever it is, the databases must be known by now.
+    bf_use_provider
+    bf_provider_load_af3
+    [[ -n "${AF3_DB_DIR:-}" ]] || { echo "no AF3 database directory" >&2
         exit "$BF_EX_CONFIG"; }
     export AF3_DB_DIR
+}
+
+bf_run_af3() {
+    # Stage scripts call this, never run_alphafold.py by name, so a site that
+    # reaches AF3 some other way -- an apptainer exec line, a wrapper script --
+    # sets BINDERFORGE_FOLD_AF3_EXEC (AF3_EXEC in the contract) and nothing
+    # else changes. Words are split on whitespace: no quoted arguments.
+    local -a cmd
+    read -r -a cmd <<< "${AF3_EXEC:-run_alphafold.py}"
+    bf_log "AF3: ${cmd[*]}"
+    "${cmd[@]}" "$@"
 }

@@ -83,6 +83,11 @@
           "default": "auto",
           "description": "Overridden per run by BINDERFORGE_CLUSTER_SCHEDULER."
         },
+        "provider": {
+          "type": "string",
+          "default": "path",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_PROVIDER."
+        },
         "account": {
           "type": "string",
           "description": "Overridden per run by BINDERFORGE_CLUSTER_ACCOUNT."
@@ -323,8 +328,13 @@
       "properties": {
         "af3_module": {
           "type": "string",
-          "default": "AlphaFold/3.0.1",
+          "default": "",
           "description": "Overridden per run by BINDERFORGE_FOLD_AF3_MODULE."
+        },
+        "af3_exec": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_FOLD_AF3_EXEC."
         },
         "db_version": {
           "type": "string",

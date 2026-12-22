@@ -270,12 +270,15 @@ def test_repo_src_is_added_to_pythonpath(tmp_path):
     assert sh_path(JOBS.parent / "src") in out.stdout
 
 
-def test_design_env_purges_inherited_modules():
-    """module purge is what stops a login-node module following the job."""
+def test_design_env_runs_the_provider_cleanup_before_activating():
+    """Clearing inherited state is what stops a login-node module following the
+    job. The purge itself is the lmod provider's -- tests/test_providers.py
+    checks it precedes every load -- so here: the provider runs first."""
     text = (JOBS / "_common.sh").read_text()
     activate = text[text.index("bf_activate_design_env()"):]
-    assert "module purge" in activate.split("case")[0], \
-        "purge must happen before any module load"
+    head = activate.split("case")[0]
+    assert "bf_use_provider" in head and "bf_provider_activate_design" in head, \
+        "the provider must prepare the environment before any mode is activated"
 
 
 def test_every_stage_resolves_its_interpreter():

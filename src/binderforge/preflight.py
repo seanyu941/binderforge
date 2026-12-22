@@ -371,6 +371,22 @@ def check_paths(s: Settings) -> list[Problem]:
     return out
 
 
+def check_provider(s: Settings, jobs_dir: Path) -> list[Problem]:
+    """The provider named in settings must exist before any job is queued.
+
+    Otherwise the first job to need software exits EX_CONFIG on a compute
+    node, after its queue wait.
+    """
+    providers = jobs_dir / "providers"
+    if (providers / f"{s.cluster.provider}.sh").is_file():
+        return []
+    known = sorted(f.stem for f in providers.glob("*.sh")) if providers.is_dir() else []
+    return [Problem(
+        f"no provider '{s.cluster.provider}' in {providers}.",
+        f"set BINDERFORGE_CLUSTER_PROVIDER to one of: {', '.join(known) or 'none found'} "
+        "(see jobs/providers/README.md)")]
+
+
 def check_job_scripts(jobs_dir: Path, plan: Plan) -> list[Problem]:
     """The job scripts must exist and be readable before anything is queued.
 
@@ -497,13 +513,20 @@ def check_af3(s: Settings) -> list[Problem]:
         for p in st.problems:
             out.append(Problem(p, "see the message above", fatal=st.compressed))
 
-    db, how = lmod.find_db_dir(s.paths.af3_db_dir, s.fold.af3_module)
-    if db is None:
+    module = s.fold.af3_module if s.cluster.provider == "lmod" else ""
+    db, how = lmod.find_db_dir(s.paths.af3_db_dir, module)
+    if db is None and module:
         out.append(Problem(
             "AF3 genetic databases not found (tried the setting, $DB_DIR, and the "
-            f"module system for {s.fold.af3_module}).",
-            "module load " + s.fold.af3_module + " && echo $DB_DIR, then set "
+            f"module system for {module}).",
+            f"module load {module} && echo $DB_DIR, then set "
             "BINDERFORGE_PATHS_AF3_DB_DIR",
+        ))
+    elif db is None:
+        out.append(Problem(
+            "AF3 genetic databases not found (tried the setting and $DB_DIR; the "
+            f"'{s.cluster.provider}' provider has no way to discover them).",
+            "set BINDERFORGE_PATHS_AF3_DB_DIR to the staged databases",
         ))
     elif not Path(db).is_dir():
         out.append(Problem(f"AF3 database directory {db} (from {how}) does not exist.",
@@ -622,6 +645,7 @@ def run(s: Settings, plan: Plan, scheduler=None,
                 + check_paths(s))
     if jobs_dir is not None:
         problems += check_job_scripts(jobs_dir, plan)
+        problems += check_provider(s, jobs_dir)
         problems += check_layout(s, jobs_dir)
     if scheduler is not None:
         problems += check_scheduler(s, scheduler)

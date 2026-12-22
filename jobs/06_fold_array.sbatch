@@ -12,7 +12,7 @@ TASK_ID="${SLURM_ARRAY_TASK_ID:-0}"
 JOB_JSON="$(bf_py -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "$TASK_ID")"
 bf_log "folding task ${TASK_ID}: ${JOB_JSON}"
 
-run_alphafold.py \
+bf_run_af3 \
     --json_path="${JOB_JSON}" \
     --output_dir="$RUN_DIR/fold" \
     --db_dir="${AF3_DB_DIR}" \
