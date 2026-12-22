@@ -28,7 +28,7 @@ required=(
   src/binderforge/seqio.py src/binderforge/stages.py src/binderforge/pipeline.py
   src/binderforge/preflight.py src/binderforge/units.py
   src/binderforge/provenance.py src/binderforge/manifest.py
-  uv.lock config/schemas/manifest.schema.json
+  uv.lock config/schemas/manifest.schema.json config/weights.sha256
   src/binderforge/schedulers/__init__.py src/binderforge/schedulers/protocol.py
   src/binderforge/schedulers/slurm_sched.py src/binderforge/schedulers/local_sched.py
   src/binderforge/schedulers/k8s_sched.py src/binderforge/schedulers/k8s_controller.py

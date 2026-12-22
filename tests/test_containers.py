@@ -9,8 +9,8 @@ is the thing that catches it, so most of these tests mutate one line of one
 Dockerfile and assert the check fails *with the message for that mutation* --
 a check that fails for the wrong reason is only accidentally right.
 
-The second is a licence boundary. AlphaFold 3's parameters are released to a
-named requester under terms that say "You must not publish or share AlphaFold 3
+The second is a licence boundary. AlphaFold 3's parameters are used under
+non-commercial terms that say "You must not publish or share AlphaFold 3
 model parameters". Pushing an image publishes everything in it, so a COPY of
 the parameters into any image is a violation rather than a bug. That is tested
 separately, and on every Dockerfile, not only the fold one.

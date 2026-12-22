@@ -96,7 +96,7 @@
           "licence": "AlphaFold 3 Model Parameters Terms of Use",
           "redistributable": false,
           "verified_at": "https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md",
-          "note": "\"You must not publish or share AlphaFold 3 model parameters.\" Released only to a named requester, non-commercial organizations only. Never baked into any image, public or private: pushing the image publishes them. Bind-mounted at run time."
+          "note": "\"You must not publish or share AlphaFold 3 model parameters.\" Non-commercial use, by non-commercial organizations, only. Never baked into any image, public or private: pushing the image publishes them. Bind-mounted at run time."
         }
       }
     }

@@ -149,6 +149,17 @@ default, a moved path, a new required step — not every commit.
   falls out of step with `pyproject.toml`. Images record the commit they were
   built from.
 
+- **Runs record the AlphaFold 3 parameters they used, by sha256** (manifest
+  schema 2, `provenance.weights`), for runs that load them. The digest is
+  cached by file, size and mtime, so the ~1 GB file is not re-hashed on every
+  submission. `config/weights.sha256` lists the digests a site recognises; it
+  ships empty, because DeepMind publishes no checksum and there are two
+  official variants. `doctor` warns, never blocks, on an unlisted copy.
+- **Targets record where they came from**: an RCSB target carries the entry's
+  revision and revision date, the URL it was read from, and when; every
+  target carries UniProt's CRC64 of its sequence, comparable with any UniProt
+  record.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -206,6 +217,12 @@ default, a moved path, a new required step — not every commit.
   which is what the rule exists to prevent.
 
 ### Fixed
+
+- **The documentation described AF3 parameter access wrongly.** It said they
+  are granted to a named requester by a human; DeepMind now publishes a
+  download link under its terms of use. What the terms require is unchanged
+  -- non-commercial use, and the parameters must never be published or shared
+  -- and so is everything that follows from it (never in an image, mode 400).
 
 - **A preempted task marked its stage failed forever.** SIGTERM ran the
   stage's EXIT trap, which recorded a sticky failure, so a task Slurm requeued

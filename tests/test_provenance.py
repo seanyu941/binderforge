@@ -142,12 +142,27 @@ def _dry_run(tmp_path: Path) -> dict:
     return json.loads((result.run_dir / "manifest.json").read_text())
 
 
-def test_a_dry_run_records_the_commit_and_the_lockfile(tmp_path, monkeypatch):
+def test_a_dry_run_records_the_commit_the_lockfile_and_the_weights(tmp_path, monkeypatch):
+    """The plan's acceptance: git commit, lockfile hash and weight digest, from
+    a dry run, with no cluster."""
+    models = tmp_path / "models"
+    models.mkdir()
+    (models / "af3.bin").write_bytes(b"stand-in parameters")
     monkeypatch.setenv("BINDERFORGE_PATHS_ROOT", str(tmp_path / "root"))
+    monkeypatch.setenv("BINDERFORGE_PATHS_AF3_MODEL_DIR", str(models))
     m = _dry_run(tmp_path)
     assert m["schema_version"] == manifest.SCHEMA_VERSION
     assert m["provenance"]["locks"]["uv.lock"].startswith("sha256:")
     assert m["provenance"]["git"]["commit"] != ""
+    af3 = m["provenance"]["weights"]["af3"]
+    assert af3["digest"] == "sha256:" + hashlib.sha256(b"stand-in parameters").hexdigest()
+
+
+def test_an_older_schema_version_is_left_alone():
+    """A version-1 manifest has no weights; updating one must not fail."""
+    v1 = {**_valid(), "schema_version": 1}
+    del v1["provenance"]["weights"]
+    assert manifest.validate(v1) is v1
 
 
 def test_two_identical_submissions_differ_only_where_they_must(tmp_path, monkeypatch):

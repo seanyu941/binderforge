@@ -55,9 +55,14 @@ is superseded.
 
 ## 3. AlphaFold 3 model parameters
 
-Not distributed with binderforge, and not redistributable. Request them from
-Google DeepMind at <https://github.com/google-deepmind/alphafold3>; access is
-granted at their discretion.
+Not distributed with binderforge, and not redistributable. Google DeepMind
+publishes a download link in the AlphaFold 3 README, under the [weights terms of
+use](https://github.com/google-deepmind/alphafold3/blob/main/WEIGHTS_TERMS_OF_USE.md):
+<https://github.com/google-deepmind/alphafold3#obtaining-model-parameters>.
+Downloading them accepts those terms -- read them first: use is non-commercial,
+and the parameters must not be published or shared. There are two variants,
+standard and SynthID-watermarked; binderforge records which file a run used by
+its digest, and `config/weights.sha256` lets a site list the ones it has checked.
 
 ```bash
 mkdir -p "$BINDERFORGE_PATHS_ROOT/models/af3"
@@ -65,8 +70,8 @@ mv af3.bin "$BINDERFORGE_PATHS_ROOT/models/af3/"     # zstd -d first if compress
 binderforge doctor --fix                             # tightens file permissions
 ```
 
-The parameters are licensed to a named requester, so they should not be
-group- or world-readable. `doctor --fix` sets mode 400 on the file and 700 on
+The terms forbid sharing the parameters, and a group- or world-readable file
+on a shared filesystem shares them. `doctor --fix` sets mode 400 on the file and 700 on
 its directory.
 
 The genetic databases are roughly 630 GB and are usually staged centrally.

@@ -1,0 +1,15 @@
+# AlphaFold 3 parameter digests this site recognises, in sha256sum's format:
+#     <sha256 hex>  <label>
+#
+# Empty on purpose. DeepMind publishes no checksum for the parameters, and
+# there are two official variants (standard and SynthID-watermarked), so
+# there is no digest this repository could ship as "correct" -- and one copied
+# from memory would be worse than none. Every run's manifest records the
+# digest of the file it actually used (provenance.weights), whether listed
+# here or not.
+#
+# To list your copy, once you are satisfied it is the one you meant to use:
+#     sha256sum /path/to/af3.bin
+# and add the line here, e.g.
+#     <64 hex digits>  af3.bin, standard, downloaded 2026-12-22
+# A run whose parameters are not listed then gets a warning from `doctor`.

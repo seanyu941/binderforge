@@ -945,6 +945,31 @@ GPU node and are last.
 - The plan's "pandera for scores.csv" is left to 6c, where it will be weighed
   against a dependency-free check.
 
+**Executed, part 6b (weights and target provenance).**
+
+- **The plan's `config/weights.sha256` could not hold "the" digest.** DeepMind
+  publishes no checksum, and its README now offers two official variants
+  (standard and SynthID-watermarked) by direct download. Downloading them to
+  compute one would accept their terms on the user's behalf, so it was not
+  done. Built instead: every run that loads the parameters records their
+  sha256 (`provenance.weights`, manifest schema 2); the file is an allowlist
+  of digests a site has checked, shipped empty; `doctor` warns, never blocks,
+  on an unlisted copy -- the graded rule from Phase 6's spec. Hashing a
+  gigabyte per submission is avoided with a cache keyed on (path, size, mtime).
+- **Found: the access story in the docs was out of date.** "Licensed to a named
+  requester, a human approves it" described the old request form; the terms
+  themselves -- non-commercial, never publish or share -- are unchanged, and so
+  is everything built on them. Reworded in eleven places.
+- **Manifest validation is now version-aware**: only the current schema
+  version is checked, so a version-1 manifest from 6a can still be updated.
+- **Targets**: RCSB entry revision and date, source URL and `retrieved_at`;
+  CRC64 as a derived property (it cannot disagree with the sequence). The
+  implementation was checked against UniProt's own published values for
+  hemoglobin alpha, insulin and PD-L1, and two are test vectors.
+- `retrieved_at` is a third field that legitimately differs between two
+  submissions of a remote target; the identical-runs test uses a literal
+  sequence, where it is absent.
+
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,
   pytest on ubuntu/macos/windows, shellcheck, `lychee`, `mkdocs build`,

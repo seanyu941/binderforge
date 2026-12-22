@@ -108,6 +108,20 @@
           },
           "title": "Locks",
           "type": "object"
+        },
+        "weights": {
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Weights"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "title": "Weights",
+          "type": "object"
         }
       },
       "required": [
@@ -117,7 +131,8 @@
         "python",
         "platform",
         "packages",
-        "locks"
+        "locks",
+        "weights"
       ],
       "title": "Provenance",
       "type": "object"
@@ -139,6 +154,42 @@
         "implementation"
       ],
       "title": "Python",
+      "type": "object"
+    },
+    "Weights": {
+      "additionalProperties": false,
+      "properties": {
+        "file": {
+          "title": "File",
+          "type": "string"
+        },
+        "bytes": {
+          "title": "Bytes",
+          "type": "integer"
+        },
+        "digest": {
+          "title": "Digest",
+          "type": "string"
+        },
+        "known_as": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Known As"
+        }
+      },
+      "required": [
+        "file",
+        "bytes",
+        "digest",
+        "known_as"
+      ],
+      "title": "Weights",
       "type": "object"
     }
   },
@@ -261,5 +312,5 @@
   "title": "Manifest",
   "type": "object",
   "$id": "https://github.com/seanyu941/binderforge/config/schemas/manifest.schema.json",
-  "description": "binderforge run manifest, schema_version 1. Generated from src/binderforge/manifest.py; do not edit by hand."
+  "description": "binderforge run manifest, schema_version 2. Generated from src/binderforge/manifest.py; do not edit by hand."
 }

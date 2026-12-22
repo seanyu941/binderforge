@@ -2,7 +2,7 @@
 #
 # THE MODEL PARAMETERS ARE NOT IN THIS IMAGE AND MUST NEVER BE ADDED.
 # DeepMind's terms are explicit: "You must not publish or share AlphaFold 3
-# model parameters", and they are released only to a named requester. Baking
+# model parameters", and they are for non-commercial use under those terms. Baking
 # them into an image -- even a private one -- is publishing them the moment the
 # image is pushed anywhere. They are bind-mounted at run time, and
 # scripts/containers.sh --check fails if any COPY, ADD or download in this file
@@ -10,7 +10,7 @@
 #
 #   AF3 SOURCE     Apache License 2.0  -- redistributable, so this image may be
 #                                         published.
-#   AF3 PARAMETERS separate terms      -- non-commercial, named requester,
+#   AF3 PARAMETERS separate terms      -- non-commercial use only,
 #                                         must not be shared. Bind-mounted.
 #   AF3 OUTPUT     separate terms      -- see the AF3 repository.
 #

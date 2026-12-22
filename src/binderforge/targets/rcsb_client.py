@@ -40,6 +40,12 @@ class EntityInfo:
     uniprot: str | None
     residue_range: tuple[int, int] | None
     n_entities: int
+    #: Which version of the deposition this is. RCSB revises entries --
+    #: remediation, corrected sequences -- and a run should say which one it
+    #: designed against.
+    revision: str | None = None
+    revision_date: str | None = None
+    source_url: str | None = None
 
 
 def looks_like_pdb_id(text: str) -> bool:
@@ -85,6 +91,11 @@ def fetch_entity(pdb_id: str, entity: int = 1, *, timeout: int = DEFAULT_TIMEOUT
     pid = normalise_pdb_id(pdb_id)
 
     entry = getter(ENTRY_URL.format(pdb_id=pid))
+    acc = entry.get("rcsb_accession_info") or {}
+    revision = None
+    if acc.get("major_revision") is not None:
+        revision = f"{acc['major_revision']}.{acc.get('minor_revision', 0)}"
+    revision_date = (acc.get("revision_date") or "")[:10] or None
     entity_ids = (entry.get("rcsb_entry_container_identifiers", {})
                   .get("polymer_entity_ids") or [])
     n_entities = len(entity_ids)
@@ -129,4 +140,6 @@ def fetch_entity(pdb_id: str, entity: int = 1, *, timeout: int = DEFAULT_TIMEOUT
     return EntityInfo(
         pdb_id=pid, entity_id=int(entity), sequence=seq, description=description,
         organism=organism, uniprot=uniprot, residue_range=rng, n_entities=n_entities,
+        revision=revision, revision_date=revision_date,
+        source_url=ENTITY_URL.format(pdb_id=pid, entity=entity),
     )
