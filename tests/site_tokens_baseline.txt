@@ -1,0 +1,22 @@
+# Site tokens in comments, docstrings and docs (warn severity), recorded so
+# that each new one is a decision. tests/test_site_tokens.py fails if this
+# drifts in either direction. Format: path<TAB>stripped line. Line numbers are
+# omitted because they move on every edit. Shrinking this file is the goal.
+docs/configuration.md	(`bouchet` today).
+docs/configuration.md	| `bouchet` | Yale Bouchet; the default |
+docs/hpc.md	Site-neutral guidance. For Yale Bouchet specifically, see
+docs/hpc.md	[sites/yale-bouchet.md](sites/yale-bouchet.md).
+docs/modal.md	Bouchet". That is a reasonable hybrid when the GPU queue is long and you have
+docs/modal.md	submit-and-log-off and violates YCRC policy on login-node processes.
+src/binderforge/design/emit.py	* Output is chunked, not one file per candidate. YCRC asks users to avoid
+src/binderforge/design/modal_proxy.py	and YCRC asks people not to run long processes on login nodes anyway. Wrapping
+src/binderforge/design/worker.py	Not per candidate: YCRC asks users to avoid workflows that create thousands
+src/binderforge/fold/lmod.py	so the right answer is almost never "download them". Bouchet exports
+src/binderforge/preflight.py	#: EasyBuild on Yale clusters installs under /apps; others vary, so writability
+src/binderforge/preflight.py	(Bouchet's does), which relies on ``~/project`` being a symlink into project
+src/binderforge/preflight.py	(Bouchet's profile puts it in ``~/project``) and so does the repository, so
+src/binderforge/preflight.py	The symptom on Bouchet is an install that resolves dependencies out of
+src/binderforge/runs.py	Note the aggregation in ``design/``: YCRC asks users to avoid workflows that
+src/binderforge/schedulers/slurm_sched.py	**Arrays, never submit loops.** YCRC rate-limits job submission (roughly 190
+src/binderforge/settings.py	# YCRC rate-limits submissions (~190/hour). We only ever submit ~7 jobs per
+src/binderforge/settings.py	# independent defaults that each hardcoded $HOME/project/binderforge, so

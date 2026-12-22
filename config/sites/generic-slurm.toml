@@ -1,0 +1,43 @@
+# Any Slurm cluster. BINDERFORGE_SITE=generic-slurm.
+#
+# A starting point, not a working configuration: binderforge cannot know your
+# partition names, GPU types or where project storage lives. Copy this file,
+# fill it in, and point BINDERFORGE_SITE at the copy:
+#
+#   cp config/sites/generic-slurm.toml ~/mysite.toml
+#   export BINDERFORGE_SITE=~/mysite.toml
+#   binderforge doctor
+#
+# Left empty, partitions are omitted from sbatch and your cluster's default
+# partition applies -- usually wrong for the GPU stages (design, predict, fold).
+# Any key can also be set per run with BINDERFORGE_<SECTION>_<FIELD>.
+
+[site]
+name = "generic-slurm"
+# One sentence each; each is appended to a site-neutral message.
+# login_hint = "ssh you@login.example.edu first."
+# account_hint = "Run `sacctmgr show assoc user=$USER` to list your accounts."
+# cost_note = "GPU hours are charged to your allocation."
+# storage_hint = "Home is small; project storage is under /project/<group>."
+# project_root_example = "/project/<group>/<user>/binderforge"
+# scratch_note = "Scratch is purged after 60 days."
+# apptainer_note = "Build images on a compute node."
+
+[cluster]
+scheduler = "slurm"
+# account = "<your Slurm account>"
+
+[paths]
+# Home quotas are usually small; put the run root on project storage.
+# root = "/project/<group>/<user>/binderforge"
+
+[design]
+# partition = "<gpu partition>"
+# gpus = "1"          # or a typed request such as "a100:1"
+
+[fold]
+# msa_partition = "<cpu partition>"
+# predict_partition = "<gpu partition>"
+# prepare_partition = "<cpu partition>"
+# fold_partition = "<gpu partition>"
+# score_partition = "<cpu partition>"

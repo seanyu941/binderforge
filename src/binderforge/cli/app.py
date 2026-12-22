@@ -55,7 +55,9 @@ def echo_json(payload) -> None:
 
 
 def service(scheduler: str | None = None, jobs_dir: Path | None = None) -> Service:
-    return Service(scheduler_name=scheduler or "auto", jobs_dir=jobs_dir)
+    # None falls through to settings.cluster.scheduler (env, site profile, then
+    # "auto"), so every command agrees on which scheduler a run belongs to.
+    return Service(scheduler_name=scheduler, jobs_dir=jobs_dir)
 
 
 if __name__ == "__main__":

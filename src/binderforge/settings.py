@@ -4,31 +4,26 @@ Named ``settings`` rather than ``config`` deliberately: both source projects
 shipped a ``config.py``, and this repo enforces unique basenames so that a
 file copied to the wrong directory fails loudly instead of shadowing.
 
-Defaults target **Yale Bouchet**. Verified against YCRC docs, August 2026:
+**The defaults in this file are site-neutral.** Anything true of one cluster
+-- partition names, GPU types, where project storage lives, how to get an
+account -- lives in a *site profile*, ``config/sites/<name>.toml``, chosen by
+``BINDERFORGE_SITE`` (a profile name, or a path to a profile file). When it is
+unset, ``config/default-site`` names the profile -- the one site binderforge is
+deployed on today.
 
-* Filesystem is *Roberts* (``/nfs/roberts/``), an all-flash VAST system.
-  There is no ``palmer_scratch`` on Bouchet -- that was Grace/McCleary.
-* Scratch is purged on a timer (30 days as of the 2026 storage notice), so
-  nothing durable may live there. Results go to ``project``.
-* Standard-tier partitions (``day``, ``week``, ``gpu``, ``mpi``) incur no
-  charges. The cost of a run is queue time and fairshare, not money.
-* Job submission is rate limited (~190/hour). Everything fan-out must be a
-  job array, never a submit loop.
-* YCRC asks users to avoid workflows producing thousands of files. Design
-  output is therefore aggregated per array task, not per candidate.
-* Your Slurm account on Bouchet is a ``pi_<netid>`` group; the primary group
-  is your own NetID. ``slurm_checkup.sh`` lists what you may submit to.
-* GPU partitions: ``gpu_h200`` (H200, 8/node, 141GB), ``gpu`` (RTX 5000 Ada
-  and newer Blackwell cards, 4-8/node), ``gpu_devel`` (short test jobs).
+Precedence, lowest to highest:
 
-Every field below can be overridden with ``BINDERFORGE_<SECTION>_<FIELD>``,
+    defaults here  ->  site profile  ->  BINDERFORGE_<SECTION>_<FIELD>  ->  CLI
+
+Every field can be overridden with ``BINDERFORGE_<SECTION>_<FIELD>``,
 uppercase, e.g. ``BINDERFORGE_DESIGN_PARTITION=gpu_devel``. Booleans accept
-1/0, true/false, yes/no.
+1/0, true/false, yes/no, on/off.
 """
 
 from __future__ import annotations
 
 import os
+import tomllib
 from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
@@ -61,22 +56,51 @@ def _coerce(raw: str, typ: Any) -> Any:
     return raw
 
 
-def _from_env(cls, section: str, **overrides):
-    """Build a settings dataclass: defaults, then env vars, then explicit args."""
+_TYPES = {
+    "bool": bool, "int": int, "float": float, "str": str, "Path": Path,
+    "str | None": str, "int | None": int, "Path | None": Path,
+    "tuple[str, ...]": tuple,
+}
+
+
+def _field_type(f) -> Any:
+    return _TYPES.get(f.type, str) if isinstance(f.type, str) else f.type
+
+
+def _from_profile(value: Any, typ: Any, where: str) -> Any:
+    """A profile value: strings parse exactly as env vars do; native TOML
+    values must already be the right type."""
+    if isinstance(value, str):
+        try:
+            return _coerce(value, typ)
+        except ValueError as e:
+            raise ValueError(f"{where}: {e}") from e
+    ok = (isinstance(value, bool) if typ is bool
+          else isinstance(value, int) and not isinstance(value, bool) if typ is int
+          else isinstance(value, (int, float)) and not isinstance(value, bool) if typ is float
+          else False)
+    if not ok:
+        raise ValueError(f"{where}: {value!r} is not a valid {getattr(typ, '__name__', typ)}")
+    return float(value) if typ is float else value
+
+
+def _from_env(cls, section: str, profile: dict[str, Any] | None = None, **overrides):
+    """Build a settings dataclass: defaults, site profile, env vars, explicit args."""
+    known = {f.name: f for f in fields(cls)}
     values: dict[str, Any] = {}
-    for f in fields(cls):
+    for key, value in (profile or {}).items():
+        if key not in known:
+            raise ValueError(
+                f"site profile [{section.lower()}] has no field {key!r}; "
+                f"known: {', '.join(sorted(known))}")
+        values[key] = _from_profile(value, _field_type(known[key]),
+                                    f"site profile [{section.lower()}].{key}")
+    for f in known.values():
         raw = os.environ.get(_env_name(section, f.name))
         if raw is None:
             continue
-        typ = f.type
-        if isinstance(typ, str):  # from __future__ annotations
-            typ = {
-                "bool": bool, "int": int, "float": float, "str": str, "Path": Path,
-                "str | None": str, "int | None": int, "Path | None": Path,
-                "tuple[str, ...]": tuple,
-            }.get(typ, str)
         try:
-            values[f.name] = _coerce(raw, typ)
+            values[f.name] = _coerce(raw, _field_type(f))
         except ValueError as e:
             raise ValueError(f"{_env_name(section, f.name)}: {e}") from e
     values.update({k: v for k, v in overrides.items() if v is not None})
@@ -93,7 +117,7 @@ def _expand(p: str | Path) -> Path:
 @dataclass(frozen=True)
 class Paths:
     """Where state lives. Durable things go to project, never scratch."""
-    root: Path = field(default_factory=lambda: _expand("$HOME/project/binderforge"))
+    root: Path = field(default_factory=lambda: _expand("$HOME/binderforge"))
     runs_dirname: str = "runs"
     cache_dirname: str = "cache"
     index_filename: str = "index.sqlite"
@@ -136,14 +160,14 @@ class Paths:
         return self.root / self.index_filename
 
     @classmethod
-    def from_env(cls, **kw) -> Paths:
-        return _from_env(cls, "PATHS", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Paths:
+        return _from_env(cls, "PATHS", profile, **kw)
 
 
 @dataclass(frozen=True)
 class SlurmResources:
     """One stage's sbatch request."""
-    partition: str = "day"
+    partition: str = ""  # empty: no --partition line, the cluster default applies
     time: str = "06:00:00"
     cpus: int = 1
     mem: str = "16G"
@@ -152,8 +176,8 @@ class SlurmResources:
     max_concurrent: int = 10  # the %N in --array=0-N%M
 
     def sbatch_directives(self) -> list[str]:
-        out = [
-            f"--partition={self.partition}",
+        out = [f"--partition={self.partition}"] if self.partition else []
+        out += [
             f"--time={self.time}",
             f"--cpus-per-task={self.cpus}",
             f"--mem={self.mem}",
@@ -168,8 +192,10 @@ class SlurmResources:
 @dataclass(frozen=True)
 class Cluster:
     """Scheduler-wide settings, not per-stage."""
-    scheduler: str = "slurm"  # slurm | local
-    account: str | None = None  # pi_<netid> on Bouchet; see slurm_checkup.sh
+    # auto | slurm | local. auto picks slurm when sbatch is on PATH. Every CLI
+    # command resolves --scheduler, then this; it used to be bypassed by `run`.
+    scheduler: str = "auto"
+    account: str | None = None  # the site profile's [site].account_hint says how to find it
     mail_user: str | None = None
     mail_type: str = "END,FAIL"
     # YCRC rate-limits submissions (~190/hour). We only ever submit ~7 jobs per
@@ -178,8 +204,8 @@ class Cluster:
     max_jobs_per_submit: int = 12
 
     @classmethod
-    def from_env(cls, **kw) -> Cluster:
-        return _from_env(cls, "CLUSTER", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Cluster:
+        return _from_env(cls, "CLUSTER", profile, **kw)
 
 
 @dataclass(frozen=True)
@@ -205,8 +231,8 @@ class DesignStage:
     ``use_scaling_critics=False`` is the lever if you need to fit in less.
     """
     backend: str = "slurm"  # slurm | modal | local
-    partition: str = "gpu_h200"
-    gpus: str = "h200:1"
+    partition: str = ""
+    gpus: str = "1"
     time: str = "06:00:00"
     cpus: int = 8
     mem: str = "96G"  # HOST RAM. See the class docstring before lowering this.
@@ -225,8 +251,8 @@ class DesignStage:
     learning_rate: float = 0.1
 
     @classmethod
-    def from_env(cls, **kw) -> DesignStage:
-        return _from_env(cls, "DESIGN", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> DesignStage:
+        return _from_env(cls, "DESIGN", profile, **kw)
 
     def resources(self) -> SlurmResources:
         return SlurmResources(
@@ -252,39 +278,39 @@ class ModalBackend:
     max_containers: int | None = 8
 
     @classmethod
-    def from_env(cls, **kw) -> ModalBackend:
-        return _from_env(cls, "MODAL", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> ModalBackend:
+        return _from_env(cls, "MODAL", profile, **kw)
 
 
 @dataclass(frozen=True)
 class FoldStage:
     """Stages 1,2,5,6,7: AF3 MSA, prediction, screening, scoring.
 
-    AF3 needs compute capability >= 8.0. On Bouchet that is satisfied by the
-    H200 and Blackwell cards; the ``constraint`` field is left empty by
-    default and should be set if your site mixes older GPUs into ``gpu``.
+    AF3 needs compute capability >= 8.0. The ``constraint`` fields are empty
+    by default; a site profile should set them if its GPU partitions mix in
+    older cards.
     """
     af3_module: str = "AlphaFold/3.0.1"
     db_version: str = "af3-db-2024a"  # bump to invalidate the MSA cache
 
-    msa_partition: str = "day"
+    msa_partition: str = ""
     msa_time: str = "1-00:00:00"
     msa_cpus: int = 8
     msa_mem: str = "80G"
 
-    predict_partition: str = "gpu"
+    predict_partition: str = ""
     predict_time: str = "04:00:00"
     predict_cpus: int = 4
     predict_mem: str = "64G"
     predict_gpus: str = "1"
     predict_constraint: str = ""
 
-    prepare_partition: str = "day"
+    prepare_partition: str = ""
     prepare_time: str = "00:30:00"
     prepare_cpus: int = 1
     prepare_mem: str = "16G"
 
-    fold_partition: str = "gpu"
+    fold_partition: str = ""
     fold_time: str = "04:00:00"
     fold_cpus: int = 8
     fold_mem: str = "80G"
@@ -295,14 +321,14 @@ class FoldStage:
     # the cost of the whole pipeline.
     max_candidates: int = 2000
 
-    score_partition: str = "day"
+    score_partition: str = ""
     score_time: str = "00:30:00"
     score_cpus: int = 1
     score_mem: str = "16G"
 
     @classmethod
-    def from_env(cls, **kw) -> FoldStage:
-        return _from_env(cls, "FOLD", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> FoldStage:
+        return _from_env(cls, "FOLD", profile, **kw)
 
     def msa_resources(self) -> SlurmResources:
         return SlurmResources(self.msa_partition, self.msa_time, self.msa_cpus, self.msa_mem)
@@ -341,8 +367,85 @@ class Triage:
     scaling_checkpoint_marker: str = "Fast-base"
 
     @classmethod
-    def from_env(cls, **kw) -> Triage:
-        return _from_env(cls, "TRIAGE", **kw)
+    def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Triage:
+        return _from_env(cls, "TRIAGE", profile, **kw)
+
+
+@dataclass(frozen=True)
+class Site:
+    """Which site profile is in use, and the site-specific wording of advice.
+
+    Filled from the profile's ``[site]`` table, not from individual env vars:
+    ``BINDERFORGE_SITE`` chooses the profile. Each hint is appended to a
+    site-neutral message, so an empty hint still leaves correct advice.
+    """
+    name: str = "generic"
+    profile: str = ""                # the file that was loaded, for provenance
+    login_hint: str = ""             # how to reach a node that can submit jobs
+    account_hint: str = ""           # how to find the scheduler account to charge
+    cost_note: str = ""              # what a GPU-hour costs here, for the estimate
+    storage_hint: str = ""           # how home/project storage is laid out here
+    project_root_example: str = ""   # a concrete BINDERFORGE_PATHS_ROOT for this site
+    scratch_note: str = ""           # this site's scratch purge policy
+    apptainer_note: str = ""         # where an Apptainer image can be built
+
+
+#: Built-in profiles live here; BINDERFORGE_SITE may also name a file anywhere.
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
+SITES_DIR = CONFIG_DIR / "sites"
+#: Which profile applies when BINDERFORGE_SITE is unset. A deployment choice,
+#: so it lives in config, not here: this module names no site.
+DEFAULT_SITE_FILE = CONFIG_DIR / "default-site"
+
+
+def default_site() -> str | None:
+    try:
+        lines = DEFAULT_SITE_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return None
+    return next((x.strip() for x in lines if x.strip() and not x.startswith("#")), None)
+_SECTIONS = ("paths", "cluster", "design", "modal", "fold", "triage")
+
+
+def site_profile_path(choice: str | None = None) -> Path | None:
+    """Resolve BINDERFORGE_SITE to a profile file, or None for no profile.
+
+    A value containing a path separator or ending in ``.toml`` is a path;
+    anything else names a built-in profile under ``config/sites/``. When the
+    variable is unset and the default profile is absent -- an install without
+    the repository alongside -- the neutral defaults apply and ``doctor`` says
+    so via ``site.name == "generic"``.
+    """
+    explicit = choice if choice is not None else os.environ.get("BINDERFORGE_SITE")
+    value = (explicit or default_site() or "").strip()
+    if not value:
+        return None
+    if "/" in value or "\\" in value or value.endswith(".toml"):
+        path = _expand(value)
+    else:
+        path = SITES_DIR / f"{value}.toml"
+    if path.is_file():
+        return path
+    if not explicit:
+        return None
+    available = sorted(f.stem for f in SITES_DIR.glob("*.toml")) if SITES_DIR.is_dir() else []
+    raise ValueError(
+        f"BINDERFORGE_SITE={explicit!r}: no profile at {path}. "
+        f"Built-in profiles: {', '.join(available) or 'none found'}; or give a path "
+        "to your own .toml (see docs/configuration.md).")
+
+
+def load_site_profile(choice: str | None = None) -> tuple[Path | None, dict[str, Any]]:
+    path = site_profile_path(choice)
+    if path is None:
+        return None, {}
+    with path.open("rb") as fh:
+        data = tomllib.load(fh)
+    unknown = set(data) - {"site", *_SECTIONS}
+    if unknown:
+        raise ValueError(f"{path}: unknown table(s) {sorted(unknown)}; "
+                         f"expected [site] and any of {list(_SECTIONS)}")
+    return path, data
 
 
 @dataclass(frozen=True)
@@ -354,16 +457,28 @@ class Settings:
     modal: ModalBackend = field(default_factory=ModalBackend)
     fold: FoldStage = field(default_factory=FoldStage)
     triage: Triage = field(default_factory=Triage)
+    site: Site = field(default_factory=Site)
 
     @classmethod
-    def load(cls) -> Settings:
+    def load(cls, site: str | None = None) -> Settings:
+        """Defaults, then the site profile, then env vars. CLI flags come after,
+        through ``with_overrides``. ``site`` overrides BINDERFORGE_SITE."""
+        path, prof = load_site_profile(site)
+        site_tbl = dict(prof.get("site", {}))
+        known = {f.name for f in fields(Site)} - {"profile"}
+        if set(site_tbl) - known:
+            raise ValueError(f"{path}: [site] has no field(s) "
+                             f"{sorted(set(site_tbl) - known)}; known: {sorted(known)}")
+        site_info = Site(**{"name": path.stem if path else "generic", **site_tbl,
+                            "profile": str(path) if path else ""})
         return cls(
-            paths=Paths.from_env(),
-            cluster=Cluster.from_env(),
-            design=DesignStage.from_env(),
-            modal=ModalBackend.from_env(),
-            fold=FoldStage.from_env(),
-            triage=Triage.from_env(),
+            paths=Paths.from_env(prof.get("paths")),
+            cluster=Cluster.from_env(prof.get("cluster")),
+            design=DesignStage.from_env(prof.get("design")),
+            modal=ModalBackend.from_env(prof.get("modal")),
+            fold=FoldStage.from_env(prof.get("fold")),
+            triage=Triage.from_env(prof.get("triage")),
+            site=site_info,
         )
 
     def with_overrides(self, **sections) -> Settings:
@@ -390,8 +505,11 @@ class Settings:
 
     def describe(self) -> dict:
         """Flat dict for manifests, ``doctor``, and a future settings endpoint."""
-        out: dict[str, Any] = {}
+        out: dict[str, Any] = {"site.name": self.site.name,
+                               "site.profile": self.site.profile}
         for f in fields(self):
+            if f.name == "site":
+                continue
             section = getattr(self, f.name)
             for sf in fields(section):
                 out[f"{f.name}.{sf.name}"] = _jsonable(getattr(section, sf.name))
@@ -411,6 +529,8 @@ def env_var_table() -> list[tuple[str, str, str]]:
     rows = []
     s = Settings()
     for f in fields(s):
+        if f.name == "site":
+            continue
         section = getattr(s, f.name)
         for sf in fields(section):
             rows.append(

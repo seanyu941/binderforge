@@ -430,12 +430,19 @@ def test_real_conda_envs_dir_is_flagged(tmp_path, monkeypatch):
 
     home = _fake_home(tmp_path, monkeypatch)
     (home / ".conda" / "envs").mkdir(parents=True)
-    problems = preflight.check_home_storage()
+    from binderforge.settings import Settings
+
+    bouchet = Settings.load(site="bouchet").site
+    problems = preflight.check_home_storage(site=bouchet)
     p = next((x for x in problems if ".conda/envs" in x.what), None)
     assert p is not None, f"no .conda/envs problem among {problems}"
     assert not p.fatal, "a warning: the env may still work, it is just in the wrong place"
     assert "symlink" in p.what
-    assert "module load miniconda" in p.fix
+    assert "module load miniconda" in p.fix, "the Bouchet profile names the module"
+
+    # Without a site the advice is still right, and names no site's module.
+    generic = next(x for x in preflight.check_home_storage() if ".conda/envs" in x.what)
+    assert "symlink" in generic.fix and "miniconda" not in generic.fix
 
 
 def test_symlinked_conda_envs_is_fine(tmp_path, monkeypatch, symlinks):
@@ -684,7 +691,9 @@ def test_doctor_passes_the_configured_hf_path_through():
 
     src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
            / "preflight.py").read_text()
-    assert "check_home_storage(s.paths.hf_home)" in src
+    import re
+
+    assert re.search(r"check_home_storage\(s\.paths\.hf_home\b", src)
 
 
 # ------------------------------------------- FAILED is not OUT_OF_MEMORY

@@ -78,7 +78,9 @@ def test_estimate_scales_with_concurrency():
     wide = planner.estimate(p, max_concurrent=80)
     assert tight["gpu_hours"] == wide["gpu_hours"], "total GPU work is the same"
     assert wide["wall_clock_hours_if_no_queue"] < tight["wall_clock_hours_if_no_queue"]
-    assert "free" in wide["note"]
+    # What GPU time costs is a site fact (test_site_profiles covers Bouchet's
+    # "free"); the advice to re-time the first task holds everywhere.
+    assert "--minutes-per-task" in wide["note"]
 
 
 # ------------------------------------------------------------------ ledger

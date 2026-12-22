@@ -516,6 +516,42 @@ the suite (`tests/test_vendor.py`), alongside tests proving it can fail.
   `BINDERFORGE_SITE=generic-slurm binderforge doctor` matches the published
   regex zero times in any value or user-facing string.
 
+**Executed, part 4a (site profiles).** `generic-slurm` acceptance met, with a
+control: the same `doctor` run under `bouchet` *must* show Bouchet wording, or
+"zero hits" could mean the wording never reaches the output. All 70 variables
+resolve (`tests/test_env_vars.py`, committed before the refactor as its
+baseline). 4b (`pydantic-settings`, alias layer) and 4c (providers) follow.
+
+- **Sub-PRs go to `main` one at a time, not stacked.** Stacking stranded PR 1a
+  when the parent merged first; each part here is green on its own.
+- **Code names no site.** Defaults are neutral, an empty partition omits
+  `--partition`, and even the default *choice* lives in `config/default-site`
+  -- the sweep flagged `DEFAULT_SITE = "bouchet"` in `settings.py` itself.
+- **The published regex missed keyword arguments.** Its partition clause only
+  matches annotated defaults, so `pipeline.py`'s
+  `SlurmResources(partition="day")` for the Modal proxy was invisible. The test
+  extends the clause; the proxy now uses the profile's CPU partition.
+- **User-facing messages, not just defaults, were coupled**: `preflight` and
+  `slurm_sched` told every user to `ssh netid@bouchet.ycrc.yale.edu` and run
+  `slurm_checkup.sh`. Each is now neutral advice plus the profile's `[site]`
+  wording. `Site` is a settings section, but not env-overridable;
+  `BINDERFORGE_SITE` selects it.
+- **`env/design_bouchet.sh` and `env/migrate_home_to_project.sh` are
+  site-scoped by nature** -- a Bouchet installer and a YCRC storage migration
+  -- and are listed as such in the sweep, like `docs/sites/`, not scrubbed.
+- **A real bug surfaced:** `BINDERFORGE_CLUSTER_SCHEDULER` was dead through
+  the CLI, and `run` and `status` could disagree on the scheduler. Fixed; the
+  default is now `auto`.
+- **`kubernetes.toml` waits for Phase 5**: a profile naming a backend that does
+  not exist would fail at submit time.
+- **`bouchet.toml`'s Phase 2 stub layout was replaced** by tables mirroring
+  the settings sections, so there is no translation layer; unknown tables and
+  keys are errors.
+- Comment/docstring hits are held to `tests/site_tokens_baseline.txt`, which
+  fails on drift in either direction rather than asserting a count.
+- Like `vendor/` and `jobs/`, `config/` lives outside the package; an install
+  without the repository gets the neutral defaults. Phase 10 owns packaging.
+
 ### Phase 5 — containers and Kubernetes
 **Split into 5a and 5b.** The fourth audit counted seven distinct workstreams
 under one acceptance, with the `SLURM_* → BF_TASK_ID` rename load-bearing

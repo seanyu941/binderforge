@@ -12,6 +12,38 @@ binderforge settings --json
 Variables are named `BINDERFORGE_<SECTION>_<FIELD>`. Booleans accept
 `1/0`, `true/false`, `yes/no`, `on/off`.
 
+## Site profiles
+
+What is true of one cluster -- partition names, GPU types, where project
+storage lives, how to find your account -- lives in a **site profile**, not in
+the code. The code's own defaults are site-neutral.
+
+```bash
+export BINDERFORGE_SITE=generic-slurm        # a built-in profile, by name
+export BINDERFORGE_SITE=~/mysite.toml        # or your own, by path
+binderforge settings                         # shows which profile is active
+```
+
+Precedence, lowest to highest: built-in defaults, the site profile,
+`BINDERFORGE_*` environment variables, command-line flags. When
+`BINDERFORGE_SITE` is unset, `config/default-site` names the profile
+(`bouchet` today).
+
+| profile | for |
+|---|---|
+| `bouchet` | Yale Bouchet; the default |
+| `generic-slurm` | any Slurm cluster -- a template to copy and fill in |
+| `local` | one machine, no scheduler; development and tests |
+
+A profile's tables mirror the settings sections (`[paths]`, `[cluster]`,
+`[design]`, `[modal]`, `[fold]`, `[triage]`), so any key in one is a field you
+could also set with `BINDERFORGE_<SECTION>_<FIELD>`. Its `[site]` table holds
+the site's name and the site-specific wording added to `doctor`'s advice --
+how to log in, how to find an account, the scratch policy. A misspelled table
+or key is an error, not a silently ignored line. Each run's manifest records
+`site.name` and `site.profile`. See `config/sites/generic-slurm.toml` for an
+annotated template.
+
 ## Storage
 
 `BINDERFORGE_PATHS_ROOT` is the single source of truth. The runs directory,

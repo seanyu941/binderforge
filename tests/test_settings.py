@@ -171,6 +171,8 @@ def test_no_path_hardcodes_the_default_root_twice():
 
     import binderforge.settings as mod
 
+    # The Bouchet default moved to config/sites/bouchet.toml; the neutral one
+    # here must still appear exactly once.
     src = inspect.getsource(mod.Paths)
-    assert src.count('"$HOME/project/binderforge"') == 1, \
+    assert src.count('"$HOME/binderforge"') == 1, \
         "root is the only place the default location should appear"

@@ -22,7 +22,9 @@ def run(
                                     help="Skip design; fold these FASTAs instead."),
     design_on: str = typer.Option(None, "--design-on",
                                   help="slurm | modal. Only stage 3 can use Modal."),
-    scheduler: str = typer.Option(None, help="slurm | local. Default: auto-detect."),
+    scheduler: str = typer.Option(
+        None, help="slurm | local | auto. Default: BINDERFORGE_CLUSTER_SCHEDULER, "
+                   "then the site profile, then auto."),
     stop_after: str = typer.Option(None, help="Stop after this stage, e.g. triage."),
     apo: bool = typer.Option(False, help="Also fold the target alone."),
     no_validate: bool = typer.Option(False, "--no-validate",
@@ -47,7 +49,7 @@ def run(
     if pilot:
         n, screen_top = 8, screen_top or 4
 
-    svc = Service(scheduler_name=scheduler or "auto")
+    svc = Service(scheduler_name=scheduler)
 
     # Show what will happen before anything is spent.
     try:

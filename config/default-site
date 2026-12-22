@@ -1,0 +1,5 @@
+# The site profile used when BINDERFORGE_SITE is unset: a name under
+# config/sites/, or a path to a .toml. One line; lines starting with # are
+# ignored. Bouchet is the one site binderforge is deployed on today. Delete
+# this file to make the site-neutral defaults the default.
+bouchet

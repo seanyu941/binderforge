@@ -1,0 +1,14 @@
+# One machine, no scheduler. BINDERFORGE_SITE=local.
+#
+# Stages run as `bash <script>` in dependency order on this machine. Useful
+# for development and the test suite; a real design run needs a GPU and the
+# design environment, and folding needs AlphaFold 3 and its databases.
+
+[site]
+name = "local"
+
+[cluster]
+scheduler = "local"
+
+[design]
+backend = "local"
