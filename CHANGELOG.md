@@ -64,6 +64,17 @@ default, a moved path, a new required step — not every commit.
 - `BINDERFORGE_FOLD_AF3_EXEC`: the command that runs AlphaFold 3, when it is
   not `run_alphafold.py` on `PATH` -- an `apptainer exec` line, for instance.
 
+- `tests/stubs/af3/run_alphafold.py`: a stand-in for AlphaFold 3 that
+  reproduces its output layout and flag handling (from AF3 3.0.1's source) but
+  predicts nothing. With `BINDERFORGE_FOLD_AF3_EXEC` pointed at it, the real
+  stage scripts run without AlphaFold, a GPU or a module system. See
+  CONTRIBUTING.md.
+- `tests/test_fold_pilot.py`: runs `01_msa.sh`, `05_prepare_screen.sh`,
+  `06_fold_array.sh` and `07_score.sh` **as written** against that stub, to a
+  ranked `scores.csv`. The existing end-to-end tests replace every stage
+  script with a stub, so the scripts themselves were never executed by the
+  suite.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version

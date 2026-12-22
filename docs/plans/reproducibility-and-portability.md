@@ -646,6 +646,33 @@ PRs: this, the AF3 stub, then the images.
   `jobs/*.sh` now matches `_common.sh`, which is sourced and deliberately
   `100644`; the CI exec-bit step would have failed on it.
 - Generated wrappers keep `.sbatch`, which is now accurate.
+**Executed, part 5a.2 (the AF3 stub).** Written from AF3 3.0.1's own source
+(`run_alphafold.py`, `folding_input.py`, `post_processing.py`), not from
+memory, and each behaviour it copies is asserted in `tests/test_af3_stub.py`:
+the sanitised job-name directory, the `_data.json` written on every run, the
+`seed-<s>_sample-<i>/` tree, the best sample repeated at the job root,
+`ranking_scores.csv`, the timestamped sibling when the output directory is
+non-empty, and the rejection of a chain lacking MSA fields under
+`--norun_data_pipeline`.
+
+- **It is the first thing to execute the real stage scripts.**
+  `tests/test_fold_pilot.py` runs the fold half unmodified to a ranked
+  `scores.csv`; `tests/test_end_to_end.py` replaces every stage script with a
+  stub, so the scripts had no test coverage of their own. This is 5a's
+  acceptance in miniature, minus the containers.
+- **Biopython's `MMCIFParser` raised `KeyError` on the first mmCIF the stub
+  wrote** (`_atom_site.label_alt_id`), so the stub now emits the full standard
+  column set. A structure file no standard parser opens is not a useful stub.
+- **Found, not fixed: `n_samples` in `scores.csv` is inflated by one.** AF3
+  writes the best sample twice -- in its `seed-S_sample-I/` directory and
+  again at the job root -- and `scoring.collect()`'s glob matches both, so
+  five diffusion samples are reported as six. `_best_per_candidate` already
+  deduplicates the *rows*, so rankings are unaffected; only the count is
+  wrong. Pre-existing, now reproducible on demand. **Phase 9 owns it**, since
+  changing it changes a reported number.
+- The stub needs no execute bit: it is run as `python <stub>` through
+  `AF3_EXEC`.
+
 - The vendored engine's docstring names `jobs/03_design_modal.sh`, so the patch
   series was regenerated; `vendor.sh --check` passes. **The builder that
   derives the series lives outside the repository** -- worth committing
