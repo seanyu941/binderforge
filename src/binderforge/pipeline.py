@@ -152,7 +152,13 @@ def submit(
         )
 
     # -- contracts ---------------------------------------------------------
-    _write_contracts(rd, request, settings, screen_top, design)
+    from binderforge.fold import db_fingerprint as db_fingerprint_mod
+
+    # Resolved once, here, and carried in the contract: the stage must key its
+    # cache on the same value the submission decided, not re-derive it.
+    db_version, db_fingerprint = db_fingerprint_mod.resolve(
+        settings.fold.db_version, settings.paths.af3_db_dir, settings.paths.cache_dir / "msa")
+    _write_contracts(rd, request, settings, screen_top, design, db_version)
 
     from binderforge import manifest as manifest_schema
     from binderforge import provenance
@@ -179,7 +185,7 @@ def submit(
                            if any(plan.includes(x) for x in (Stage.FOLD, Stage.APO))
                            else None),
             cache=settings.paths.cache_dir / "weights-digests.json",
-        ),
+        ) | {"msa_databases": db_fingerprint},
     }
     runs.write_json_atomic(rd.manifest_path, manifest_schema.validate(manifest))
 
@@ -248,7 +254,7 @@ def _build_plan(request: RunRequest, design: bool) -> Plan:
 
 
 def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
-                     screen_top: int, design: bool) -> None:
+                     screen_top: int, design: bool, db_version: str = "") -> None:
     common = {
         "BINDERFORGE_RUN_ID": rd.run_id,
         "BINDERFORGE_RUN_DIR": str(rd.path),
@@ -274,7 +280,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "FOLD_SIF": str(s.fold.sif_path) if s.fold.sif_path else "",
         "AF3_MODEL_DIR": str(s.paths.af3_model_dir),
         "AF3_DB_DIR": str(s.paths.af3_db_dir) if s.paths.af3_db_dir else "",
-        "MSA_DB_VERSION": s.fold.db_version,
+        "MSA_DB_VERSION": db_version,
         "MSA_CACHE_DIR": str(s.paths.cache_dir / "msa"),
     }))
     runs.write_env_file(rd.design_env, records.check_contract('design.env', {

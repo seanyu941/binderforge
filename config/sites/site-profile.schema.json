@@ -438,7 +438,7 @@
         },
         "db_version": {
           "type": "string",
-          "default": "af3-db-2024a",
+          "default": "auto",
           "description": "Overridden per run by BINDERFORGE_FOLD_DB_VERSION."
         },
         "max_candidates": {

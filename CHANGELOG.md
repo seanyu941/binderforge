@@ -9,6 +9,15 @@ default, a moved path, a new required step — not every commit.
 
 ## [Unreleased]
 
+> **The MSA cache is keyed differently, so existing entries will not be
+> reused.** The key now derives from the databases themselves instead of the
+> `af3-db-2024a` label, which means the first run for each target after this
+> rebuilds its alignment (CPU hours, once). That is the cost of the fix: the
+> old entries were built against databases nobody recorded, and a restaging
+> would have gone unnoticed. To keep the old behaviour and your cache, set
+> `BINDERFORGE_FOLD_DB_VERSION=af3-db-2024a` (or any fixed label you bump
+> yourself).
+
 > **Before pulling the stage-script rename, let queued runs finish or cancel
 > them.** A queued job's Slurm wrapper calls its stage script by absolute path,
 > `jobs/NN_name.sbatch`, which no longer exists after the rename; such a job
@@ -171,6 +180,14 @@ default, a moved path, a new required step — not every commit.
   one row per candidate, known sources, confidences in [0, 1], and ranked by
   the sort key. By hand, in ~25 lines, rather than taking a dataframe-schema
   dependency onto a login node.
+
+- **The MSA cache keys on the databases, not on a label.**
+  `BINDERFORGE_FOLD_DB_VERSION` now defaults to `auto`, deriving the version
+  from a sha256 over the databases' sorted (relative path, size) -- sizes, not
+  mtimes, so an rsync does not throw away a valid cache. Restaging the
+  databases now invalidates the cache without anyone having to remember.
+  Recorded in the manifest (`provenance.msa_databases`, schema 3) and in a
+  sidecar beside the cache; `doctor` warns if it cannot be derived.
 
 ### Changed
 
