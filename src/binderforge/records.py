@@ -182,6 +182,7 @@ class DesignEnv(_Common):
     DESIGN_STEPS: Scalar
     DESIGN_LEARNING_RATE: Scalar
     DESIGN_COMPILE: Scalar
+    DESIGN_DETERMINISTIC: Scalar
     DESIGN_SCALING_CRITICS: Scalar
     HF_HOME: Scalar
     MODAL_APP_NAME: Scalar

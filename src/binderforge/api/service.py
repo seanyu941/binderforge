@@ -106,11 +106,16 @@ class Service:
         candidates_dir: str | None = None, apo: bool = False, validate: bool = True,
         stop_after: str | None = None, design_backend: str | None = None,
         force: bool = False, dry_run: bool = False, notes: str | None = None,
-        skip_preflight: bool = False,
+        skip_preflight: bool = False, deterministic: bool = False,
     ) -> RunResult:
         s = self.settings
         if design_backend:
             s = s.with_overrides(design={"backend": design_backend})
+        if deterministic:
+            # A flag, not a setting override that could be forgotten: it has
+            # to reach the contract, and the manifest has to say it was asked
+            # for even when the stage it affects does not run.
+            s = s.with_overrides(design={"deterministic": True})
 
         t = resolver.resolve(target)
         sc = scaffold_mod.parse(scaffold) if scaffold and not candidates_dir else None

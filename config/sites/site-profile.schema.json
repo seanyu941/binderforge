@@ -246,6 +246,18 @@
           "default": false,
           "description": "Overridden per run by BINDERFORGE_DESIGN_COMPILE_MODEL."
         },
+        "deterministic": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": false,
+          "description": "Overridden per run by BINDERFORGE_DESIGN_DETERMINISTIC."
+        },
         "steps": {
           "anyOf": [
             {

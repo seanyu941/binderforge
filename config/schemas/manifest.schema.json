@@ -19,6 +19,37 @@
       "title": "Binderforge",
       "type": "object"
     },
+    "Deterministic": {
+      "additionalProperties": false,
+      "properties": {
+        "requested": {
+          "title": "Requested",
+          "type": "boolean"
+        },
+        "cublas_workspace_config": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Cublas Workspace Config"
+        },
+        "note": {
+          "title": "Note",
+          "type": "string"
+        }
+      },
+      "required": [
+        "requested",
+        "cublas_workspace_config",
+        "note"
+      ],
+      "title": "Deterministic",
+      "type": "object"
+    },
     "Git": {
       "additionalProperties": false,
       "properties": {
@@ -161,6 +192,17 @@
           "anyOf": [
             {
               "$ref": "#/$defs/MsaDatabases"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "deterministic": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Deterministic"
             },
             {
               "type": "null"
@@ -357,5 +399,5 @@
   "title": "Manifest",
   "type": "object",
   "$id": "https://github.com/seanyu941/binderforge/config/schemas/manifest.schema.json",
-  "description": "binderforge run manifest, schema_version 3. Generated from src/binderforge/manifest.py; do not edit by hand."
+  "description": "binderforge run manifest, schema_version 4. Generated from src/binderforge/manifest.py; do not edit by hand."
 }

@@ -31,6 +31,7 @@ required=(
   uv.lock config/schemas/manifest.schema.json config/weights.sha256
   src/binderforge/records.py config/schemas/target.schema.json
   src/binderforge/fold/db_fingerprint.py src/binderforge/accounting.py
+  src/binderforge/design/determinism.py
   src/binderforge/schedulers/__init__.py src/binderforge/schedulers/protocol.py
   src/binderforge/schedulers/slurm_sched.py src/binderforge/schedulers/local_sched.py
   src/binderforge/schedulers/k8s_sched.py src/binderforge/schedulers/k8s_controller.py
