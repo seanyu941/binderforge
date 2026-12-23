@@ -198,6 +198,7 @@ settings; `binderforge settings` shows the values in effect for you.
 | `BINDERFORGE_CLUSTER_MAX_JOBS_PER_SUBMIT` | int | `12` |
 | `BINDERFORGE_CLUSTER_REQUEUE` | bool | unset |
 | `BINDERFORGE_CLUSTER_SRUN` | bool | `true` |
+| `BINDERFORGE_CLUSTER_MAX_CPUS_PER_GPU` | str | unset |
 
 ### `[design]`
 

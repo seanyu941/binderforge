@@ -639,6 +639,73 @@ def test_fix_shows_the_device_number_test(tmp_path, monkeypatch):
     assert "SYMLINK" in fix
 
 
+def test_each_path_is_named_in_its_own_fix(tmp_path, monkeypatch):
+    """One generic sentence used to say "the run root belongs on project
+    storage" under all three findings, and offered the bare run-root example
+    as the value for every variable -- which told you to point the AF3 weights
+    at the run root."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    base = tmp_path / "project" / "binderforge"
+    for sub in ("runs", "models/hf", "models/af3"):
+        (base / sub).mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={
+        "root": base, "hf_home": base / "models" / "hf",
+        "af3_model_dir": base / "models" / "af3"})
+    by_var = {}
+    for problem in preflight.check_root_fileset(s):
+        var = problem.fix.rsplit("export ", 1)[1].split("=")[0]
+        by_var[var] = problem
+    assert set(by_var) == {"BINDERFORGE_PATHS_ROOT", "BINDERFORGE_PATHS_HF_HOME",
+                           "BINDERFORGE_PATHS_AF3_MODEL_DIR"}
+    for var, label, suffix in (
+        ("BINDERFORGE_PATHS_ROOT", "run root", ""),
+        ("BINDERFORGE_PATHS_HF_HOME", "HuggingFace cache", "/models/hf"),
+        ("BINDERFORGE_PATHS_AF3_MODEL_DIR", "AF3 weights", "/models/af3"),
+    ):
+        fix = by_var[var].fix
+        assert f"the {label} belongs on project storage" in fix, label
+        value = fix.rsplit("=", 1)[1]
+        assert value.endswith(suffix) and value != "", (var, value)
+        if suffix:
+            assert value.count(suffix) == 1, f"{var} must not be the bare root"
+
+
+def test_overlap_fix_does_not_contradict_the_fileset_blocker(tmp_path, monkeypatch):
+    """When the data root is itself on home, telling the user to keep it there
+    contradicts the blocker that just said it has to move."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "binderforge"
+    (root / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    fix = preflight.check_layout(s, root / "jobs")[0].fix
+    assert "export BINDERFORGE_PATHS_ROOT=" not in fix
+    assert "project storage" in fix
+
+
+def test_overlap_fix_keeps_an_off_home_root(tmp_path, monkeypatch):
+    """The usual case: only the code has to move, so the fix names the root."""
+    from pathlib import Path as P
+
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    monkeypatch.setattr(preflight, "_same_fileset",
+                        lambda a, b: False)
+    root = tmp_path / "data" / "binderforge"
+    (root / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    fix = preflight.check_layout(s, root / "jobs")[0].fix
+    assert f"export BINDERFORGE_PATHS_ROOT={P(root).resolve()}" in fix
+
+
 def test_root_check_reports_how_much_is_already_there(tmp_path, monkeypatch):
     from binderforge import preflight
     from binderforge.settings import Settings
@@ -730,3 +797,122 @@ def test_run_dir_is_exposed_for_the_log_hint():
     src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
            / "api" / "service.py").read_text()
     assert '"run_dir": str(rd.path)' in src
+
+
+# ------------------------------------------------- CPUs per GPU on a partition
+# Measured on Bouchet 2026-12-23: gpu_h200 allows 6 CPUs per GPU, enforced by a
+# submit plugin. settings.py defaults the design stage to 8, so the first real
+# pilot died at `sbatch`, after the run directory, manifest and contracts had
+# all been written. The limit is in the site profile and checked before the
+# first submit, because stages are queued together with dependencies: a
+# rejection partway through leaves earlier jobs waiting on a stage that will
+# never exist.
+
+
+def test_bouchet_design_request_is_legal_for_gpu_h200(monkeypatch):
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("BINDERFORGE_SITE", "bouchet")
+    s = Settings.load()
+    limit = s.cluster.cpu_per_gpu_limits()[s.design.partition]
+    assert s.design.cpus <= limit, (
+        f"gpu_h200 allows {limit} CPUs per GPU; sbatch rejects more")
+
+
+def test_limits_parse_from_the_partition_colon_limit_form():
+    from binderforge.settings import Cluster
+
+    assert Cluster().cpu_per_gpu_limits() == {}
+    assert Cluster(max_cpus_per_gpu="gpu_h200:6").cpu_per_gpu_limits() == {
+        "gpu_h200": 6}
+    assert Cluster(max_cpus_per_gpu="gpu_h200:6, gpu:8").cpu_per_gpu_limits() == {
+        "gpu_h200": 6, "gpu": 8}
+
+
+def test_a_malformed_limit_is_rejected_not_ignored():
+    import pytest
+
+    from binderforge.settings import Cluster
+
+    for bad in ("gpu_h200", "gpu_h200:six", ":6"):
+        with pytest.raises(ValueError, match="partition:limit"):
+            Cluster(max_cpus_per_gpu=bad).cpu_per_gpu_limits()
+
+
+def _spec(name, directives):
+    from pathlib import Path as P
+
+    from binderforge.schedulers import JobSpec
+
+    return JobSpec(name=name, script=P("x.sh"), args=[], directives=directives)
+
+
+def test_an_over_limit_request_is_refused_before_submitting():
+    import pytest
+
+    from binderforge.errors import UserError
+    from binderforge.pipeline import _check_cpus_per_gpu
+    from binderforge.stages import Stage
+
+    specs = {Stage.DESIGN: _spec("d", [
+        "--partition=gpu_h200", "--cpus-per-task=8", "--gpus=h200:1"])}
+    with pytest.raises(UserError) as e:
+        _check_cpus_per_gpu(specs, {"gpu_h200": 6})
+    msg = str(e.value)
+    assert "design" in msg and "8 CPUs for 1 GPU" in msg
+    assert "allows 6 per GPU" in msg
+    assert "BINDERFORGE_DESIGN_CPUS" in msg, "say how to fix it"
+
+
+def test_more_gpus_raises_the_allowance():
+    """The cap is per GPU, so two GPUs permit twice the CPUs."""
+    from binderforge.pipeline import _check_cpus_per_gpu
+    from binderforge.stages import Stage
+
+    specs = {Stage.DESIGN: _spec("d", [
+        "--partition=gpu_h200", "--cpus-per-task=12", "--gpus=h200:2"])}
+    assert _check_cpus_per_gpu(specs, {"gpu_h200": 6}) is None
+
+
+def test_unnamed_partitions_and_cpu_only_stages_are_left_alone():
+    from binderforge.pipeline import _check_cpus_per_gpu
+    from binderforge.stages import Stage
+
+    specs = {
+        # `gpu` has no recorded limit
+        Stage.FOLD: _spec("f", [
+            "--partition=gpu", "--cpus-per-task=8", "--gpus=1"]),
+        # no GPU at all: the cap cannot apply
+        Stage.SCORE: _spec("s", [
+            "--partition=gpu_h200", "--cpus-per-task=8"]),
+    }
+    assert _check_cpus_per_gpu(specs, {"gpu_h200": 6}) is None
+    assert _check_cpus_per_gpu(specs, {}) is None
+
+
+def test_every_offending_stage_is_named_at_once():
+    """Reporting one at a time would mean one failed submit per stage."""
+    import pytest
+
+    from binderforge.errors import UserError
+    from binderforge.pipeline import _check_cpus_per_gpu
+    from binderforge.stages import Stage
+
+    specs = {
+        Stage.DESIGN: _spec("d", [
+            "--partition=gpu_h200", "--cpus-per-task=8", "--gpus=h200:1"]),
+        Stage.FOLD: _spec("f", [
+            "--partition=gpu_h200", "--cpus-per-task=8", "--gpus=1"]),
+    }
+    with pytest.raises(UserError) as e:
+        _check_cpus_per_gpu(specs, {"gpu_h200": 6})
+    assert "design" in str(e.value) and "fold" in str(e.value)
+
+
+def test_the_guard_runs_before_the_first_sbatch():
+    from pathlib import Path as P
+
+    src = (P(__file__).resolve().parent.parent / "src" / "binderforge"
+           / "pipeline.py").read_text()
+    assert src.index("_check_cpus_per_gpu(specs") < src.index("scheduler.submit("), \
+        "a rejection after the first submit strands jobs on a missing dependency"

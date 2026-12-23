@@ -264,6 +264,28 @@ class Cluster:
     # time limit or cancel signals the program and the stage records why it
     # stopped. Measured; see bf_step in jobs/_common.sh.
     srun: bool = True
+    # Some partitions cap CPUs per GPU through a submit plugin, which no
+    # `scontrol show partition` field reports -- the only signal is sbatch
+    # rejecting the job, so each site measures its own and records it in its
+    # profile. A comma-separated list of `partition:limit`, matching the
+    # `gpus = "<model>:<n>"` style used for stage resources. A partition not
+    # named here is treated as unlimited.
+    max_cpus_per_gpu: str = ""
+
+    def cpu_per_gpu_limits(self) -> dict[str, int]:
+        """Parse ``max_cpus_per_gpu`` into {partition: limit}."""
+        limits: dict[str, int] = {}
+        for raw_item in self.max_cpus_per_gpu.split(","):
+            item = raw_item.strip()
+            if not item:
+                continue
+            name, _, raw = item.partition(":")
+            if not name or not raw.strip().isdigit():
+                raise ValueError(
+                    f"cluster.max_cpus_per_gpu: {item!r} is not of the form "
+                    "`partition:limit`")
+            limits[name.strip()] = int(raw)
+        return limits
 
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> Cluster:

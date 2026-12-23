@@ -209,6 +209,11 @@ def submit(
             f"{settings.cluster.max_jobs_per_submit}. Fan-out must be arrays."
         )
 
+    # Before the first sbatch, not after. Every stage is queued at once with
+    # dependencies, so a rejection partway through leaves the earlier jobs
+    # queued against a stage that will never exist.
+    _check_cpus_per_gpu(specs, settings.cluster.cpu_per_gpu_limits())
+
     submitted: dict[Stage, SubmittedJob] = {}
     for stage in plan.stages:
         deps = []
@@ -226,6 +231,56 @@ def submit(
 
     rd.update_manifest(jobs={j.name: j.job_id for j in result.jobs})
     return result
+
+
+def _directive(spec: JobSpec, flag: str) -> str | None:
+    """The value of ``--flag=value`` in a spec's directives, if present."""
+    prefix = f"--{flag}="
+    for d in spec.directives:
+        if d.startswith(prefix):
+            return d[len(prefix):]
+    return None
+
+
+def _gpu_count(gpus: str) -> int:
+    """How many GPUs ``--gpus=`` asks for. Accepts "2" and "h200:2"."""
+    tail = gpus.rpartition(":")[2]
+    return int(tail) if tail.isdigit() else 0
+
+
+def _check_cpus_per_gpu(specs: dict[Stage, JobSpec], limits: dict[str, int]) -> None:
+    """Refuse a request a capped partition would reject.
+
+    The cap is enforced by a submit plugin, so sbatch is the only thing that
+    reports it, and it reports it one job at a time. Checking the built
+    directives rather than the settings covers every stage -- including the
+    Modal proxy, whose resources are a `replace` of another stage's -- and
+    cannot drift from the stage graph.
+    """
+    if not limits:
+        return
+    bad = []
+    for stage, spec in specs.items():
+        partition = _directive(spec, "partition")
+        limit = limits.get(partition or "")
+        if limit is None:
+            continue
+        gpus = _gpu_count(_directive(spec, "gpus") or "")
+        cpus = int(_directive(spec, "cpus-per-task") or 0)
+        if gpus and cpus > limit * gpus:
+            bad.append(
+                f"  {stage.value}: {cpus} CPUs for {gpus} GPU(s) on "
+                f"{partition}, which allows {limit} per GPU "
+                f"(at most {limit * gpus})")
+    if bad:
+        raise UserError(
+            "these stages request more CPUs than their partition allows, and "
+            "sbatch would reject them:\n" + "\n".join(bad)
+            + "\nLower the stage's cpus, or ask for more GPUs. For the design "
+            "stage:\n  export BINDERFORGE_DESIGN_CPUS=6\nIf the limit itself "
+            "is wrong, it comes from cluster.max_cpus_per_gpu in the site "
+            "profile."
+        )
 
 
 def _requeue_directives(requeue: bool | None) -> list[str]:

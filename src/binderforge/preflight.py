@@ -330,10 +330,16 @@ def check_root_fileset(s: Settings) -> list[Problem]:
     # All three derive from the run root, so all three inherit the same
     # assumption. Checking only the run root would leave the two largest
     # consumers -- model weights -- unexamined.
-    for label, path, var in (
-        ("run root", s.paths.root, "BINDERFORGE_PATHS_ROOT"),
-        ("HuggingFace cache", s.paths.hf_home, "BINDERFORGE_PATHS_HF_HOME"),
-        ("AF3 weights", s.paths.af3_model_dir, "BINDERFORGE_PATHS_AF3_MODEL_DIR"),
+    # The suffix mirrors the defaults in PathSettings.__post_init__: both
+    # caches sit under the run root, so the example path for each one has to
+    # name its own subdirectory. Printing the bare run-root example for all
+    # three would tell you to point the weights at the run root itself.
+    for label, path, var, suffix in (
+        ("run root", s.paths.root, "BINDERFORGE_PATHS_ROOT", ""),
+        ("HuggingFace cache", s.paths.hf_home,
+         "BINDERFORGE_PATHS_HF_HOME", "/models/hf"),
+        ("AF3 weights", s.paths.af3_model_dir,
+         "BINDERFORGE_PATHS_AF3_MODEL_DIR", "/models/af3"),
     ):
         d = Path(path).expanduser()
         if not d.exists() or d == home or not _same_fileset(d, home):
@@ -344,9 +350,10 @@ def check_root_fileset(s: Settings) -> list[Problem]:
             f"the {label} ({d}) is on the SAME fileset as your home directory "
             f"and holds {size}. It is being charged against your home quota, "
             "which is the smallest on the cluster.",
-            _hinted("the run root belongs on project storage, not home. If you "
-                    "reach project storage through a link such as ~/project, it "
-                    "must be a SYMLINK, not a real directory inside home.",
+            _hinted(f"the {label} belongs on project storage, not home. If "
+                    "you reach project storage through a link such as "
+                    "~/project, it must be a SYMLINK, not a real directory "
+                    "inside home.",
                     s.site.storage_hint) + " "
             "Check it -- device numbers are the reliable test, since they "
             "resolve symlinks:\n"
@@ -355,7 +362,8 @@ def check_root_fileset(s: Settings) -> list[Problem]:
             "           If identical, ~/project is a real directory inside home. "
             "Move its contents to real project space, then:\n"
             f"             export {var}="
-            f"{s.site.project_root_example or '<project storage>/binderforge'}",
+            f"{(s.site.project_root_example or '<project storage>/binderforge')}"
+            f"{suffix}",
         ))
     return out
 
@@ -540,13 +548,22 @@ def check_layout(s: Settings, jobs_dir: Path | None) -> list[Problem]:
     if not collision:
         return out
 
+    # Normally the data root is where it belongs and only the *code* has to
+    # move, so the fix names that root to keep. But when the root is itself on
+    # the home fileset, check_root_fileset has already said it must move, and
+    # repeating it here as the path to keep contradicts that blocker.
+    if _same_fileset(root, Path.home()):
+        where = ("and set BINDERFORGE_PATHS_ROOT to project storage -- see "
+                 "the home-fileset blocker above for the path.")
+    else:
+        where = ("and leave BINDERFORGE_PATHS_ROOT pointing at the data:\n"
+                 f"             export BINDERFORGE_PATHS_ROOT={root}")
     out.append(Problem(
         f"the code checkout ({repo}) and the run data root ({root}) overlap.",
         "keep them apart -- `git clean -fdx` deletes ignored files, and "
         "runs/, models/ and cache/ are ignored:\n"
         "             git clone <repo> ~/project/code/binderforge\n"
-        "           and leave BINDERFORGE_PATHS_ROOT pointing at the data:\n"
-        f"             export BINDERFORGE_PATHS_ROOT={root}",
+        f"           {where}",
     ))
     return out
 

@@ -41,6 +41,12 @@ root = "$HOME/project/binderforge"
 # sees its CPUs and GPU. A time limit does not signal a batch script's
 # foreground program, which is why stages run programs as srun steps.
 provider = "lmod"        # software arrives as environment modules
+# Measured 2026-12-23, by sbatch rejecting a design job: "Jobs in the gpu_h200
+# partition may request at most 6 CPUs per GPU." A submit plugin enforces this,
+# so no scontrol field reports it -- hence it is recorded here. The `gpu`
+# partition's limit is unmeasured and so left out, which means unlimited; add
+# it here once a job establishes what it is.
+max_cpus_per_gpu = "gpu_h200:6"
 # scheduler is left at "auto": it finds sbatch on any Bouchet node, and a
 # laptop with this default profile still runs locally.
 # account: no default, deliberately. A wrong account is a rejected submission,
@@ -49,6 +55,10 @@ provider = "lmod"        # software arrives as environment modules
 [design]
 partition = "gpu_h200"   # the only stage that needs the larger card
 gpus = "h200:1"
+# gpu_h200 allows 6 CPUs per GPU (see [cluster].max_cpus_per_gpu); the
+# settings.py default of 8 is rejected there. Dataloading is not the design
+# stage's bottleneck -- the GPU is -- so 6 costs nothing measurable.
+cpus = 6
 
 [fold]
 af3_module = "AlphaFold/3.0.1"   # exports the staged databases as $DB_DIR
