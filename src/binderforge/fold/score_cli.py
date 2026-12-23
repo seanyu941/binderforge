@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from binderforge import runs, seqio
+from binderforge import accounting, runs, seqio
 from binderforge.fold import scoring
 from binderforge.ledger import ScreenLedger
 
@@ -46,6 +46,18 @@ def main(argv: list[str] | None = None) -> int:
         "sort_by": args.sort_by,
         "top": (ranked.head(10).to_dict("records") if not ranked.empty else []),
     }
+    # What the run cost, beside what it produced. After the scores and never
+    # instead of them: a run whose results are good must not be reported as
+    # failed because the accounting database was briefly unreachable.
+    try:
+        manifest = rd.read_manifest()
+        written = accounting.write(rd.results_dir, manifest.get("jobs") or {})
+        if written is not None:
+            report["resources"] = str(written)
+    except Exception as exc:
+        print(f"[score] accounting not recorded: {type(exc).__name__}: {exc}",
+              file=sys.stderr)
+
     (rd.results_dir / "report.json").write_text(json.dumps(report, indent=2, default=str))
     print(json.dumps({k: v for k, v in report.items() if k != "top"}, indent=2))
     if failures.shape[0]:

@@ -139,6 +139,17 @@ most one task's minutes. Keep `BINDERFORGE_DESIGN_BATCH_SIZE` moderate on a
 preemptible partition. For the same reason there is no `--signal` warning
 before the time limit: there would be nothing to save.
 
+## What a run cost
+
+`results/resources.json`, written by stage 7 beside the scores: per stage,
+elapsed time, peak memory against what was requested, and CPU efficiency --
+CPU time burned over CPU time reserved, the number that shows a stage holding
+eight cores to use one. Use it to size the next run; `design.mem` and the
+per-stage times are guesses until a real job has run.
+
+It is best effort. If `sacct` is not reachable from the node that scored the
+run, the file says so and the scores are unaffected.
+
 ## Interpreting a failure
 
 `sacct` reports `ExitCode` as `<code>:<signal>`. binderforge follows
