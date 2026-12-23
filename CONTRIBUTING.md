@@ -128,3 +128,16 @@ a new stage without further changes.
 
 Implement the four methods in `schedulers/protocol.py` and add a branch to
 `get_scheduler`. Nothing above that layer knows which backend it received.
+
+## Releasing
+
+The version is the git tag; no file holds it. To release `X.Y.Z`:
+
+1. In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD` and add
+   an empty `[Unreleased]` above it. Merge that.
+2. On the merge commit: `git tag -a vX.Y.Z -m "binderforge X.Y.Z"`, then
+   `git push origin vX.Y.Z`.
+3. `gh release create vX.Y.Z --verify-tag`, with the changelog section as notes.
+
+Do not attach a wheel: `config/` and `jobs/` are not package data yet, so only
+an editable install from a checkout works.

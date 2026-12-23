@@ -1,6 +1,6 @@
 [project]
 name = "binderforge"
-version = "0.1.0"
+dynamic = ["version"]   # from git tags; see [tool.setuptools_scm]
 description = "Type a target. Get ranked de novo binders. Design, triage, fold, score."
 requires-python = ">=3.11,<3.14"
 license = { file = "LICENSE" }
@@ -43,8 +43,15 @@ dev = ["pytest>=8", "ruff==0.17.8", "mypy==1.18.2", "uv==0.14.0"]
 binderforge = "binderforge.cli.app:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=68", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
+
+# The version is the git tag. Past a tag it reads like 0.2.1.dev3+g1a2b3c4, so an
+# untagged checkout can never claim to be a release. The fallback is for a
+# tree with no .git -- a downloaded archive, the container builds -- and says
+# "unknown" for the same reason.
+[tool.setuptools_scm]
+fallback_version = "0.1.0+unknown"
 
 [tool.setuptools.packages.find]
 where = ["src"]

@@ -241,7 +241,7 @@ def schemas_are_current() -> list[str]:
     try:
         from binderforge.manifest import json_schema as manifest_schema
         from binderforge.records import SCHEMAS, json_schema
-        from binderforge.settings import site_profile_schema
+        from binderforge.settings import site_profile_schema, splice_settings_table
     except ImportError:
         return []
     out = []
@@ -255,6 +255,12 @@ def schemas_are_current() -> list[str]:
             continue
         if json.loads(path.read_text(encoding="utf-8")) != json.loads(json.dumps(schema)):
             out.append(f"{rel} is stale; run `make schema` and commit it")
+    doc = (REPO / "docs/configuration.md").read_text(encoding="utf-8")
+    try:
+        if splice_settings_table(doc) != doc:
+            out.append("docs/configuration.md's table is stale; run `make schema`")
+    except ValueError as exc:
+        out.append(f"docs/configuration.md: {exc}")
     return out
 
 
