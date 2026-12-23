@@ -79,9 +79,10 @@ effect.
 ## The design environment follows upstream, and upstream moves
 
 `env/design_bouchet.sh` deliberately pins **no torch version**. `esm` is the
-constraint owner -- it pins torch, xformers and triton, and pulls
-cuequivariance -- so the script installs esm first and resolves everything
-built against torch afterwards, from the version esm actually chose.
+constraint owner -- it requires torch and triton -- so the script installs esm
+first and resolves everything built against torch afterwards, from the version
+esm actually chose. (esm 3.4 also pinned xformers and pulled cuequivariance;
+3.5.1 requires neither.)
 
 The earlier ordering pinned torch, built flash-attn against it, then installed
 esm last. esm upgraded torch out from under everything, leaving flash-attn for

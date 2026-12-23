@@ -55,7 +55,7 @@ PYEOF
 
     pip install --no-build-isolation \
         "transformer-engine[core-cu12,pytorch]==2.13.0" xformers==0.0.32.post1
-    pip install abnumber biopython "esm@git+https://github.com/Biohub/esm.git@main"
+    pip install abnumber biopython "esm@git+https://github.com/Biohub/esm.git@0e49787c701f63416d39b0007a2ee4269e740620"
     pip install pandas typer
 
 %environment

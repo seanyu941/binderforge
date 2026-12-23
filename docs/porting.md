@@ -80,9 +80,11 @@ The other three are hygiene:
    tensors. NumPy has no bfloat16, so the conversion raises without it.
 
 Patch 2's default is deliberately conservative. `_report_backend()` prints the
-resolved kernel backend and the torch ABI on every run: if `CUE_AVAILABLE` is
-true, the fused cuequivariance kernels run instead of the fallback path where
-the dtype bug lives, and `compile_model=True` becomes worth retesting.
+resolved kernel backend and the torch ABI on every run: if
+`TRITON_KERNELS_AVAILABLE` is true, esm's own fused kernels run instead of the
+fallback path where the dtype bug lives, and `compile_model=True` becomes worth
+retesting. That flag is False without a CUDA device by design, so judge it from
+a GPU job's log, not a login node's.
 
 ## What is deliberately left alone
 

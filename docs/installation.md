@@ -8,7 +8,7 @@ release.
 | | contents | used by |
 |---|---|---|
 | **core** | pandas, typer, biopython, pyarrow | the CLI and every stage except design |
-| **design** | torch, esm, cuequivariance | `design/esmfold2.py` only |
+| **design** | torch, esm, triton | `design/esmfold2.py` only |
 | *(AlphaFold 3)* | a site module, not a conda environment | loaded inside job scripts |
 
 Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted.

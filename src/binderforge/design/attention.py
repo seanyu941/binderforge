@@ -2,7 +2,7 @@
 
 The problem, concretely:
 
-* ``esm`` requires ``torch>=2.11`` and ``xformers>=0.0.35,<0.1.0``.
+* ``esm`` 3.4 required ``torch>=2.11`` and ``xformers>=0.0.35,<0.1.0``.
 * xformers 0.0.35 is the newest release on PyPI, and it ships one Linux wheel
   built for **PyTorch 2.10.0+cu128 / Python 3.10**.
 
@@ -12,6 +12,12 @@ actually computed::
 
     NotImplementedError: No operator found for `memory_efficient_attention_forward`
       `fa3F@0.0.0` is not supported because: xFormers wasn't build with CUDA support
+
+**esm 3.5.1 dropped the xformers dependency**, so a freshly built environment
+has no xformers at all and this shim does nothing: it returns early on the
+import. It is kept because an environment built against esm 3.4 or earlier
+still has the broken wheel, and because nothing stops a transitive dependency
+from reintroducing it.
       `cutlassF-pt` is not supported because: xFormers wasn't build with CUDA support
 
 ESMC calls ``xops.memory_efficient_attention`` unconditionally, so this is

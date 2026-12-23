@@ -59,7 +59,7 @@ ARG FLASH_ATTN_VERSION=2.8.3
 # (vendor/patches/manifest.json), so the library and the vendored copy of its
 # design script are the same vintage. scripts/containers.sh --check enforces
 # that the two agree.
-ARG ESM_COMMIT=917af90b624535eed1e072d343c717e3ec11fef4
+ARG ESM_COMMIT=0e49787c701f63416d39b0007a2ee4269e740620
 
 # Version-locked apt packages are not practical on a rolling Ubuntu archive --
 # the exact versions disappear from the mirror within weeks, which breaks the

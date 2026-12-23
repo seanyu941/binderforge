@@ -11,10 +11,10 @@ index 86c1fd2..27131d6 100644
 +    # relies on autocast to downcast at each matmul. Called bare, addmm gets a
 +    # bf16 activation and an fp32 weight and raises, in confidence_head ->
 +    # folding_trunk -> pair_transition -> _addmm_residual. The main trunk is
-+    # fine; only this fallback path trips, and it is live because
-+    # TRITON_KERNELS_AVAILABLE refers to the separate `triton_kernels` package
-+    # (not the pinned triton==3.4.0) and cuequivariance is absent, so
-+    # kernel_backend resolves to None. Mirrors how ESMC is handled below.
++    # fine; only this fallback path trips. It is live whenever esm's fused
++    # Triton kernels do not import -- they ship inside esm 3.5.1, but the
++    # import is guarded by torch.cuda.is_available(), so every CPU-only
++    # call takes this path. Mirrors how ESMC is handled below.
 +    with seed_context(seed), torch.autocast(device_type="cuda", dtype=torch.bfloat16):
          output = model(
              **inputs,

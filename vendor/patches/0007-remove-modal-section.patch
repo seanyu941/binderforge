@@ -1,8 +1,8 @@
 diff --git a/src/binderforge/design/esmfold2.py b/src/binderforge/design/esmfold2.py
-index 8916d2f..78a6b81 100644
+index 743d888..2c5a127 100644
 --- a/src/binderforge/design/esmfold2.py
 +++ b/src/binderforge/design/esmfold2.py
-@@ -1406,156 +1406,3 @@ class ESMFold2Design:
+@@ -1395,147 +1395,3 @@ class ESMFold2Design:
              target_hotspot_ids=target_hotspot_ids,
              epitope_contact_distance=epitope_contact_distance,
          )
@@ -33,7 +33,6 @@ index 8916d2f..78a6b81 100644
 -        .pip_install(
 -            "flash-attn==2.8.3",
 -            "transformer-engine[core-cu12,pytorch]==2.13.0",
--            "xformers==0.0.32.post1",
 -            extra_options="--no-build-isolation",
 -            env={
 -                "CPATH": (
@@ -50,16 +49,8 @@ index 8916d2f..78a6b81 100644
 -                "NVTE_FRAMEWORK": "pytorch",
 -            },
 -        )
--        .pip_install(
--            "abnumber", "esm@git+https://github.com/Biohub/esm.git@main", "modal"
--        )
--        .env(
--            {
--                "HF_HOME": "/models",
--                "HF_XET_HIGH_PERFORMANCE": "1",
--                "XFORMERS_IGNORE_FLASH_VERSION_CHECK": "1",
--            }
--        )
+-        .pip_install("abnumber", "esm", "modal")
+-        .env({"HF_HOME": "/models", "HF_XET_HIGH_PERFORMANCE": "1"})
 -    )
 -
 -

@@ -45,8 +45,8 @@ whether stage 3 can lose a whole task's designs to a late crash, and whether
 `_check_output_writable` really runs before model loading.
 
 **Stage 3 specifics.** Is `use_scaling_critics` the only lever for host RAM?
-Does `compile_model=False` still need to be the default now that
-cuequivariance kernels may be present? Is the per-task `batch_size` of 6
+Does `compile_model=False` still need to be the default now that esm ships
+its fused Triton kernels in the package? Is the per-task `batch_size` of 6
 justified against the VRAM table in `DesignStage`'s docstring?
 
 **Fragile coupling that causes re-runs.** Stage 2 and `load_target_msa`

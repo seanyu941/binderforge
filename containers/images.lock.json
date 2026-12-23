@@ -53,14 +53,14 @@
         "FLASH_ATTN_VERSION": "2.8.3",
         "MINIFORGE_VERSION": "26.11.0-0",
         "MINIFORGE_SHA256": "40056e9f80834988db372dd68fe3c62d1dde98ea1d83d47c68e3850e64d188d7",
-        "ESM_COMMIT": "917af90b624535eed1e072d343c717e3ec11fef4"
+        "ESM_COMMIT": "0e49787c701f63416d39b0007a2ee4269e740620"
       },
       "pin_notes": {
-        "ESM_COMMIT": "The one input that determines the rest. esm pins torch, xformers and triton, so those are NOT pinned here: they are read back after esm is installed. Must equal upstream.commit in vendor/patches/manifest.json, so the library and the vendored copy of its design script are the same vintage; scripts/containers.sh --check enforces it.",
-        "FLASH_ATTN_VERSION": "Used only when the torch esm chose is built against CUDA 12. The published wheels are cu12; on a cu13 torch the build skips flash-attn and transformer-engine deliberately, because a mismatch installs cleanly and then crashes inside a GPU job, and esm's cuequivariance kernels cover that path. Same rule as env/design_bouchet.sh.",
+        "ESM_COMMIT": "The one input that determines the rest. esm pins torch and triton, so those are NOT pinned here: they are read back after esm is installed. Must equal upstream.commit in vendor/patches/manifest.json, so the library and the vendored copy of its design script are the same vintage; scripts/containers.sh --check enforces it.",
+        "FLASH_ATTN_VERSION": "Used only when the torch esm chose is built against CUDA 12. The published wheels are cu12; on a cu13 torch the build skips flash-attn and transformer-engine deliberately, because a mismatch installs cleanly and then crashes inside a GPU job. esm 3.5.1 requires triton on linux x86_64 and uses its own fused kernels, so that path is covered. Same rule as env/design_bouchet.sh.",
         "MINIFORGE_SHA256": "The installer is verified before it runs. env/design_apptainer.def fetched releases/latest/download/, so the Python in the image depended on the build date."
       },
-      "torch_is_derived": "torch, xformers, triton and cuequivariance come from esm's own pins at ESM_COMMIT. A run's manifest records the versions that were actually installed (provenance.packages); this file does not guess them."
+      "torch_is_derived": "torch and triton come from esm's own pins at ESM_COMMIT. A run's manifest records the versions that were actually installed (provenance.packages); this file does not guess them. esm 3.5.1 no longer depends on xformers or cuequivariance."
     },
     "fold": {
       "dockerfile": "containers/fold.Dockerfile",

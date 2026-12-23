@@ -173,7 +173,7 @@ fi
 # To move it: change ESM_COMMIT here AND the upstream commit in the vendor
 # manifest together, re-derive the patch series, and say why in the commit.
 # ---------------------------------------------------------------------------
-ESM_COMMIT="${ESM_COMMIT:-917af90b624535eed1e072d343c717e3ec11fef4}"
+ESM_COMMIT="${ESM_COMMIT:-0e49787c701f63416d39b0007a2ee4269e740620}"
 
 echo "==> conda tooling (no CUDA toolkit: the pip wheels bring their own runtime)"
 conda_u install -y -c conda-forge -c bioconda \

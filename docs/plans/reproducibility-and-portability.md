@@ -1159,6 +1159,31 @@ release steps in `CONTRIBUTING.md`, and the generated settings table.
 - **Still to do, both changes to the live repository:** branch protection and
   the first tag.
 
+**Executed, out of order: the esm pin had to move.** A user running
+`env/design_bouchet.sh` could not build the design environment, and the cause
+was not the cluster. `Biohub/transformers`, a fork that esm 3.3.0 and 3.4.0
+declare as a git dependency, now 404s, so the pinned recipe is permanently
+uninstallable. esm retired that fork at 3.4.2 and publishes to PyPI.
+
+- Re-vendored against esm 3.5.1 (`0e49787c7`). The tutorial's **structure is
+  unchanged** -- no function added, removed or renamed, 104 changed lines --
+  so **all four functional patches applied unchanged**. Only 0005 and 0007,
+  the two removals, needed regenerating, because the text around them moved.
+- **The kernel-backend story in the docs was wrong after the move**, and it is
+  the justification for two of the patches. In 3.5.1 the fused Triton kernels
+  ship inside `esm` and their import is guarded by
+  `torch.cuda.is_available()`, so `TRITON_KERNELS_AVAILABLE` is False on a
+  login node *by design* and should be True in a GPU job. The cuequivariance
+  backend is gone outright. Patch 3 therefore stays load-bearing, and patch 2
+  (`compile_model`) is worth retesting on a GPU node.
+- `env/design_apptainer.def` had been following `esm@...@main`, so it could
+  never build the same image twice. Pinned to the same commit as the rest.
+- esm 3.5.1 depends on neither xformers nor cuequivariance, which makes
+  `design/attention.py` dormant: it returns early when xformers is absent. It
+  is kept for environments built against 3.4 and earlier.
+- **Not verified:** nothing here has been run against a GPU. The environment
+  rebuild and a design task are the acceptance, and need a Bouchet GPU node.
+
 ### Phase 8 — efficiency
 - **Spike:** does the site's `run_alphafold.py` accept multiple inputs in one
   process, and at which AF3 version? Done condition: recorded in

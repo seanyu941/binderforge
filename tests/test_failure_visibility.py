@@ -278,7 +278,7 @@ def test_engine_reports_backend_and_torch_version():
     src = (Path(__file__).resolve().parent.parent / "src" / "binderforge"
            / "design" / "engine.py").read_text()
     assert "torch={torch.__version__}" in src
-    assert "CUE_AVAILABLE" in src
+    assert "TRITON_KERNELS_AVAILABLE" in src
     assert "flash_attn" in src
 
 
