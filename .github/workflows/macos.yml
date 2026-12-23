@@ -25,7 +25,9 @@ permissions:
 
 jobs:
   test:
-    runs-on: macos-latest
+    # Intel, not macos-latest (arm64): GitHub reported "capacity constraints" for
+    # arm64 and never assigned a runner. bash 3.2 and the BSD tools are the same.
+    runs-on: macos-15-intel
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
