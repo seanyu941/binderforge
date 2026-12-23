@@ -20,5 +20,13 @@ exclude = [
   '^YYYY-MM-DD',
 ]
 
-# A bare anchor into a file we do not parse is not a broken link.
-include_fragments = false
+# Fragment checking is off by default, which is what we want: a bare anchor
+# into a file lychee does not parse is not a broken link. The key is NOT set
+# here -- in lychee 0.24 `include_fragments` takes a string ("full"), and the
+# boolean this file used to carry made the whole config fail to parse, which
+# lychee reports only as "Failed to parse configuration file".
+
+# Include dotted directories: .github/ and .claude/ hold Markdown with real
+# links, and lychee skips hidden paths by default -- which silently left 13 of
+# 35 files unchecked, including the PR template.
+hidden = true
