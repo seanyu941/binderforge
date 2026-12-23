@@ -19,9 +19,29 @@ sized by *measured* cost and gated behind ``--runslow``.
 """
 from __future__ import annotations
 
+import os
+
 import pytest
 
-from _platform import posix_modebits_available, symlinks_available
+from _platform import posix_modebits_available, posix_shell, symlinks_available
+
+# Put the bash we PROBED first on PATH, for the whole session.
+#
+# Eighteen test files invoke bare "bash". posix_shell() finds an absolute path
+# and checks it actually runs, but a bare name is resolved again by the OS --
+# and on a GitHub Windows runner those are two different programs: Git Bash,
+# which works, and C:\Windows\System32\bash.exe, the WSL launcher, which
+# prints "...has no installed distributions" in UTF-16 and exits 1. The probe
+# passed on one and every test ran the other, so 110 tests failed with
+# unreadable output instead of skipping or passing.
+#
+# Fixing it here rather than in eighteen files keeps the rule in one place:
+# the session uses the shell it checked.
+_SHELL = posix_shell()
+if _SHELL:
+    _bindir = os.path.dirname(_SHELL)
+    if _bindir and os.environ.get("PATH", "").split(os.pathsep)[:1] != [_bindir]:
+        os.environ["PATH"] = _bindir + os.pathsep + os.environ.get("PATH", "")
 
 MARKERS = {
     "unit": "pure in-process Python; no subprocess, no scheduler",

@@ -242,8 +242,14 @@ print("stages", states)
 assert states == {"msa": "ok", "prepare": "ok", "fold": "ok", "score": "ok"}, states
 
 # The evicted fold task was recorded as an interruption, not a failure, and
-# its replacement's output -- in the timestamped sibling directory AF3 uses
-# when its first directory is not empty -- was still found and scored.
+# the output of its replacement -- in the timestamped sibling directory AF3
+# uses when the first one is not empty -- was still found and scored.
+#
+# No apostrophes in comments inside this $(cat <<SH ...) block: bash 3.2,
+# which macOS ships, scans for the closing paren of a command substitution
+# without honouring quotes, so one apostrophe here makes the WHOLE FILE fail
+# to parse -- reported only as "unexpected EOF" at the last line. bash 5
+# parses it happily, so this is invisible until CI runs on macOS.
 interrupted = rd.interruptions("fold")
 print("interruptions", interrupted)
 assert any("SIGTERM" in line for line in interrupted), interrupted
