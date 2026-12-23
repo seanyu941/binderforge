@@ -9,4 +9,11 @@ They meet at one directory of FASTA files inside a run directory, and at one
 ``target.json`` record. Everything else -- runs, ledgers, schedulers, settings
 -- is shared core that imports neither.
 """
-__version__ = "0.1.0"
+from importlib import metadata as _metadata
+
+try:
+    # Set from the git tag at install time. An editable install keeps the value
+    # from when it was installed; provenance records the commit separately.
+    __version__ = _metadata.version("binderforge")
+except _metadata.PackageNotFoundError:   # imported from src/, never installed
+    __version__ = "0+unknown"

@@ -1145,6 +1145,20 @@ with shellcheck, an offline link check and a mypy ratchet beside it.
 - The mypy gate is a ratchet, not a target: it fails above 17 and says so
   when the count drops, because "17 known errors" should be a fact.
 
+**Executed, Phase 7 part c.** `setuptools-scm`, CODEOWNERS, Dependabot, the
+release steps in `CONTRIBUTING.md`, and the generated settings table.
+
+- `fallback_version` is `0.1.0+unknown`, not `0.1.0`: a tree without `.git`,
+  which includes the container builds, must not claim to be a release.
+- The table states path defaults symbolically. `env_var_table()` expands them
+  against the generating machine, which had already leaked a home directory
+  into the profile schema once.
+- Dependabot leaves container bases alone: they are pinned in two places that
+  `containers.sh --check` compares, and it would bump only one.
+- `mkdocs build` does not apply; there is no `mkdocs.yml`.
+- **Still to do, both changes to the live repository:** branch protection and
+  the first tag.
+
 ### Phase 8 — efficiency
 - **Spike:** does the site's `run_alphafold.py` accept multiple inputs in one
   process, and at which AF3 version? Done condition: recorded in

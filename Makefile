@@ -31,13 +31,16 @@ test-all:  ## Everything CI runs, slow tests included
 layout:  ## Repository invariants: basenames, torch rule, vendored engine, schemas
 	python tests/test_repo_invariants.py
 
-schema:  ## Regenerate the checked-in JSON Schemas (site profiles, run manifests)
+schema:  ## Regenerate the JSON Schemas and the settings table in the docs
 	python -c "import json; from binderforge.settings import site_profile_schema as s; \
 	  open('config/sites/site-profile.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
 	python -c "import json; from binderforge.manifest import json_schema as s; \
 	  open('config/schemas/manifest.schema.json', 'w', newline='\\n').write(json.dumps(s(), indent=2) + '\\n')"
 	python -c "import json; from binderforge.records import SCHEMAS, json_schema; \
 	  [open('config/schemas/' + n, 'w', newline='\\n').write(json.dumps(json_schema(n), indent=2) + '\\n') for n in SCHEMAS]"
+	python -c "from pathlib import Path; from binderforge.settings import splice_settings_table as s; \
+	  p = Path('docs/configuration.md'); t = s(p.read_text(encoding='utf-8')); \
+	  p.open('w', encoding='utf-8', newline='\\n').write(t)"
 
 docs-links:  ## Offline link check over the Markdown
 	lychee --offline --config lychee.toml '**/*.md'

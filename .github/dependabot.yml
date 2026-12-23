@@ -1,0 +1,17 @@
+# Actions are pinned by commit and Python tools exactly, so nothing moves by
+# itself; these PRs are how the pins move. Grouped and monthly to stay readable.
+#
+# Not container bases: containers/images.lock.json pins those together with the
+# Dockerfiles, and a bump to only one side fails `containers.sh --check`.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      actions: {patterns: ["*"]}
+  - package-ecosystem: uv
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      python: {patterns: ["*"]}

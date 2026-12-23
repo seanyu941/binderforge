@@ -661,6 +661,14 @@ def field_types() -> dict[str, str]:
 _JSON = {bool: "boolean", int: "integer", float: "number", str: "string", Path: "string"}
 
 
+#: Path defaults are expanded against whoever runs this, so checked-in files
+#: (the profile schema, docs/configuration.md) state them symbolically: they
+#: must be identical on every machine, and must not contain a home directory.
+_SYMBOLIC_PATHS = {"paths.root": DEFAULT_ROOT, "paths.hf_home": "<root>/models/hf",
+                   "paths.af3_model_dir": "<root>/models/af3",
+                   "paths.af3_db_dir": "detected from the module system"}
+
+
 def site_profile_schema() -> dict:
     """JSON Schema for ``config/sites/*.toml``, derived from the settings.
 
@@ -672,20 +680,13 @@ def site_profile_schema() -> dict:
     """
     s = Settings()
 
-    # Path defaults are expanded against whoever runs this, so the schema
-    # states them symbolically instead; a checked-in schema must be identical
-    # on every machine.
-    symbolic = {"paths.root": DEFAULT_ROOT, "paths.hf_home": "<root>/models/hf",
-                "paths.af3_model_dir": "<root>/models/af3",
-                "paths.af3_db_dir": "detected from the module system"}
-
     def prop(t: Any, default: Any, env: str | None, key: str = "") -> dict:
         kind = _JSON.get(_base(t), "string")
         out: dict[str, Any] = ({"type": "string"} if kind == "string"
                                else {"anyOf": [{"type": kind}, {"type": "string"}]})
         notes = []
         if _base(t) is Path:
-            notes.append(f"Default: {symbolic.get(key, 'unset')}.")
+            notes.append(f"Default: {_SYMBOLIC_PATHS.get(key, 'unset')}.")
         elif default is not None:
             out["default"] = _jsonable(default)
         if env:
@@ -740,3 +741,39 @@ def env_var_table() -> list[tuple[str, str, str]]:
                 )
             )
     return rows
+
+
+TABLE_BEGIN = "<!-- BEGIN GENERATED SETTINGS: run `make schema`, do not edit -->"
+TABLE_END = "<!-- END GENERATED SETTINGS -->"
+
+
+def settings_markdown() -> str:
+    """Every setting as Markdown tables, one per section."""
+    s = Settings()
+    out: list[str] = []
+    for f in fields(s):
+        if f.name == "site":
+            continue
+        section = getattr(s, f.name)
+        out += ["", f"### `[{f.name}]`", "", "| variable | type | default |", "|---|---|---|"]
+        for name, (_, _, typ) in _flat(type(section)).items():
+            key, value = f"{f.name}.{name}", _jsonable(_flat_get(section, name))
+            if _base(typ) is Path:
+                default = _SYMBOLIC_PATHS.get(key, "unset")
+            elif value is None or value == "":
+                default = "unset"
+            else:
+                default = str(value).lower() if isinstance(value, bool) else str(value)
+            shown = default if default == "unset" else f"`{default}`"
+            kind = _base(typ).__name__.lower()
+            out.append(f"| `{_env_name(f.name, name)}` | {kind} | {shown} |")
+    return "\n".join([*out[1:], ""])
+
+
+def splice_settings_table(text: str) -> str:
+    """``text`` with what lies between the markers regenerated; the rest is prose."""
+    head, begin, rest = text.partition(TABLE_BEGIN)
+    _, end, tail = rest.partition(TABLE_END)
+    if not begin or not end:
+        raise ValueError("the generated-settings markers are missing")
+    return f"{head}{begin}\n\n{settings_markdown()}\n{end}{tail}"

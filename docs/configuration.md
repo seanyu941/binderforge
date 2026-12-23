@@ -97,7 +97,7 @@ module system for `$DB_DIR`. Set it only if that detection fails.
 ## Scheduler
 
 ```bash
-export BINDERFORGE_CLUSTER_SCHEDULER=slurm      # slurm | local
+export BINDERFORGE_CLUSTER_SCHEDULER=slurm      # auto | slurm | kubernetes | local
 export BINDERFORGE_CLUSTER_ACCOUNT=<account>    # required on most sites
 export BINDERFORGE_CLUSTER_MAIL_USER=you@example.edu
 ```
@@ -166,3 +166,145 @@ export BINDERFORGE_DESIGN_BACKEND=modal
 export BINDERFORGE_MODAL_ENVIRONMENT_NAME=<name>
 export BINDERFORGE_MODAL_MAX_CONTAINERS=8
 ```
+
+## Every setting
+
+The code's own defaults, before a site profile applies. Generated from the
+settings; `binderforge settings` shows the values in effect for you.
+
+<!-- BEGIN GENERATED SETTINGS: run `make schema`, do not edit -->
+
+### `[paths]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_PATHS_ROOT` | path | `$HOME/binderforge` |
+| `BINDERFORGE_PATHS_RUNS_DIRNAME` | str | `runs` |
+| `BINDERFORGE_PATHS_CACHE_DIRNAME` | str | `cache` |
+| `BINDERFORGE_PATHS_INDEX_FILENAME` | str | `index.sqlite` |
+| `BINDERFORGE_PATHS_HF_HOME` | path | `<root>/models/hf` |
+| `BINDERFORGE_PATHS_AF3_MODEL_DIR` | path | `<root>/models/af3` |
+| `BINDERFORGE_PATHS_AF3_DB_DIR` | path | `detected from the module system` |
+
+### `[cluster]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_CLUSTER_SCHEDULER` | str | `auto` |
+| `BINDERFORGE_CLUSTER_PROVIDER` | str | `path` |
+| `BINDERFORGE_CLUSTER_ACCOUNT` | str | unset |
+| `BINDERFORGE_CLUSTER_MAIL_USER` | str | unset |
+| `BINDERFORGE_CLUSTER_MAIL_TYPE` | str | `END,FAIL` |
+| `BINDERFORGE_CLUSTER_MAX_JOBS_PER_SUBMIT` | int | `12` |
+| `BINDERFORGE_CLUSTER_REQUEUE` | bool | unset |
+| `BINDERFORGE_CLUSTER_SRUN` | bool | `true` |
+
+### `[design]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_DESIGN_BACKEND` | str | `slurm` |
+| `BINDERFORGE_DESIGN_PARTITION` | str | unset |
+| `BINDERFORGE_DESIGN_GPUS` | str | `1` |
+| `BINDERFORGE_DESIGN_TIME` | str | `06:00:00` |
+| `BINDERFORGE_DESIGN_CPUS` | int | `8` |
+| `BINDERFORGE_DESIGN_MEM` | str | `96G` |
+| `BINDERFORGE_DESIGN_CONSTRAINT` | str | unset |
+| `BINDERFORGE_DESIGN_MAX_CONCURRENT` | int | `8` |
+| `BINDERFORGE_DESIGN_BATCH_SIZE` | int | `6` |
+| `BINDERFORGE_DESIGN_CONDA_ENV` | str | `binderforge-design` |
+| `BINDERFORGE_DESIGN_ENV_MODE` | str | `conda` |
+| `BINDERFORGE_DESIGN_SIF_PATH` | path | unset |
+| `BINDERFORGE_DESIGN_USE_SCALING_CRITICS` | bool | `true` |
+| `BINDERFORGE_DESIGN_COMPILE_MODEL` | bool | `false` |
+| `BINDERFORGE_DESIGN_DETERMINISTIC` | bool | `false` |
+| `BINDERFORGE_DESIGN_STEPS` | int | `150` |
+| `BINDERFORGE_DESIGN_LEARNING_RATE` | float | `0.1` |
+
+### `[modal]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_MODAL_APP_NAME` | str | `binderforge-design` |
+| `BINDERFORGE_MODAL_CLS_NAME` | str | `DesignService` |
+| `BINDERFORGE_MODAL_ENVIRONMENT_NAME` | str | unset |
+| `BINDERFORGE_MODAL_GPU` | str | `H100` |
+| `BINDERFORGE_MODAL_CPU` | int | `8` |
+| `BINDERFORGE_MODAL_MEMORY_MB` | int | `81920` |
+| `BINDERFORGE_MODAL_TIMEOUT_S` | int | `3600` |
+| `BINDERFORGE_MODAL_MAX_CONTAINERS` | int | `8` |
+
+### `[kubernetes]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_KUBERNETES_NAMESPACE` | str | unset |
+| `BINDERFORGE_KUBERNETES_IMAGE` | str | unset |
+| `BINDERFORGE_KUBERNETES_DESIGN_IMAGE` | str | unset |
+| `BINDERFORGE_KUBERNETES_FOLD_IMAGE` | str | unset |
+| `BINDERFORGE_KUBERNETES_IMAGE_PULL_POLICY` | str | `IfNotPresent` |
+| `BINDERFORGE_KUBERNETES_PVC` | str | `binderforge-data` |
+| `BINDERFORGE_KUBERNETES_MOUNT_PATH` | str | `/data` |
+| `BINDERFORGE_KUBERNETES_JOBS_DIR` | str | `/opt/binderforge/jobs` |
+| `BINDERFORGE_KUBERNETES_AF3_DB_PVC` | str | unset |
+| `BINDERFORGE_KUBERNETES_AF3_MODEL_PVC` | str | unset |
+| `BINDERFORGE_KUBERNETES_API_URL` | str | unset |
+| `BINDERFORGE_KUBERNETES_POLL_SECONDS` | int | `5` |
+
+### `[fold]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_FOLD_AF3_MODULE` | str | unset |
+| `BINDERFORGE_FOLD_AF3_EXEC` | str | unset |
+| `BINDERFORGE_FOLD_SIF_PATH` | path | unset |
+| `BINDERFORGE_FOLD_DB_VERSION` | str | `auto` |
+| `BINDERFORGE_FOLD_MAX_CANDIDATES` | int | `2000` |
+| `BINDERFORGE_FOLD_MSA_PARTITION` | str | unset |
+| `BINDERFORGE_FOLD_MSA_TIME` | str | `1-00:00:00` |
+| `BINDERFORGE_FOLD_MSA_CPUS` | int | `8` |
+| `BINDERFORGE_FOLD_MSA_MEM` | str | `80G` |
+| `BINDERFORGE_FOLD_MSA_GPUS` | str | unset |
+| `BINDERFORGE_FOLD_MSA_CONSTRAINT` | str | unset |
+| `BINDERFORGE_FOLD_MSA_MAX_CONCURRENT` | int | `10` |
+| `BINDERFORGE_FOLD_PREDICT_PARTITION` | str | unset |
+| `BINDERFORGE_FOLD_PREDICT_TIME` | str | `04:00:00` |
+| `BINDERFORGE_FOLD_PREDICT_CPUS` | int | `4` |
+| `BINDERFORGE_FOLD_PREDICT_MEM` | str | `64G` |
+| `BINDERFORGE_FOLD_PREDICT_GPUS` | str | `1` |
+| `BINDERFORGE_FOLD_PREDICT_CONSTRAINT` | str | unset |
+| `BINDERFORGE_FOLD_PREDICT_MAX_CONCURRENT` | int | `10` |
+| `BINDERFORGE_FOLD_PREPARE_PARTITION` | str | unset |
+| `BINDERFORGE_FOLD_PREPARE_TIME` | str | `00:30:00` |
+| `BINDERFORGE_FOLD_PREPARE_CPUS` | int | `1` |
+| `BINDERFORGE_FOLD_PREPARE_MEM` | str | `16G` |
+| `BINDERFORGE_FOLD_PREPARE_GPUS` | str | unset |
+| `BINDERFORGE_FOLD_PREPARE_CONSTRAINT` | str | unset |
+| `BINDERFORGE_FOLD_PREPARE_MAX_CONCURRENT` | int | `10` |
+| `BINDERFORGE_FOLD_FOLD_PARTITION` | str | unset |
+| `BINDERFORGE_FOLD_FOLD_TIME` | str | `04:00:00` |
+| `BINDERFORGE_FOLD_FOLD_CPUS` | int | `8` |
+| `BINDERFORGE_FOLD_FOLD_MEM` | str | `80G` |
+| `BINDERFORGE_FOLD_FOLD_GPUS` | str | `1` |
+| `BINDERFORGE_FOLD_FOLD_CONSTRAINT` | str | unset |
+| `BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT` | int | `10` |
+| `BINDERFORGE_FOLD_SCORE_PARTITION` | str | unset |
+| `BINDERFORGE_FOLD_SCORE_TIME` | str | `00:30:00` |
+| `BINDERFORGE_FOLD_SCORE_CPUS` | int | `1` |
+| `BINDERFORGE_FOLD_SCORE_MEM` | str | `16G` |
+| `BINDERFORGE_FOLD_SCORE_GPUS` | str | unset |
+| `BINDERFORGE_FOLD_SCORE_CONSTRAINT` | str | unset |
+| `BINDERFORGE_FOLD_SCORE_MAX_CONCURRENT` | int | `10` |
+
+### `[triage]`
+
+| variable | type | default |
+|---|---|---|
+| `BINDERFORGE_TRIAGE_SCREEN_TOP` | int | `128` |
+| `BINDERFORGE_TRIAGE_MAX_ISOELECTRIC_POINT` | float | `6.0` |
+| `BINDERFORGE_TRIAGE_APPLY_PI_FILTER` | bool | `true` |
+| `BINDERFORGE_TRIAGE_IPTM_WEIGHT` | float | `0.5` |
+| `BINDERFORGE_TRIAGE_IPTM_PROXY_WEIGHT` | float | `0.5` |
+| `BINDERFORGE_TRIAGE_SCALING_CHECKPOINT_MARKER` | str | `Fast-base` |
+
+<!-- END GENERATED SETTINGS -->
