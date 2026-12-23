@@ -127,14 +127,16 @@ def test_a_missing_python_is_reported_not_silent(sandbox: Path, tmp_path: Path):
     of the test above.
 
     POSIX-only because building a PATH with the shell's tools but no Python
-    means copying coreutils, and on Windows those need their MSYS DLLs too.
+    means linking coreutils, and on Windows those need their MSYS DLLs too.
     """
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     for tool in ("dirname",):
         src = shutil.which(tool)
         assert src, f"{tool} not found"
-        shutil.copy2(src, bin_dir / tool)
+        # Linked, not copied: copy2 carries file flags, and macOS refuses to set
+        # the SIP "restricted" flag its own /usr/bin tools have.
+        (bin_dir / tool).symlink_to(src)
     bash = BASH if HAS_POSIX_SHELL else None
     assert bash
     done = subprocess.run(

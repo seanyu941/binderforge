@@ -1137,9 +1137,11 @@ with shellcheck, an offline link check and a mypy ratchet beside it.
 - **macOS is not in the per-PR matrix**, and the reason is availability, not
   value: three of six attempts were cancelled after waiting fifteen minutes
   without starting a step, and a cancelled job fails the run whatever
-  `continue-on-error` says. It runs weekly in `macos.yml`. **The `date` fix
-  has not yet been confirmed by a successful macOS run** -- every attempt
-  since has been cancelled.
+  `continue-on-error` says. It runs weekly in `macos.yml`. GitHub's
+  annotation on the cancelled jobs names arm64 capacity, so the workflow uses
+  an Intel image, which was assigned a runner on the first try. That run
+  confirmed the `date` fix: 42 failures became one, a test that copied a
+  SIP-protected binary with its flags.
 - The mypy gate is a ratchet, not a target: it fails above 17 and says so
   when the count drops, because "17 known errors" should be a fact.
 
