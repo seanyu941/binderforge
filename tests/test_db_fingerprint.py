@@ -42,6 +42,26 @@ def test_a_new_or_removed_file_changes_the_value(db):
     assert dbf.fingerprint(db).value == before
 
 
+def test_a_subdirectorys_entry_count_is_what_counts(db):
+    """AF3's mmcif_files held 195,859 entries when measured. Stat-ing them all
+    on every submission would cost far more than the count, and tell us no
+    more: a newer PDB snapshot changes how many there are."""
+    before = dbf.fingerprint(db).value
+    (db / "sub" / "extra.cif").write_bytes(b"c")
+    assert dbf.fingerprint(db).value != before
+    (db / "sub" / "extra.cif").unlink()
+    assert dbf.fingerprint(db).value == before
+
+
+def test_editing_a_file_inside_a_subdirectory_is_not_noticed(db):
+    """Honest limit: only the count of a subdirectory is read, so a changed
+    file inside one with the same name is invisible. A database restaging
+    changes the top-level FASTA files, which is what this is for."""
+    before = dbf.fingerprint(db).value
+    (db / "sub" / "pdb_seqres.txt").write_bytes(b"y" * 9999)
+    assert dbf.fingerprint(db).value == before
+
+
 def test_touching_a_file_does_not_change_the_value(db):
     """An rsync or a restore rewrites every mtime; the content is the same,
     and throwing away a valid cache over that would cost hours of CPU."""
@@ -59,21 +79,39 @@ def test_the_same_release_staged_at_two_paths_agrees(db, tmp_path):
     assert dbf.fingerprint(other).value == dbf.fingerprint(db).value
 
 
-def test_it_reports_what_it_walked(db):
+def test_it_reports_what_it_read(db):
     fp = dbf.fingerprint(db)
-    assert (fp.n_files, fp.total_bytes) == (2, 150)
+    assert (fp.n_files, fp.n_dirs, fp.total_bytes) == (1, 1, 100)
     assert fp.seconds >= 0
 
 
 def test_a_directory_that_is_not_the_databases_is_refused(tmp_path):
-    """Pointed at a home directory, the walk would take minutes and the answer
-    would be meaningless."""
+    """AF3's directory has nine top-level entries; thousands means it is
+    pointed somewhere else, and the answer would be meaningless."""
     d = tmp_path / "not-db"
     d.mkdir()
     for i in range(12):
         (d / f"f{i}").write_bytes(b"x")
     with pytest.raises(ValueError, match="not an AF3 database directory"):
-        dbf.fingerprint(d, max_files=10)
+        dbf.fingerprint(d, max_entries=10)
+
+
+def test_the_real_shape_of_the_af3_databases_is_accepted(tmp_path):
+    """Measured on Bouchet: eight large FASTA files plus mmcif_files/ with
+    195,859 entries. The first version capped at 10,000 FILES and rejected
+    exactly this, falling back to the constant it exists to replace."""
+    d = tmp_path / "af3"
+    (d / "mmcif_files").mkdir(parents=True)
+    for name in ("bfd-first_non_consensus_sequences.fasta", "mgy_clusters_2022_05.fa",
+                 "nt_rna_2023_02_23.fasta", "pdb_seqres_2022_09_28.fasta",
+                 "rfam_14_9.fasta", "rnacentral_active.fasta",
+                 "uniprot_all_2021_04.fa", "uniref90_2022_05.fa"):
+        (d / name).write_bytes(b"x")
+    for i in range(50):
+        (d / "mmcif_files" / f"{i:04d}.cif").write_bytes(b"c")
+    fp = dbf.fingerprint(d)
+    assert (fp.n_files, fp.n_dirs) == (8, 1)
+    assert len(fp.value) == 16
 
 
 def test_a_missing_directory_is_refused(tmp_path):
@@ -87,7 +125,7 @@ def test_auto_derives_the_version_and_records_it(db, tmp_path):
     cache = tmp_path / "cache"
     value, info = dbf.resolve("auto", db, cache)
     assert value == f"auto:{dbf.fingerprint(db).value}"
-    assert info["n_files"] == 2
+    assert (info["n_files"], info["n_dirs"]) == (1, 1)
     assert dbf.read_sidecar(cache)["value"] == dbf.fingerprint(db).value
 
 

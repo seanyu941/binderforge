@@ -1063,6 +1063,20 @@ GPU node and are last.
 - What it does not promise -- identical output across machines, drivers or GPU
   models -- is written into the manifest's own record, not left to be
   inferred.
+**Corrected, 6d (the MSA cache key), after measuring Bouchet.** The shipped
+fingerprint walked every file under the database directory with a 10,000-file
+cap. The real directory is eight FASTA files plus `mmcif_files/` holding
+**195,859** entries, so the cap rejected it and `resolve()` fell back to the
+bare label -- the exact behaviour the change existed to remove, on the only
+cluster it was aimed at. `doctor` would have warned, so it was not silent, but
+it would never have worked there.
+
+Now the top level only: each file as (name, size), each subdirectory as
+(name, entry count). That is what a restaging changes -- a new release renames
+and resizes the FASTA files, a newer PDB snapshot changes the mmCIF count --
+and counting that one directory took 4 seconds, against stat-ing 195,859
+files per submission. The limit is honest and tested: a file edited inside a
+subdirectory whose entry count is unchanged is **not** noticed.
 
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,

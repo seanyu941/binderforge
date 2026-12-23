@@ -29,7 +29,7 @@ Markers under `status/` are not contracts and may be written per task.
 
 <!-- What you ran, and what it said. Numbers, not adjectives. -->
 
-- [ ] `bash verify_layout.sh`
+- [ ] `python tests/test_repo_invariants.py`
 - [ ] `ruff check src tests`
 - [ ] `pytest -q` — paste the counts
 - [ ] docs updated, or no doc states anything this change makes untrue

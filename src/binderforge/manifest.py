@@ -72,6 +72,7 @@ class Deterministic(_Strict):
 class MsaDatabases(_Strict):
     value: str
     n_files: int
+    n_dirs: int = 0
     total_bytes: int
     seconds: float
     db_dir: str

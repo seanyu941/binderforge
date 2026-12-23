@@ -11,7 +11,7 @@ conventions a reviewer in computational biology will expect.
 
 ## Layout invariants
 
-These are load-bearing in this repo, currently asserted by `verify_layout.sh`
+These are load-bearing in this repo, asserted by `tests/test_repo_invariants.py`
 and migrating to `tests/test_repo_invariants.py`:
 
 - **No two files share a basename**, `__init__.py` excepted. A file copied into

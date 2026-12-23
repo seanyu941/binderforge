@@ -98,7 +98,7 @@ ignore = [
     # Deliberate architecture, not a smell: heavy and optional dependencies
     # (torch, pandas, modal, BioPython) are imported inside the functions that
     # need them so that every other module imports on a login node with only
-    # the core environment present. verify_layout.sh enforces the torch case.
+    # the core environment present. tests/test_repo_invariants.py enforces the torch case.
     "PLC0415",
     # Dispatch and rendering functions: the branches ARE the specification.
     "PLR0911", "PLR0912", "PLR0915", "PLR0917",
