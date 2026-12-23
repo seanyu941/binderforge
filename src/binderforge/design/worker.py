@@ -65,6 +65,14 @@ def main(argv: list[str] | None = None) -> int:
     # against it. Discovering that after 150 optimisation steps loses the work.
     _check_output_writable()
 
+    # Before the engine loads: seeding after a model has initialised its
+    # weights would seed nothing that mattered.
+    if env.get("DESIGN_DETERMINISTIC") == "1":
+        from binderforge.design import determinism
+
+        report = determinism.enable(task.seed)
+        print(f"[worker] deterministic: {json.dumps(report)}", flush=True)
+
     t0 = time.time()
     engine = _load_engine(env)
     print(f"[worker] models loaded in {time.time() - t0:.0f}s", flush=True)

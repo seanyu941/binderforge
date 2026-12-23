@@ -239,6 +239,23 @@
       ],
       "title": "Design Compile"
     },
+    "DESIGN_DETERMINISTIC": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Deterministic"
+    },
     "DESIGN_SCALING_CRITICS": {
       "anyOf": [
         {
@@ -357,6 +374,7 @@
     "DESIGN_STEPS",
     "DESIGN_LEARNING_RATE",
     "DESIGN_COMPILE",
+    "DESIGN_DETERMINISTIC",
     "DESIGN_SCALING_CRITICS",
     "HF_HOME",
     "MODAL_APP_NAME",

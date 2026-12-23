@@ -309,6 +309,12 @@ class DesignStage:
     sif_path: Path | None = None
     use_scaling_critics: bool = True
     compile_model: bool = False  # see docs/vendoring.md; autocast bug lives here
+    # Demand deterministic kernels and seed everything, so the same task twice
+    # on one machine gives the same bytes. Off by default: deterministic
+    # kernels are slower and cudnn.benchmark has to be disabled. It is strict
+    # -- torch raises on an operation with no deterministic implementation.
+    # See design/determinism.py.
+    deterministic: bool = False
     steps: int = 150
     learning_rate: float = 0.1
 

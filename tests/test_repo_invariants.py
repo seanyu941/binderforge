@@ -79,6 +79,7 @@ REQUIRED = [
     "src/binderforge/design/emit.py", "src/binderforge/design/worker.py",
     "src/binderforge/design/engine.py", "src/binderforge/design/esmfold2.py",
     "src/binderforge/design/triage_cli.py", "src/binderforge/design/modal_proxy.py",
+    "src/binderforge/design/determinism.py",
     "src/binderforge/fold/__init__.py",
     "src/binderforge/fold/weights.py", "src/binderforge/fold/db_fingerprint.py",
     "src/binderforge/api/__init__.py", "src/binderforge/api/service.py",

@@ -185,6 +185,7 @@ def submit(
                            if any(plan.includes(x) for x in (Stage.FOLD, Stage.APO))
                            else None),
             cache=settings.paths.cache_dir / "weights-digests.json",
+            deterministic=settings.design.deterministic,
         ) | {"msa_databases": db_fingerprint},
     }
     runs.write_json_atomic(rd.manifest_path, manifest_schema.validate(manifest))
@@ -293,6 +294,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "DESIGN_STEPS": s.design.steps,
         "DESIGN_LEARNING_RATE": s.design.learning_rate,
         "DESIGN_COMPILE": s.design.compile_model,
+        "DESIGN_DETERMINISTIC": s.design.deterministic,
         "DESIGN_SCALING_CRITICS": s.design.use_scaling_critics,
         "HF_HOME": str(s.paths.hf_home),
         "MODAL_APP_NAME": s.modal.app_name,
