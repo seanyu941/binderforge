@@ -135,6 +135,11 @@
           ],
           "default": true,
           "description": "Overridden per run by BINDERFORGE_CLUSTER_SRUN."
+        },
+        "max_cpus_per_gpu": {
+          "type": "string",
+          "default": "",
+          "description": "Overridden per run by BINDERFORGE_CLUSTER_MAX_CPUS_PER_GPU."
         }
       }
     },
