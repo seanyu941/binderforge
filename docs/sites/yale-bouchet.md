@@ -631,7 +631,7 @@ The executable bit was lost in transfer. Job scripts are invoked through
 `bash` so this should not occur, but if you are on an older copy:
 
 ```bash
-./verify_layout.sh                 # restores it
+python tests/test_repo_invariants.py   # checks the layout
 chmod +x jobs/[0-9][0-9]_*.sh env/*.sh    # or do it directly
 ```
 

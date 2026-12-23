@@ -85,7 +85,6 @@ RUN python -m pip install --upgrade pip \
 # inside the image with no environment variable pointing at it. COPY preserves
 # the mode bits git recorded, so the stage scripts keep their execute bit.
 COPY jobs ./jobs
-COPY verify_layout.sh ./
 
 # A non-root uid matters for Kubernetes (Phase 5b), where the kubelet honours
 # USER. Apptainer ignores it and runs as the invoking user, which is why the

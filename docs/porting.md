@@ -29,7 +29,7 @@ with no scientific stack present.
 Confirm placement before anything else:
 
 ```
-bash verify_layout.sh
+python tests/test_repo_invariants.py
 binderforge doctor
 ```
 
@@ -57,7 +57,7 @@ code byte-identical to what you ran elsewhere is the point of this split.
 These are already applied in the vendored engine; this section exists so a
 replacement keeps them. The authoritative list is the entries with a `marker`
 in [`vendor/patches/manifest.json`](../vendor/patches/manifest.json). Each is marked `BINDERFORGE PATCH <n>` in place, so the
-markers are greppable and `verify_layout.sh` counts them. `preflight` reports any that are missing by
+markers are greppable and `tests/test_repo_invariants.py` checks them. `preflight` reports any that are missing by
 number before a run starts, rather than letting the job fail on a GPU node.
 
 **PATCH 3 — `torch.autocast` around the fold call. This is the one that
@@ -74,7 +74,7 @@ The other three are hygiene:
 2. **`COMPILE` defaults to `False`.** Disabling shape padding alone does not
    make compilation safe here, and the autocast bug lives on the pure-PyTorch
    path that compilation changes. `tests/test_engine_adapter.py` asserts the
-   adapter forces it off; `verify_layout.sh` asserts the file itself declares
+   adapter forces it off; `tests/test_repo_invariants.py` asserts the file itself declares
    `COMPILE = False`.
 4. **`.float()` before `.cpu().numpy()`** on the two autocast-affected
    tensors. NumPy has no bfloat16, so the conversion raises without it.
