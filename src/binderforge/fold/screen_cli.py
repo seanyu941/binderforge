@@ -24,7 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "path":
         if args.index is None:
             ap.error("--index is required for 'path'")
-        print(screening.job_path(run_dir, args.index))
+        path = screening.job_path(run_dir, args.index)
+        # Nothing on stdout means "no candidate for this task". The fold array
+        # is sized before triage runs, so its last tasks may have no work; the
+        # job script reads empty output as nothing to fold, not as a failure.
+        if path is not None:
+            print(path)
     elif args.command == "count":
         joblist = run_dir / "screen" / "joblist.txt"
         print(len([ln for ln in joblist.read_text().splitlines() if ln.strip()]))
