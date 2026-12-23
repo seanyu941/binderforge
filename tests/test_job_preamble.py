@@ -3,7 +3,7 @@
 Regression tests for a bug that took out the entire pipeline on the first real
 run. `bf_mark` ended with::
 
-    { date -Is; [[ $# -gt 0 ]] && printf '%s\\n' "$*"; } > "$file"
+    { date -Iseconds; [[ $# -gt 0 ]] && printf '%s\\n' "$*"; } > "$file"
 
 With no reason argument the test is false, `&&` short-circuits, and the
 compound command returns 1. Under `set -euo pipefail` that killed the caller

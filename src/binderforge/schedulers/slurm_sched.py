@@ -144,7 +144,7 @@ def build_script(spec: JobSpec, *, account: str | None = None,
         "set -euo pipefail",
         *exports,
         'echo "[binderforge] host=$(hostname) job=${BF_JOB_ID:-none} '
-        'task=${BF_TASK_ID:-none} started=$(date -Is)"',
+        'task=${BF_TASK_ID:-none} started=$(date -Iseconds)"',
         "",
         # Invoked through `bash`, deliberately, rather than executed directly.
         # Relying on the executable bit is fragile in ways that only surface

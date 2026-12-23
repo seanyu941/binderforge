@@ -73,7 +73,7 @@ out = rd / "msa" / rid
 out.mkdir(parents=True, exist_ok=True)
 (out / f"{{rid}}_data.json").write_text(json.dumps(doc))
 PY
-mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/msa.ok"
+mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/msa.ok"
 """)
 
     # stage 3: write a task parquet exactly as the real worker would
@@ -101,16 +101,16 @@ for i in range(task.batch_size):
                          cdr_distogram_iptm_proxy=proxy))
 pd.DataFrame(rows).to_parquet(rd.task_parquet(task_id), index=False)
 PY
-mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/design.ok"
+mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/design.ok"
 """)
 
     _stub(jobs / "04_triage.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.design.triage_cli --run-dir "$RUN_DIR"\n'
-          'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/triage.ok"\n')
+          'mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/triage.ok"\n')
 
     _stub(jobs / "05_prepare_screen.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.screen_cli materialize --run-dir "$RUN_DIR"\n'
-          'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/prepare.ok"\n')
+          'mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/prepare.ok"\n')
 
     # stage 6: pretend AF3 folded each complex
     _stub(jobs / "06_fold_array.sh", f"""
@@ -130,12 +130,12 @@ out.mkdir(parents=True, exist_ok=True)
     "chain_pair_pae_min": [[0.5, 1.2 + idx * 0.1], [1.2 + idx * 0.1, 0.5]],
 }}))
 PY
-mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/fold.ok"
+mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/fold.ok"
 """)
 
     _stub(jobs / "07_score.sh",
           f'RUN_DIR="$1"\n{SH_PYTHON} -m binderforge.fold.score_cli --run-dir "$RUN_DIR"\n'
-          'mkdir -p "$RUN_DIR/status"; date -Is > "$RUN_DIR/status/score.ok"\n')
+          'mkdir -p "$RUN_DIR/status"; date -Iseconds > "$RUN_DIR/status/score.ok"\n')
 
     for extra in ("02_apo_predict.sh", "03_design_modal.sh"):
         _stub(jobs / extra, 'true\n')
