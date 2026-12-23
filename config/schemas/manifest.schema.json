@@ -61,6 +61,11 @@
           "title": "N Files",
           "type": "integer"
         },
+        "n_dirs": {
+          "default": 0,
+          "title": "N Dirs",
+          "type": "integer"
+        },
         "total_bytes": {
           "title": "Total Bytes",
           "type": "integer"

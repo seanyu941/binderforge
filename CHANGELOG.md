@@ -254,6 +254,14 @@ default, a moved path, a new required step — not every commit.
 
 ### Fixed
 
+- **The MSA database fingerprint could not read AlphaFold 3's own databases.**
+  It walked every file with a 10,000-file cap; the real directory holds
+  `mmcif_files/` with ~196,000 entries, so it hit the cap and fell back to the
+  constant it exists to replace. Measured on Bouchet. It now reads the top
+  level only -- each file as (name, size), each subdirectory as (name, entry
+  count) -- which is what a restaging changes, and costs ~4 seconds instead of
+  stat-ing 196,000 files.
+
 - **The documentation described AF3 parameter access wrongly.** It said they
   are granted to a named requester by a human; DeepMind now publishes a
   download link under its terms of use. What the terms require is unchanged
