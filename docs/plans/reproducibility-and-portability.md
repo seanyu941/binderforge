@@ -1066,6 +1066,44 @@ nobody was making, which is why this went unnoticed.
 to env/locks/"): capturing the environment as it stands would have frozen the
 drift. The lock has to come from a rebuild against the pinned commit, which
 needs a GPU node and is still outstanding.
+**Executed, part 6f (the deterministic tier).**
+
+- **Defect 7 was understated.** It said "`CUBLAS_WORKSPACE_CONFIG` in three
+  code locations, zero calls to `use_deterministic_algorithms`" -- it is four
+  locations (the job script, both container recipes, the vendored engine), and
+  the variable alone changes nothing except what cuBLAS is *allowed* to do.
+  Runs were described as deterministic and were not.
+- `--deterministic` seeds Python, NumPy and torch, demands deterministic
+  kernels, turns off `cudnn.benchmark` (it picks a convolution by timing, so
+  its choice is not reproducible), and fixes `PYTHONHASHSEED` from the job
+  script, which is the only place that can -- the interpreter reads it before
+  Python runs.
+- **Strict, not `warn_only`.** Warning prints to a log nobody reads and
+  carries on producing the nondeterministic answer, which is the state being
+  replaced. A failure here names the operation, which is the honest answer.
+- **Tier 3's acceptance is NOT met yet.** It requires a CPU-only design task
+  yielding byte-identical output across two runs on one machine; that needs a
+  node with torch and the esm package. What is tested here is the plumbing:
+  the flag reaches the contract, the worker acts on it *before* the model
+  loads, and the calls that make torch deterministic are made (with a torch
+  stand-in that records them). **Still needs a node**, with the GPU locks.
+- What it does not promise -- identical output across machines, drivers or GPU
+  models -- is written into the manifest's own record, not left to be
+  inferred.
+**Corrected, 6d (the MSA cache key), after measuring Bouchet.** The shipped
+fingerprint walked every file under the database directory with a 10,000-file
+cap. The real directory is eight FASTA files plus `mmcif_files/` holding
+**195,859** entries, so the cap rejected it and `resolve()` fell back to the
+bare label -- the exact behaviour the change existed to remove, on the only
+cluster it was aimed at. `doctor` would have warned, so it was not silent, but
+it would never have worked there.
+
+Now the top level only: each file as (name, size), each subdirectory as
+(name, entry count). That is what a restaging changes -- a new release renames
+and resizes the FASTA files, a newer PDB snapshot changes the mmCIF count --
+and counting that one directory took 4 seconds, against stat-ing 195,859
+files per submission. The limit is honest and tested: a file edited inside a
+subdirectory whose entry count is unchanged is **not** noticed.
 
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,

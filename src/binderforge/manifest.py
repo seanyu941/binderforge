@@ -27,7 +27,8 @@ from pydantic import BaseModel, ConfigDict
 #: 1: first versioned manifest; adds ``provenance``.
 #: 2: ``provenance.weights`` -- the AF3 parameters a run used, by digest.
 #: 3: ``provenance.msa_databases`` -- what the MSA cache keyed on.
-SCHEMA_VERSION = 3
+#: 4: ``provenance.deterministic`` -- whether the run demanded repeatability.
+SCHEMA_VERSION = 4
 
 
 class _Strict(BaseModel):
@@ -62,9 +63,16 @@ class Weights(_Strict):
     known_as: str | None
 
 
+class Deterministic(_Strict):
+    requested: bool
+    cublas_workspace_config: str | None
+    note: str
+
+
 class MsaDatabases(_Strict):
     value: str
     n_files: int
+    n_dirs: int = 0
     total_bytes: int
     seconds: float
     db_dir: str
@@ -82,6 +90,7 @@ class Provenance(_Strict):
     #: None when the databases were not visible from where the run was
     #: submitted, or when the site names its own db_version label.
     msa_databases: MsaDatabases | None = None
+    deterministic: Deterministic | None = None
 
 
 class Manifest(_Strict):

@@ -18,6 +18,12 @@ nvidia-smi --query-gpu=name,memory.total --format=csv,noheader || true
 
 export HF_HOME
 export CUBLAS_WORKSPACE_CONFIG=:4096:8
+if [[ "${DESIGN_DETERMINISTIC:-0}" == 1 ]]; then
+    # Python's hash seed is fixed before the interpreter starts, so it cannot
+    # be set from inside it -- and set ordering follows from it.
+    export PYTHONHASHSEED=0
+    bf_log "deterministic run: PYTHONHASHSEED=0, deterministic kernels demanded"
+fi
 export XFORMERS_IGNORE_FLASH_VERSION_CHECK=1
 export TORCHINDUCTOR_SHAPE_PADDING=0
 export TOKENIZERS_PARALLELISM=false

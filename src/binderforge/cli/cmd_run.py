@@ -32,6 +32,10 @@ def run(
     pilot: bool = typer.Option(False, "--pilot",
                                help="n=8, screen-top=4. Exercises every stage "
                                     "in one queue cycle."),
+    deterministic: bool = typer.Option(
+        False, "--deterministic",
+        help="Demand deterministic kernels and seed everything, so the same "
+             "task twice on one machine gives the same bytes. Slower."),
     force: bool = typer.Option(False, help="Override the guard rails."),
     dry_run: bool = typer.Option(False, "--dry-run",
                                  help="Build the run directory and print the "
@@ -83,6 +87,7 @@ def run(
             candidates_dir=str(candidates) if candidates else None,
             apo=apo, validate=not no_validate, stop_after=stop_after,
             design_backend=design_on, force=force, dry_run=dry_run, notes=notes,
+            deterministic=deterministic,
         )
     except NotReadyError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)

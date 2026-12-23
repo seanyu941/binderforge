@@ -8,7 +8,7 @@
 #
 # --check needs NO container runtime and NO network: it is a static comparison
 # of containers/*.Dockerfile against containers/images.lock.json, so CI and
-# verify_layout.sh can run it anywhere. Everything else needs docker or podman.
+# tests/test_repo_invariants.py can run it anywhere. Everything else needs docker or podman.
 #
 # The same shape as scripts/vendor.sh: one authoritative record
 # (containers/images.lock.json), and a --check that fails if the files drift

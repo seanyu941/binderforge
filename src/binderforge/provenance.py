@@ -101,7 +101,7 @@ def lock_digests(repo: Path) -> dict[str, str]:
 
 
 def collect(repo: Path, *, af3_model_dir: Path | None = None,
-            cache: Path | None = None) -> dict[str, Any]:
+            cache: Path | None = None, deterministic: bool = False) -> dict[str, Any]:
     """The provenance block for a run submitted from this process.
 
     ``af3_model_dir`` only for a run that will load the parameters: hashing a
@@ -109,6 +109,7 @@ def collect(repo: Path, *, af3_model_dir: Path | None = None,
     file the run never touches.
     """
     from binderforge import __version__
+    from binderforge.design import determinism
     from binderforge.fold import weights
 
     try:
@@ -128,4 +129,5 @@ def collect(repo: Path, *, af3_model_dir: Path | None = None,
         "locks": lock_digests(repo),
         "weights": {"af3": (weights.describe(af3_model_dir, cache)
                             if af3_model_dir is not None else None)},
+        "deterministic": determinism.describe(deterministic),
     }

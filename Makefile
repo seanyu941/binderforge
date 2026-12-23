@@ -28,8 +28,8 @@ test-unit:  ## Unit tests only -- seconds, for the inner loop
 test-all:  ## Everything CI runs, slow tests included
 	python -m pytest -q --runslow --durations=15
 
-layout:  ## Repository invariants: basenames, torch rule, patch markers, exec bits
-	bash verify_layout.sh
+layout:  ## Repository invariants: basenames, torch rule, vendored engine, schemas
+	python tests/test_repo_invariants.py
 
 schema:  ## Regenerate the checked-in JSON Schemas (site profiles, run manifests)
 	python -c "import json; from binderforge.settings import site_profile_schema as s; \

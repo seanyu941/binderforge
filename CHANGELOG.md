@@ -210,6 +210,12 @@ default, a moved path, a new required step — not every commit.
 - **`doctor` reports a design environment built from a different esm commit.**
   A warning, not a blocker: such an environment may work fine, but it should
   not go unnoticed, which until now it did.
+- **`binderforge run --deterministic`** seeds Python, NumPy and torch and
+  demands deterministic kernels, so the same design task twice on one machine
+  gives the same bytes. Off by default: deterministic kernels are slower and
+  `cudnn.benchmark` must be disabled. Strict -- torch raises on an operation
+  with no deterministic implementation, rather than warning and carrying on.
+  Recorded in the manifest (schema 4).
 
 ### Changed
 
@@ -268,6 +274,20 @@ default, a moved path, a new required step — not every commit.
   which is what the rule exists to prevent.
 
 ### Fixed
+
+- **Determinism was asserted, not enforced.** Four files set
+  `CUBLAS_WORKSPACE_CONFIG=:4096:8` and nothing ever called
+  `torch.use_deterministic_algorithms`. That variable only changes what cuBLAS
+  is permitted to do; on its own it makes nothing reproducible. Runs were
+  described as deterministic and were not.
+
+- **The MSA database fingerprint could not read AlphaFold 3's own databases.**
+  It walked every file with a 10,000-file cap; the real directory holds
+  `mmcif_files/` with ~196,000 entries, so it hit the cap and fell back to the
+  constant it exists to replace. Measured on Bouchet. It now reads the top
+  level only -- each file as (name, size), each subdirectory as (name, entry
+  count) -- which is what a restaging changes, and costs ~4 seconds instead of
+  stat-ing 196,000 files.
 
 - **The documentation described AF3 parameter access wrongly.** It said they
   are granted to a named requester by a human; DeepMind now publishes a

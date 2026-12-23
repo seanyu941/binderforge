@@ -4,6 +4,13 @@
 
 | command | cost | purpose |
 |---|---|---|
+`--deterministic` makes a design task repeat itself: the same task, twice, on
+one machine, gives the same bytes. It does **not** make output identical across
+machines, drivers or GPU models -- ESMFold2 and AlphaFold 3 are not
+reproducible across those, and no flag changes that. It costs speed, and it is
+strict: if an operation has no deterministic implementation, the run fails
+naming it rather than quietly producing a different answer.
+
 | `doctor` | none | check the environment; `--fix` applies safe local fixes |
 | `target <spec>` | one HTTP request | resolve a target and show what would be designed against |
 | `scaffold <spec>` | none | resolve a scaffold phrase to its canonical form |
