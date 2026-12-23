@@ -53,8 +53,8 @@ jobs:
       # of the index, so only a fresh clone can tell you the truth about it.
       - name: Job scripts are executable in the index
         run: |
-          git ls-files -s jobs env verify_layout.sh
-          bad=$(git ls-files -s 'jobs/[0-9][0-9]_*.sh' 'env/*.sh' verify_layout.sh \
+          git ls-files -s jobs env
+          bad=$(git ls-files -s 'jobs/[0-9][0-9]_*.sh' 'env/*.sh' \
                 | grep -v '^100755' || true)
           if [ -n "$bad" ]; then
             echo "::error::not 100755 in the index:"; echo "$bad"; exit 1

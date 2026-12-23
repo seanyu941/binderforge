@@ -50,7 +50,7 @@ skipped locally is covered by the ubuntu CI job.
 Before opening a pull request:
 
 ```bash
-./verify_layout.sh
+python tests/test_repo_invariants.py
 ```
 
 ## Changing a dependency

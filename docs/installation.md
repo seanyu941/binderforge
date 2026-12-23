@@ -12,7 +12,7 @@ release.
 | *(AlphaFold 3)* | a site module, not a conda environment | loaded inside job scripts |
 
 Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted.
-`verify_layout.sh` enforces that.
+`tests/test_repo_invariants.py` enforces that.
 
 ## 1. Core environment
 
@@ -22,7 +22,7 @@ conda activate binderforge
 conda install -y -c conda-forge pyarrow
 git clone https://github.com/seanyu941/binderforge
 cd binderforge
-./verify_layout.sh && pip install -e .
+python tests/test_repo_invariants.py && pip install -e .
 ```
 
 Install pyarrow from conda-forge rather than pip. The PyPI wheel links against

@@ -490,7 +490,7 @@ def check_job_scripts(jobs_dir: Path, plan: Plan) -> list[Problem]:
             "run them by hand. Fix now:  binderforge doctor --fix\n"
             "           Fix permanently (otherwise it returns on every clone):\n"
             f"             cd {jobs_dir.parent} && git update-index --chmod=+x "
-            "jobs/[0-9][0-9]_*.sh env/*.sh verify_layout.sh && git commit -m 'exec bit'",
+            "jobs/[0-9][0-9]_*.sh env/*.sh && git commit -m 'exec bit'",
             fatal=False,
         ))
     return out

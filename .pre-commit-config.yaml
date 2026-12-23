@@ -33,8 +33,8 @@ repos:
   - repo: local
     hooks:
       - id: verify-layout
-        name: repository invariants (verify_layout.sh)
-        entry: bash verify_layout.sh
+        name: repository invariants
+        entry: python tests/test_repo_invariants.py
         language: system
         pass_filenames: false
         files: '\.(py|sh|sbatch)$'

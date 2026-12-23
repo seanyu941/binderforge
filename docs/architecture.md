@@ -164,7 +164,7 @@ was the bug.
 
 ## Constraints that are not negotiable
 
-1. Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted. `verify_layout.sh` enforces it.
+1. Module-scope `import torch` is permitted only in `src/binderforge/design/esmfold2.py`; imports inside functions are unrestricted. `tests/test_repo_invariants.py` enforces it.
 2. No two files share a basename, except `__init__.py`.
 3. Nothing durable defaults to scratch.
 4. Fan-out is always an array, never a submit loop.

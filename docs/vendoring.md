@@ -22,7 +22,7 @@ scripts/vendor.sh         --check / --apply
 **`vendor/patches/manifest.json` is the one place the patch set is
 enumerated** -- order, purpose, and which patches carry a `BINDERFORGE PATCH n`
 marker. Nothing else in the repository states how many patches there are;
-other places point here. `preflight`, `verify_layout.sh` and the tests all read
+other places point here. `preflight`, `tests/test_repo_invariants.py` and the tests all read
 it.
 
 ## What must survive any re-vendor
@@ -72,7 +72,7 @@ re-enabling compilation is worth testing again. See
    `sha256` fields. If a marked patch was added or removed, update
    `VENDOR_PATCH_MARKERS` in `preflight.py`; `tests/test_vendor.py` fails until
    the two agree.
-7. Run `bash verify_layout.sh`, the suite, and record the update in
+7. Run `python tests/test_repo_invariants.py`, the suite, and record the update in
    `CHANGELOG.md`.
 
 ## Changing the vendored file deliberately
