@@ -1017,6 +1017,28 @@ GPU node and are last.
   under the new key, so the first run per target realigns. The CHANGELOG
   leads with it and gives the one-variable escape hatch.
 
+**Executed, part 6e (accounting capture).**
+
+- `results/resources.json` at score time: per stage, elapsed, peak RSS vs
+  requested, and CPU efficiency. **`seff` not used** -- it is a site-installed
+  wrapper that is not everywhere, and its two numbers are a ratio of fields
+  `sacct` already returns.
+- **Fields are negotiated, not assumed.** `sacct` fails the whole query on one
+  unknown `--format` field and the set differs by version, so
+  `sacct --helpformat` is asked first and the request is the intersection.
+  Without that, one wrong name would have made this *silently* never work --
+  and silence is the failure mode of anything best-effort.
+- **Deduplicated the sacct range expander** (defect 25, listed under Phase 7):
+  `expand_job_id` in slurm_sched, now used by `states()`, `details()` and
+  accounting instead of two hand-rolled copies.
+- **Found while testing: `.extern` clobbered the real numbers.** A job's steps
+  are printed job, `.batch`, `.extern`, and the last reports near-zero usage
+  -- so taking the latest row reported every job as having used no CPU. Usage
+  fields now take the maximum across steps, as `MaxRSS` already did. This is
+  the same mistake `details()` made once before, in a different place.
+- Accounting is written **after** the scores and never instead of them, and a
+  test drives stage 7 with accounting raising to hold that.
+
 ### Phase 7 — CI and verification
 - `.github/workflows/ci.yml`, actions pinned by SHA, Dependabot: ruff, mypy,
   pytest on ubuntu/macos/windows, shellcheck, `lychee`, `mkdocs build`,

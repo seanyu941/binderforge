@@ -54,6 +54,35 @@ _ARRAY_RANGE_RE = re.compile(r"^(\d+)_\[(.+?)\]$")
 _ARRAY_TASK_RE = re.compile(r"^(\d+)_(\d+)$")
 
 
+def expand_job_id(core: str) -> list[tuple[str, int | None]]:
+    """One sacct JobID to the (base, array task) pairs it stands for.
+
+    sacct collapses an array's pending tasks into ``123_[3-31%8]``, prints a
+    running one as ``123_7``, and a plain job as ``123``. Three callers need
+    this -- states(), details() and accounting -- and two of them used to
+    carry their own copy of the expansion.
+    """
+    m = _ARRAY_RANGE_RE.match(core)
+    if m:
+        base, spec = m.groups()
+        out: list[tuple[str, int | None]] = []
+        for raw_part in spec.split(","):
+            part = raw_part.split("%")[0]        # 3-31%8 -> 3-31
+            if "-" in part:
+                lo, _, hi = part.partition("-")
+                try:
+                    out += [(base, i) for i in range(int(lo), int(hi) + 1)]
+                except ValueError:
+                    continue
+            elif part.isdigit():
+                out.append((base, int(part)))
+        return out
+    m2 = _ARRAY_TASK_RE.match(core)
+    if m2:
+        return [(m2.group(1), int(m2.group(2)))]
+    return [(core, None)]
+
+
 def parse_sacct(text: str) -> dict[str, State]:
     """Parse ``sacct --parsable2 --noheader --format=JobID,State``.
 
@@ -71,22 +100,8 @@ def parse_sacct(text: str) -> dict[str, State]:
         # "CANCELLED by 12345" -> "CANCELLED"
         state = STATE_MAP.get(raw_state.strip().split()[0] if raw_state.strip() else "",
                               State.UNKNOWN)
-        m = _ARRAY_RANGE_RE.match(job_id)
-        if m:
-            base, spec = m.groups()
-            for raw_part in spec.split(","):
-                part = raw_part.split("%")[0]  # 3-31%8 -> 3-31
-                if "-" in part:
-                    lo, _, hi = part.partition("-")
-                    try:
-                        for i in range(int(lo), int(hi) + 1):
-                            out[f"{base}_{i}"] = state
-                    except ValueError:
-                        continue
-                elif part.isdigit():
-                    out[f"{base}_{part}"] = state
-        else:
-            out[job_id] = state
+        for base, task in expand_job_id(job_id):
+            out[f"{base}_{task}" if task is not None else base] = state
     return out
 
 
@@ -283,28 +298,7 @@ class SlurmScheduler:
             step = "." in jid
             core = jid.split(".")[0]
 
-            expanded: list[tuple[str, object]] = []
-            m = _ARRAY_RANGE_RE.match(core)
-            if m:
-                base, spec = m.groups()
-                for raw_part in spec.split(","):
-                    part = raw_part.split("%")[0]
-                    if "-" in part:
-                        lo, _, hi = part.partition("-")
-                        try:
-                            expanded += [(base, i) for i in range(int(lo), int(hi) + 1)]
-                        except ValueError:
-                            continue
-                    elif part.isdigit():
-                        expanded.append((base, int(part)))
-            else:
-                m2 = _ARRAY_TASK_RE.match(core)
-                if m2:
-                    expanded.append((m2.group(1), int(m2.group(2))))
-                else:
-                    expanded.append((core, None))
-
-            for base, task in expanded:
+            for base, task in expand_job_id(core):
                 slot = tasks.setdefault(base, {}).setdefault(task, {})
                 info = meta.setdefault(base, {})
                 # The parent row carries the authoritative State; .batch and

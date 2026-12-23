@@ -189,6 +189,13 @@ default, a moved path, a new required step — not every commit.
   Recorded in the manifest (`provenance.msa_databases`, schema 3) and in a
   sidecar beside the cache; `doctor` warns if it cannot be derived.
 
+- **A finished run records what it cost.** Stage 7 writes
+  `results/resources.json`: per stage, elapsed time, peak memory against what
+  was requested, and CPU efficiency (the ratio `seff` reports, computed from
+  `sacct` rather than depending on a site wrapper). Best effort and written
+  after the scores -- a run whose results are good is never reported as failed
+  because accounting was unreachable, and the reason goes in the file.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
