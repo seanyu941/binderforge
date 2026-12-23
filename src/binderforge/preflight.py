@@ -590,6 +590,76 @@ def check_kubernetes(s: Settings, plan: Plan) -> list[Problem]:
     return out
 
 
+def installed_esm_commit(env_prefix: Path) -> str | None:
+    """Which esm commit a conda environment has, from pip's own record.
+
+    A VCS install writes direct_url.json beside the package metadata; that is
+    where `pip freeze` gets the "@ git+...@<sha>" it prints. Read rather than
+    executed: asking the design environment's interpreter would mean running
+    a second Python from a diagnostic.
+    """
+    import json as _json
+
+    for info in sorted(Path(env_prefix).glob("lib/python3.*/site-packages/esm-*.dist-info")):
+        direct = info / "direct_url.json"
+        if direct.is_file():
+            try:
+                data = _json.loads(direct.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                return None
+            return (data.get("vcs_info") or {}).get("commit_id")
+    return None
+
+
+def check_design_env_pin(s: Settings) -> list[Problem]:
+    """Warn when the design environment is not the one the repository pins.
+
+    esm decides torch, xformers and triton, so its commit decides the whole
+    environment. A cluster environment built from `esm@main` months ago can be
+    a different stack entirely from the one the repository describes -- and
+    nothing said so, because nothing compared them. This compares them.
+
+    A warning, not a blocker: an environment built from a different commit may
+    work perfectly well, and refusing to run over it would be wrong. What it
+    must not do is go unnoticed.
+    """
+    pinned = _pinned_esm_commit()
+    if pinned is None:
+        return []
+    for root in (Path.home() / ".conda" / "envs", Path.home() / "envs"):
+        prefix = root / s.design.conda_env
+        if not prefix.is_dir():
+            continue
+        found = installed_esm_commit(prefix)
+        if found is None or found == pinned:
+            return []
+        return [Problem(
+            f"the design environment {s.design.conda_env!r} has esm {found[:12]}, "
+            f"but this checkout pins {pinned[:12]}.",
+            "esm decides torch, xformers and triton, so the environment is a "
+            "different stack from the one described here. Rebuild it "
+            "(bash env/design_bouchet.sh, in a GPU job), or if that commit is "
+            "the one you mean to use, move the pin in env/design_bouchet.sh, "
+            "containers/images.lock.json and vendor/patches/manifest.json "
+            "together and re-derive the patch series.",
+            fatal=False,
+        )]
+    return []
+
+
+def _pinned_esm_commit() -> str | None:
+    import json as _json
+
+    for rel in ("vendor/patches/manifest.json",):
+        path = Path(__file__).resolve().parents[2] / rel
+        if path.is_file():
+            try:
+                return _json.loads(path.read_text(encoding="utf-8"))["upstream"]["commit"]
+            except (OSError, ValueError, KeyError):
+                return None
+    return None
+
+
 def check_msa_db_version(s: Settings) -> list[Problem]:
     """Say when the MSA cache is keyed on a label nobody derives.
 
@@ -795,6 +865,7 @@ def run(s: Settings, plan: Plan, scheduler=None,
             problems += check_design_engine()
         else:
             problems += check_design_env(s)
+            problems += check_design_env_pin(s)
     needs_af3 = any(plan.includes(x) for x in (Stage.MSA, Stage.APO, Stage.PREPARE,
                                                Stage.FOLD, Stage.SCORE))
     if needs_af3:

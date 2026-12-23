@@ -138,3 +138,80 @@ def test_a_run_records_what_its_cache_keyed_on(db, tmp_path, monkeypatch):
     monkeypatch.setenv("BINDERFORGE_PATHS_AF3_DB_DIR", str(db))
     m = _dry_run(tmp_path)
     assert m["provenance"]["msa_databases"]["value"] == dbf.fingerprint(db).value
+
+
+# ------------------------------------------- the design environment's pin --
+
+def _fake_env(root, commit: str | None):
+    """A conda prefix with pip's own record of a VCS install, as pip writes it."""
+    import json as _json
+    info = root / "lib" / "python3.12" / "site-packages" / "esm-3.4.0.dist-info"
+    info.mkdir(parents=True)
+    if commit is not None:
+        (info / "direct_url.json").write_text(_json.dumps({
+            "url": "https://github.com/Biohub/esm.git",
+            "vcs_info": {"vcs": "git", "commit_id": commit,
+                         "requested_revision": commit},
+        }), encoding="utf-8")
+    return root
+
+
+def test_the_installed_esm_commit_is_read_from_pips_own_record(tmp_path):
+    from binderforge.preflight import installed_esm_commit
+
+    assert installed_esm_commit(_fake_env(tmp_path / "e", "d0207ea3" + "0" * 32)) == \
+        "d0207ea3" + "0" * 32
+
+
+def test_no_record_reads_as_unknown_rather_than_wrong(tmp_path):
+    from binderforge.preflight import installed_esm_commit
+
+    assert installed_esm_commit(_fake_env(tmp_path / "e", None)) is None
+    assert installed_esm_commit(tmp_path / "absent") is None
+
+
+def test_doctor_notices_a_design_environment_built_from_another_commit(tmp_path, monkeypatch):
+    """The drift that prompted this: a cluster environment built from esm@main
+    months ago, against a repository that pins a specific commit. esm decides
+    torch, so the two are different stacks -- and nothing compared them."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    envs = tmp_path / ".conda" / "envs"
+    _fake_env(envs / "binderforge-design", "d" * 40)
+    monkeypatch.setattr(preflight.Path, "home", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(preflight, "_pinned_esm_commit", lambda: "9" * 40)
+    (p,) = preflight.check_design_env_pin(Settings.load())
+    assert not p.fatal
+    assert "dddddddddddd" in p.what and "999999999999" in p.what
+    assert "rebuild" in p.fix.lower()
+
+
+def test_doctor_is_silent_when_the_environment_matches(tmp_path, monkeypatch):
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    envs = tmp_path / ".conda" / "envs"
+    _fake_env(envs / "binderforge-design", "9" * 40)
+    monkeypatch.setattr(preflight.Path, "home", staticmethod(lambda: tmp_path))
+    monkeypatch.setattr(preflight, "_pinned_esm_commit", lambda: "9" * 40)
+    assert preflight.check_design_env_pin(Settings.load()) == []
+
+
+def test_the_recipe_and_the_image_pin_the_vendored_commit():
+    """Three files name it; if they disagree, the engine runs against a
+    library it was never diffed against."""
+    import json as _json
+    import re
+    from pathlib import Path as _P
+
+    root = _P(__file__).resolve().parents[1]
+    vendored = _json.loads((root / "vendor" / "patches" / "manifest.json")
+                           .read_text(encoding="utf-8"))["upstream"]["commit"]
+    lock = _json.loads((root / "containers" / "images.lock.json")
+                       .read_text(encoding="utf-8"))
+    assert lock["images"]["design"]["pins"]["ESM_COMMIT"] == vendored
+    recipe = (root / "env" / "design_bouchet.sh").read_text(encoding="utf-8")
+    m = re.search(r'ESM_COMMIT="\$\{ESM_COMMIT:-([0-9a-f]{40})\}"', recipe)
+    assert m and m.group(1) == vendored, "env/design_bouchet.sh pins another commit"
+    assert "esm.git@main" not in recipe, "the recipe still follows upstream main"
