@@ -3,7 +3,7 @@
 Regression tests for a bug that took out the entire pipeline on the first real
 run. `bf_mark` ended with::
 
-    { date -Is; [[ $# -gt 0 ]] && printf '%s\\n' "$*"; } > "$file"
+    { date -Iseconds; [[ $# -gt 0 ]] && printf '%s\\n' "$*"; } > "$file"
 
 With no reason argument the test is false, `&&` short-circuits, and the
 compound command returns 1. Under `set -euo pipefail` that killed the caller
@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import runs
 from binderforge.targets.resolver import Target
 
@@ -87,7 +87,7 @@ def _sh(run_dir, body: str, extra_path: str = ""):
     p.write_text(script)
     env = {"PATH": (extra_path + ":" if extra_path else "") + "/usr/bin:/bin",
            "PYTHONPATH": str(SRC)}
-    return subprocess.run(["bash", str(p), str(run_dir.path)],
+    return subprocess.run([BASH, str(p), str(run_dir.path)],
                           capture_output=True, text=True, env=env)
 
 

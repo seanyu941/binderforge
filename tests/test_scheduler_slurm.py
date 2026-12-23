@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell
+from _platform import BASH, requires_posix_shell
 from binderforge.errors import ExternalError
 from binderforge.schedulers.protocol import (
     Dependency,
@@ -83,7 +83,7 @@ def test_build_script_is_valid_bash(tmp_path):
     text = build_script(spec, account="pi_abc")
     p = tmp_path / "s.sbatch"
     p.write_text(text)
-    assert subprocess.run(["bash", "-n", str(p)]).returncode == 0
+    assert subprocess.run([BASH, "-n", str(p)]).returncode == 0
     assert "#SBATCH --partition=day" in text
     assert "#SBATCH --account=pi_abc" in text
     assert "%j" in text and "%A_%a" not in text
@@ -104,7 +104,7 @@ def test_build_script_quotes_arguments(tmp_path):
     text = build_script(spec)
     p = tmp_path / "s.sbatch"
     p.write_text(text.replace("exec ", "echo "))
-    out = subprocess.run(["bash", str(p)], capture_output=True, text=True)
+    out = subprocess.run([BASH, str(p)], capture_output=True, text=True)
     assert out.returncode == 0
     assert "/a path/with spaces" in out.stdout
     assert 'evil"; rm -rf /' in out.stdout
@@ -165,7 +165,7 @@ def test_submit_writes_script_when_dir_given(tmp_path):
     s.submit(JobSpec(name="bforge-msa", script=Path("/x/s.sbatch")))
     written = tmp_path / "bforge-msa.sbatch"
     assert written.exists()
-    assert subprocess.run(["bash", "-n", str(written)]).returncode == 0
+    assert subprocess.run([BASH, "-n", str(written)]).returncode == 0
     assert str(written) in r.calls[0][0]
 
 

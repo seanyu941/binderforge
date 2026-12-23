@@ -288,7 +288,7 @@ cmd_verify() {
     # has not changed since -- a job writing into runs/ afterwards would
     # otherwise be silently deleted.
     sha256sum "$src_list" | cut -d' ' -f1 > "$DEST/$RECEIPT_NAME"
-    date -Is >> "$DEST/$RECEIPT_NAME"
+    date -Iseconds >> "$DEST/$RECEIPT_NAME"
     echo
     note "Every source file is present in the destination at the same size."
     note "Receipt written to $DEST/$RECEIPT_NAME"

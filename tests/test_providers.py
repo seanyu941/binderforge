@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 
 pytestmark = pytest.mark.integration
 
@@ -44,7 +44,7 @@ def _run(tmp_path: Path, body: str,
     script.write_text(
         f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n'
         f'export MODLOG={sh_path(log)}\n{FAKE_MODULE}\n{body}\n', encoding="utf-8")
-    out = subprocess.run(["bash", str(script), str(run_dir)], capture_output=True, text=True)
+    out = subprocess.run([BASH, str(script), str(run_dir)], capture_output=True, text=True)
     return out, log.read_text(encoding="utf-8").splitlines()
 
 
@@ -67,7 +67,7 @@ def test_every_provider_defines_both_hooks(path):
 @requires_posix_shell
 @pytest.mark.parametrize("path", PROVIDERS, ids=lambda p: p.stem)
 def test_every_provider_is_valid_bash(path):
-    out = subprocess.run(["bash", "-n", sh_path(path)], capture_output=True, text=True)
+    out = subprocess.run([BASH, "-n", sh_path(path)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
 
 

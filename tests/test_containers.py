@@ -29,7 +29,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_paths, requires_posix_shell, sh_path
+from _platform import BASH, HAS_POSIX_SHELL, requires_posix_paths, requires_posix_shell, sh_path
 
 pytestmark = [pytest.mark.unit, requires_posix_shell]
 
@@ -72,7 +72,7 @@ def sandbox(tmp_path: Path) -> Path:
 
 def run_check(root: Path) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["bash", str(root / "scripts" / "containers.sh"), "--check"],
+        [BASH, str(root / "scripts" / "containers.sh"), "--check"],
         capture_output=True, text=True, timeout=120,
     )
 
@@ -112,7 +112,7 @@ def test_the_check_never_invokes_a_container_runtime(sandbox: Path, tmp_path: Pa
         stub.chmod(0o755)
     env = {**os.environ, "PATH": f"{poison}{os.pathsep}{os.environ['PATH']}"}
     done = subprocess.run(
-        ["bash", str(sandbox / "scripts" / "containers.sh"), "--check"],
+        [BASH, str(sandbox / "scripts" / "containers.sh"), "--check"],
         capture_output=True, text=True, timeout=120, env=env,
     )
     assert done.returncode == 0, done.stdout + done.stderr
@@ -135,7 +135,7 @@ def test_a_missing_python_is_reported_not_silent(sandbox: Path, tmp_path: Path):
         src = shutil.which(tool)
         assert src, f"{tool} not found"
         shutil.copy2(src, bin_dir / tool)
-    bash = shutil.which("bash")
+    bash = BASH if HAS_POSIX_SHELL else None
     assert bash
     done = subprocess.run(
         [bash, str(sandbox / "scripts" / "containers.sh"), "--check"],

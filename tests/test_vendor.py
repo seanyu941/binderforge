@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import preflight
 
 pytestmark = pytest.mark.integration
@@ -47,7 +47,7 @@ def _copy_tree(tmp_path: Path) -> Path:
 
 
 def _run(root: Path, *args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["bash", sh_path(root / "scripts" / "vendor.sh"), *args],
+    return subprocess.run([BASH, sh_path(root / "scripts" / "vendor.sh"), *args],
                           capture_output=True, text=True)
 
 

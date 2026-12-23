@@ -3,7 +3,7 @@ import subprocess
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import pipeline, runs
 from binderforge.design import scaffold
 from binderforge.errors import NotReadyError, UserError
@@ -92,7 +92,7 @@ def test_all_three_contracts_are_valid_bash(env, tmp_path):
     for name in ("run.env", "design.env", "screen.env"):
         p = r.run_dir / name
         assert p.exists(), name
-        out = subprocess.run(["bash", "-c", f"set -euo pipefail; source {sh_path(p)}"],
+        out = subprocess.run([BASH, "-c", f"set -euo pipefail; source {sh_path(p)}"],
                              capture_output=True, text=True)
         assert out.returncode == 0, f"{name}: {out.stderr}"
 

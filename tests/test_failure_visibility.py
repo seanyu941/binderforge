@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_paths, requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight, runs
 
 pytestmark = pytest.mark.integration
@@ -132,7 +132,7 @@ def test_bash_mark_and_python_read_agree(tmp_path):
         f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
         'bf_mark design failed "exit 78 on node42 (task 3). log: /x/y.err"\n'
     )
-    out = subprocess.run(["bash", str(script), str(rd.path)],
+    out = subprocess.run([BASH, str(script), str(rd.path)],
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert rd.stage_state("design") == "failed"
@@ -149,7 +149,7 @@ def test_bf_fail_records_prints_and_exits(tmp_path):
         'bf_trap design\n'
         'bf_fail design "design engine missing; see docs/porting.md"\n'
     )
-    out = subprocess.run(["bash", str(script), str(rd.path)],
+    out = subprocess.run([BASH, str(script), str(rd.path)],
                          capture_output=True, text=True)
     # 70 = EX_SOFTWARE: the stage's own program failed. Distinct from 69
     # (environment unavailable) and 78 (misconfigured), so `sacct ExitCode`
@@ -170,7 +170,7 @@ def test_trap_records_something_even_on_an_unexpected_crash(tmp_path):
         'bf_trap design\nbf_mark design running\n'
         'false\n'
     )
-    out = subprocess.run(["bash", str(script), str(rd.path)],
+    out = subprocess.run([BASH, str(script), str(rd.path)],
                          capture_output=True, text=True)
     assert out.returncode == 1
     reason = rd.failure_reason("design")
@@ -187,7 +187,7 @@ def test_explicit_reason_is_not_overwritten_by_the_trap(tmp_path):
         'bf_trap design\n'
         'bf_fail design "the specific thing that went wrong"\n'
     )
-    subprocess.run(["bash", str(script), str(rd.path)], capture_output=True, text=True)
+    subprocess.run([BASH, str(script), str(rd.path)], capture_output=True, text=True)
     reason = rd.failure_reason("design")
     assert "the specific thing" in reason
     assert "exit 78" not in reason, "the generic trap message must not clobber it"

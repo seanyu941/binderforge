@@ -16,6 +16,8 @@ from pathlib import Path
 
 import pytest
 
+from _platform import BASH
+
 SCRIPT = Path(__file__).resolve().parent.parent / "env" / "migrate_home_to_project.sh"
 
 pytestmark = [
@@ -29,7 +31,7 @@ pytestmark = [
 
 def run(home: Path, *args, expect_ok: bool = True):
     env = {**os.environ, "HOME": str(home), "PATH": os.environ.get("PATH", "")}
-    p = subprocess.run(["bash", str(SCRIPT), *args], capture_output=True,
+    p = subprocess.run([BASH, str(SCRIPT), *args], capture_output=True,
                        text=True, env=env)
     if expect_ok:
         assert p.returncode == 0, p.stdout + p.stderr
@@ -258,7 +260,7 @@ def test_script_is_standalone(tmp_path):
     file alone -- home being full is what stops you installing anything."""
     lone = tmp_path / "solo.sh"
     lone.write_text(SCRIPT.read_text())
-    p = subprocess.run(["bash", str(lone), "help"], capture_output=True, text=True,
+    p = subprocess.run([BASH, str(lone), "help"], capture_output=True, text=True,
                        env={"HOME": str(tmp_path), "PATH": os.environ["PATH"]})
     assert p.returncode == 0, p.stderr
     assert "status" in p.stdout and "finalize" in p.stdout

@@ -53,7 +53,9 @@ if [[ -z "${BF_TASK_ID:-}" && -n "${SLURM_ARRAY_TASK_ID:-}" ]]; then
     BF_TASK_COUNT="${SLURM_ARRAY_TASK_COUNT:-}"
 fi
 
-bf_log() { echo "[binderforge $(date -Is)] $*"; }
+# `-Iseconds`, not `-Is`: GNU date accepts both, BSD date (macOS) only the
+# long form, and every marker write goes through here.
+bf_log() { echo "[binderforge $(date -Iseconds)] $*"; }
 
 bf_load() {
     # Load one contract file. `set -u` is safe: write_env_file always emits a
@@ -88,7 +90,7 @@ bf_mark() {
 
     rm -f "$d/$stage.ok" "$d/$stage.failed" "$d/$stage.running"
     {
-        date -Is
+        date -Iseconds
         # An `if`, NOT `[[ ... ]] && printf`. With no reason the test is false,
         # the && short-circuits, and the compound command returns 1 -- which
         # under `set -e` silently kills the caller on its second line, with an
@@ -180,7 +182,7 @@ bf_interrupted() {
     case "$sig" in TERM) code=143 ;; INT) code=130 ;; HUP) code=129 ;; *) code=143 ;; esac
     mkdir -p "$RUN_DIR/status"
     printf '%s %s task=%s host=%s attempt=%s log=%s\n' \
-        "$(date -Is)" "SIG$sig" "${BF_TASK_ID:-none}" "$(hostname)" \
+        "$(date -Iseconds)" "SIG$sig" "${BF_TASK_ID:-none}" "$(hostname)" \
         "${SLURM_RESTART_COUNT:-0}" "$(bf_logfile)" \
         >> "$RUN_DIR/status/$stage.interrupted"
     echo "[binderforge] SIG$sig: stopping. Recorded as an interruption, not a" \

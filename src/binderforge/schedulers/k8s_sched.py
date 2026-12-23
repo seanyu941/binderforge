@@ -299,7 +299,7 @@ def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
             f'BF_LOG_BASE="${{BF_LOG_PREFIX}}${{BF_JOB_ID}}{task}"',
             'export BF_LOG_FILE="${BF_LOG_BASE}.err"',
             'echo "[binderforge] pod=$(hostname) job=${BF_JOB_ID} '
-            'task=${BF_TASK_ID:-none} started=$(date -Is)" >> "${BF_LOG_FILE}"',
+            'task=${BF_TASK_ID:-none} started=$(date -Iseconds)" >> "${BF_LOG_FILE}"',
             f'{cmd} >> "${{BF_LOG_BASE}}.out" 2>> "${{BF_LOG_FILE}}" &',
             *_FORWARD_AND_WAIT,
             'echo "[binderforge] exit ${rc}; last lines of ${BF_LOG_FILE}:" >&2',

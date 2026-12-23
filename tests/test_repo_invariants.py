@@ -142,9 +142,33 @@ def unparsable_python() -> list[str]:
     return out
 
 
+def working_bash() -> str | None:
+    """A bash that actually runs, or None.
+
+    Not just `shutil.which("bash")`: on Windows that can find
+    C:\\Windows\\System32\\bash.exe, the WSL launcher, which prints
+    "...has no installed distributions" and exits 1 whatever you ask it. This
+    probes before trusting it. tests/_platform.py has the same check, but it
+    imports pytest, and this module must also run before anything is
+    installed.
+    """
+    for name in ("bash", "sh"):
+        path = shutil.which(name)
+        if not path:
+            continue
+        try:
+            probe = subprocess.run([path, "-c", "printf ok"], capture_output=True,
+                                   text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.stdout.strip() == "ok":
+            return path
+    return None
+
+
 def unparsable_shell() -> list[str]:
     """Shell scripts must parse. Skipped where there is no bash to ask."""
-    bash = shutil.which("bash")
+    bash = working_bash()
     if bash is None:
         return []
     out = []
@@ -184,7 +208,7 @@ def torch_leaks() -> list[str]:
 
 
 def _delegate(script: str, what: str, fix: str) -> list[str]:
-    bash = shutil.which("bash")
+    bash = working_bash()
     if bash is None:
         return []
     done = subprocess.run([bash, str(REPO / script), "--check"],

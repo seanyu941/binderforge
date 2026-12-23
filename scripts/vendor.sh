@@ -23,7 +23,14 @@ command -v "$py" >/dev/null 2>&1 || py=python
 
 # One field per line: baseline path, target path, then each patch file in order.
 # tr strips the CR a Windows Python puts on every line it prints.
-mapfile -t fields < <("$py" - "$manifest" <<'PY' | tr -d '\r'
+#
+# A while-read loop rather than `mapfile`, which is bash 4 and macOS ships
+# 3.2 -- this script runs from tests/test_repo_invariants.py, so the whole
+# suite would have failed there on the first line it reached.
+fields=()
+while IFS= read -r line; do
+    fields+=("$line")
+done < <("$py" - "$manifest" <<'PY' | tr -d '\r'
 import json, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 print(m["baseline"]["path"]); print(m["target"]["path"])

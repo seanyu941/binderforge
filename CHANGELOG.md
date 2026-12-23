@@ -217,6 +217,13 @@ default, a moved path, a new required step — not every commit.
   with no deterministic implementation, rather than warning and carrying on.
   Recorded in the manifest (schema 4).
 
+- **CI runs the suite on Windows as well as Linux**, with a separate fast job
+  for lint, `uv lock --check`, shellcheck, an offline link check, and a gate
+  that fails if mypy's error count rises above 17. macOS runs weekly in its
+  own workflow rather than per PR: its runners are often unavailable here.
+- `verify_layout.sh` is gone; `python tests/test_repo_invariants.py` replaces
+  it and runs on every platform, with or without pytest.
+
 ### Changed
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
@@ -274,6 +281,21 @@ default, a moved path, a new required step — not every commit.
   which is what the rule exists to prevent.
 
 ### Fixed
+
+- **`LocalScheduler` could not run a stage on Windows.** It invoked
+  `["bash", script]`, and `CreateProcess` searches `System32` before `PATH` --
+  where `bash.exe` is the WSL launcher, which prints "...has no installed
+  distributions" and exits 1 whatever you ask it. It now probes for a shell
+  that actually runs. Found by the first Windows CI run, as 110 failures.
+- **`date -Is` is GNU only**, so every marker write and log line failed on
+  macOS. `-Iseconds`, which both accept, in thirteen places.
+- **`scripts/kind-acceptance.sh` would not parse under bash 3.2**: one
+  apostrophe in a comment inside `$(cat <<SH ...)`, which bash 3.2 sees
+  through quotes, making the whole file "unexpected EOF".
+- **`lychee.toml` had never parsed.** `include_fragments` takes a string in
+  lychee 0.24, not a boolean, and the error names no key. The config had been
+  committed since Phase 2 and never run. It also skipped hidden directories,
+  so 13 of 35 Markdown files -- including the PR template -- went unchecked.
 
 - **Determinism was asserted, not enforced.** Four files set
   `CUBLAS_WORKSPACE_CONFIG=:4096:8` and nothing ever called

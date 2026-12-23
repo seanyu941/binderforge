@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_paths, requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_paths, requires_posix_shell, sh_path
 from binderforge import preflight
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.schedulers.protocol import JobSpec, State
@@ -48,7 +48,7 @@ def test_non_executable_script_still_runs(tmp_path, posix_modebits):
 
     wrapper = tmp_path / "wrapper.sh"
     wrapper.write_text(build_script(JobSpec(name="j", script=script, args=["hello"])))
-    out = subprocess.run(["bash", str(wrapper)], capture_output=True, text=True)
+    out = subprocess.run([BASH, str(wrapper)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "ran with arg=hello" in out.stdout
 
@@ -70,7 +70,7 @@ def test_quoting_survives_the_bash_indirection(tmp_path):
     evil = 'a b"; rm -rf / #'
     wrapper = tmp_path / "w.sh"
     wrapper.write_text(build_script(JobSpec(name="j", script=script, args=[evil])))
-    out = subprocess.run(["bash", str(wrapper)], capture_output=True, text=True)
+    out = subprocess.run([BASH, str(wrapper)], capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     # The wrapper prints a banner first; the argument is what follows it.
     assert out.stdout.endswith(evil), out.stdout
@@ -139,13 +139,13 @@ def test_shipped_scripts_are_executable_in_the_repo(posix_modebits):
 @requires_posix_shell
 def test_every_shipped_script_parses_as_bash():
     for p in [*sorted(JOBS.glob("[0-9][0-9]_*.sh")), JOBS / "_common.sh"]:
-        assert subprocess.run(["bash", "-n", str(p)]).returncode == 0, p
+        assert subprocess.run([BASH, "-n", str(p)]).returncode == 0, p
 
 
 @requires_posix_shell
 def test_shipped_scripts_reject_a_missing_run_dir():
     """_common.sh must fail cleanly rather than acting on an empty path."""
-    out = subprocess.run(["bash", str(JOBS / "04_triage.sh")],
+    out = subprocess.run([BASH, str(JOBS / "04_triage.sh")],
                          capture_output=True, text=True)
     assert out.returncode == 64
     assert "usage" in out.stderr.lower()
@@ -209,7 +209,7 @@ def _harness(tmp_path, body: str, env: dict | None = None):
     script.write_text(
         f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n{body}\n'
     )
-    return subprocess.run(["bash", str(script), str(run_dir)],
+    return subprocess.run([BASH, str(script), str(run_dir)],
                           capture_output=True, text=True)
 
 
@@ -241,7 +241,7 @@ def test_bf_core_python_ignores_a_shadowing_python_on_path(tmp_path, symlinks):
         f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n'
         'bf_core_python\nbf_py -c "print(\'imported fine\')"\n'
     )
-    out = subprocess.run(["bash", str(script), str(run_dir)],
+    out = subprocess.run([BASH, str(script), str(run_dir)],
                          capture_output=True, text=True,
                          env={**os.environ, "PYTHONPATH": str(JOBS.parent / "src")})
     assert out.returncode == 0, out.stderr
@@ -355,7 +355,7 @@ def test_core_python_replaces_rather_than_extends_pythonpath(tmp_path):
         f'source {sh_path(JOBS / "_common.sh")} "$1"\nbf_load test.env\n'
         'bf_core_python\necho "FINAL=$PYTHONPATH"\n'
     )
-    out = subprocess.run(["bash", str(script), str(run_dir)],
+    out = subprocess.run([BASH, str(script), str(run_dir)],
                          capture_output=True, text=True)
     assert out.returncode == 0, out.stderr
     assert "/apps/" not in out.stdout.split("FINAL=")[1], \
