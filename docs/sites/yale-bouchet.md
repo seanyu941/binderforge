@@ -662,7 +662,7 @@ Measured 2026-12-22 on a login node.
 | databases | `DB_DIR=/apps/data/alphafold-3`, exported by the module |
 | contents | eight FASTA/`.fa` files (~420 GB) plus `mmcif_files/` holding **195,859** entries |
 | the module also sets | `XLA_FLAGS=--xla_gpu_enable_triton_gemm=false`, `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `XLA_CLIENT_MEM_FRACTION=3.2` |
-| CPUs per GPU | `gpu_h200` allows at most **6 CPUs per GPU**. A submit plugin enforces it, so no `scontrol show partition` field reports it -- `sbatch` rejecting the job is the only signal. Recorded as `[cluster].max_cpus_per_gpu` and checked before the first submit. The `gpu` partition's limit has not been measured. |
+| CPUs per GPU | `gpu_h200` allows at most **6 CPUs per GPU**. A submit plugin enforces it, so no `scontrol show partition` field reports it -- `sbatch` rejecting the job is the only signal. Recorded as `[cluster].max_cpus_per_gpu` and checked before the first submit. The `gpu` partition has no such cap at this size: the fold stage ran there with 8 CPUs and 1 GPU on 2026-12-23. |
 | GPU partitions | `gpu_h200` (9 nodes, 8 H200 each), `gpu` (l40s/a5000/a40/rtx_5000_ada), `gpu_h100`, `gpu_b200`, `gpu_rtx6000`, `gpu_devel`, `scavenge_gpu` — every partition the profile names exists |
 | storage | `~/project` is a symlink to project space on a **different fileset** (device 53 vs 57), so `doctor`'s device-number test is right here |
 | conda | `module load miniconda` gives conda 26.9.4 on Python 3.14; `Miniforge3/24.11.3-0` gives Python 3.12 |
