@@ -300,6 +300,26 @@ default, a moved path, a new required step — not every commit.
 
 ### Fixed
 
+- **A successful run was reported `FAILED` whenever triage filtered anything.**
+  The fold array's size is fixed when the job is submitted -- `min(screen_top,
+  n_designs)` -- which is before triage has run, so it is only ever an upper
+  bound. Triage keeps however many designs pass its filters, usually fewer, and
+  the surplus tasks were dying on an index past the end of the joblist. Because
+  failure markers are sticky, one such task marked the whole stage failed. A
+  Bouchet pilot folded and scored all three of its candidates and reported
+  "fold FAILED, 1 of 4 tasks failed". A task with no candidate now logs that it
+  has nothing to fold and exits 0, without calling AF3. An absent or empty
+  joblist still fails.
+- **Three wrong fix-hints in `binderforge doctor`.** The home-fileset blocker
+  named the run root under all three findings, and offered the run-root example
+  path as the value for `BINDERFORGE_PATHS_AF3_MODEL_DIR` -- following it would
+  have pointed the AF3 weights at the run root. The checkout/data overlap
+  blocker told you to keep `BINDERFORGE_PATHS_ROOT` at a path the fileset
+  blocker had just said must move.
+- **The design stage could not be submitted to `gpu_h200` at all.** That
+  partition allows 6 CPUs per GPU and the stage asked for 8, so `sbatch`
+  rejected it. Bouchet's profile now sets 6 and records the limit as
+  `cluster.max_cpus_per_gpu`, which is checked before the first submit.
 - **`LocalScheduler` could not run a stage on Windows.** It invoked
   `["bash", script]`, and `CreateProcess` searches `System32` before `PATH` --
   where `bash.exe` is the WSL launcher, which prints "...has no installed

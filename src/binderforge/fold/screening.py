@@ -91,15 +91,34 @@ def materialize(run_dir: Path, *, seeds: list[int] | None = None) -> list[Path]:
     return paths
 
 
-def job_path(run_dir: Path, index: int) -> Path:
-    """Line N of the joblist is array task N. Explicit, not glob-ordered."""
+def job_path(run_dir: Path, index: int) -> Path | None:
+    """Line N of the joblist is array task N. Explicit, not glob-ordered.
+
+    ``None`` means *this task has no candidate*, which is normal rather than an
+    error. The fold array's size is fixed when the job is submitted, before
+    triage has run, so it can only be an upper bound: ``min(screen_top,
+    n_designs)``. Triage then keeps however many designs pass its filters,
+    which is usually fewer. The surplus tasks are always the last ones, since
+    the joblist is read by position, so an index at or past the end means the
+    array was sized for candidates that triage did not keep.
+
+    Treating that as a failure marked a whole run FAILED when every real
+    candidate had folded and scored.
+
+    An absent or empty joblist is still an error: that means triage kept
+    nothing, or stage 5 never ran, and neither should reach this point.
+    """
     joblist = Path(run_dir) / "screen" / "joblist.txt"
     if not joblist.exists():
         raise StateError(f"no joblist at {joblist}; stage 5 has not run.")
     lines = [ln for ln in joblist.read_text().splitlines() if ln.strip()]
-    if not 0 <= index < len(lines):
+    if not lines:
         raise StateError(
-            f"array index {index} outside 0..{len(lines) - 1}. The fold array was "
-            "sized from a different ledger than the one on disk."
+            f"the joblist at {joblist} is empty; triage kept no candidates, so "
+            "there is nothing to fold."
         )
+    if index < 0:
+        raise StateError(f"array index {index} is negative.")
+    if index >= len(lines):
+        return None
     return Path(lines[index])

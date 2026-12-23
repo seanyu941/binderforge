@@ -123,3 +123,104 @@ def test_a_cached_alignment_skips_af3_entirely(pilot, tmp_path):
     out = run_stage(rd2, "01_msa.sh")
     assert "cache hit" in out.stdout
     assert rd2.all_states()["msa"] == "ok"
+
+
+# --------------------------------------------------- the array is an upper bound
+# A real Bouchet pilot reported "fold FAILED, 1 of 4 tasks failed" on a run
+# whose three candidates had all folded and scored. The fold array's size is
+# fixed when the job is submitted -- min(screen_top, n_designs) -- which is
+# before triage has run, so it can only be an upper bound. Triage kept 3 of the
+# 4 it was sized for, and task 3 died on an index past the end of the joblist.
+# Surplus tasks are always the last ones, and they have no work by design.
+
+
+@requires_posix_shell
+def test_a_task_past_the_last_candidate_is_not_a_failure(pilot):
+    """Two candidates, an array sized for three: task 2 must exit clean."""
+    run_stage(pilot, "01_msa.sh")
+    run_stage(pilot, "05_prepare_screen.sh")
+    run_stage(pilot, "06_fold_array.sh", BF_TASK_ID="0", BF_TASK_COUNT="3")
+    run_stage(pilot, "06_fold_array.sh", BF_TASK_ID="1", BF_TASK_COUNT="3")
+
+    # run_stage asserts returncode 0, which is the whole point of this test.
+    out = run_stage(pilot, "06_fold_array.sh", BF_TASK_ID="2", BF_TASK_COUNT="3")
+    assert "nothing to fold" in out.stdout + out.stderr, \
+        "the log must say why the task did no work"
+
+    assert pilot.all_states()["fold"] == "ok", \
+        "the last task marks the stage ok even when it has no candidate"
+
+    run_stage(pilot, "07_score.sh")
+    scores = pd.read_csv(pilot.results_dir / "scores.csv")
+    assert set(scores.candidate_id) == set(CANDIDATES), \
+        "the surplus task must not add or drop a row"
+
+
+@requires_posix_shell
+def test_a_surplus_task_does_not_call_af3(pilot):
+    """It has nothing to fold, so it must not spend a GPU slot finding out."""
+    run_stage(pilot, "01_msa.sh")
+    run_stage(pilot, "05_prepare_screen.sh")
+
+    rd = pilot
+    env = {"BINDERFORGE_FOLD_AF3_EXEC": "false"}  # any AF3 call fails the stage
+    out = subprocess.run(
+        [BASH, sh_path(JOBS / "06_fold_array.sh"), str(rd.path)],
+        capture_output=True, text=True,
+        env={**os.environ, "BF_SCHEDULER": "local", "BF_JOB_ID": "pilot",
+             "BF_TASK_ID": "2", "BF_TASK_COUNT": "3", **env})
+    assert out.returncode == 0, f"{out.stdout}\n{out.stderr}"
+
+
+# The unit-level contract behind the two tests above. These need no shell, so
+# they run on Windows too, where the job scripts are skipped.
+
+
+def _joblist(tmp_path, n: int):
+    d = tmp_path / "screen"
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "joblist.txt").write_text(
+        "".join(f"{tmp_path / f'j{i}.json'}\n" for i in range(n)), encoding="utf-8")
+    return tmp_path
+
+
+def test_an_index_past_the_joblist_is_none_not_an_error(tmp_path):
+    from binderforge.fold import screening
+
+    root = _joblist(tmp_path, 2)
+    assert screening.job_path(root, 1) is not None
+    assert screening.job_path(root, 2) is None, "surplus task, sized before triage"
+    assert screening.job_path(root, 99) is None
+
+
+def test_a_missing_or_empty_joblist_is_still_an_error(tmp_path):
+    from binderforge.errors import StateError
+    from binderforge.fold import screening
+
+    with pytest.raises(StateError, match="stage 5 has not run"):
+        screening.job_path(tmp_path, 0)
+
+    root = _joblist(tmp_path, 0)
+    with pytest.raises(StateError, match="nothing to fold"):
+        screening.job_path(root, 0)
+
+
+def test_a_negative_index_is_an_error(tmp_path):
+    """Without this, -1 would silently fold the *last* candidate."""
+    from binderforge.errors import StateError
+    from binderforge.fold import screening
+
+    with pytest.raises(StateError, match="negative"):
+        screening.job_path(_joblist(tmp_path, 2), -1)
+
+
+def test_the_cli_prints_nothing_for_a_surplus_task(tmp_path, capsys):
+    """The job script reads empty stdout as "no candidate"."""
+    from binderforge.fold import screen_cli
+
+    root = _joblist(tmp_path, 2)
+    assert screen_cli.main(["path", "--run-dir", str(root), "--index", "2"]) == 0
+    assert capsys.readouterr().out == ""
+
+    assert screen_cli.main(["path", "--run-dir", str(root), "--index", "0"]) == 0
+    assert capsys.readouterr().out.strip().endswith("j0.json")

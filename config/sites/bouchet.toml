@@ -44,8 +44,9 @@ provider = "lmod"        # software arrives as environment modules
 # Measured 2026-12-23, by sbatch rejecting a design job: "Jobs in the gpu_h200
 # partition may request at most 6 CPUs per GPU." A submit plugin enforces this,
 # so no scontrol field reports it -- hence it is recorded here. The `gpu`
-# partition's limit is unmeasured and so left out, which means unlimited; add
-# it here once a job establishes what it is.
+# partition is deliberately absent, which means unlimited: the fold stage ran
+# there with 8 CPUs and 1 GPU on 2026-12-23, so it has no cap at the sizes this
+# pipeline asks for.
 max_cpus_per_gpu = "gpu_h200:6"
 # scheduler is left at "auto": it finds sbatch on any Bouchet node, and a
 # laptop with this default profile still runs locally.
