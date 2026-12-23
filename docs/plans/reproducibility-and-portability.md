@@ -1039,6 +1039,33 @@ GPU node and are last.
 - Accounting is written **after** the scores and never instead of them, and a
   test drives stage 7 with accounting raising to hold that.
 
+**Corrected, Phase 5a.3 and Phase 6, after inspecting the cluster's own design
+environment.** It held torch 2.11/CUDA 13, esm at a different commit, and
+neither flash-attn nor transformer-engine -- against a repository describing
+torch 2.8/cu128 with both. Neither side was negligent:
+
+- `env/design_bouchet.sh` says in its own comments that esm is the constraint
+  owner and "Nothing below pins a torch version. Upstream moves; we follow",
+  and it **deliberately** skips flash-attn on a cu13 torch because the
+  published wheels are cu12 and a mismatch crashes inside a GPU job. The
+  environment is exactly what that recipe produces. It did not drift from the
+  recipe; the recipe follows upstream, so a rebuild reproduces the drift.
+- `containers/design.Dockerfile`, written in 5a.3, pinned torch 2.8.0
+  independently and installed esm **last** -- the precise ordering the shell
+  recipe warns against, in a comment that predicts the observed outcome. That
+  image would have been internally inconsistent.
+
+Fixed by making the repository self-consistent and pinning the one input that
+determines the rest: the esm commit, the same one the engine was vendored
+from. torch is now *derived* in both the recipe and the image, flash-attn is
+matched or skipped by the same rule in both, and `doctor` warns when the
+installed environment's esm commit is not the pinned one -- the comparison
+nobody was making, which is why this went unnoticed.
+
+**The lesson for the plan's Phase 6 bullet** ("capture a known-good design env
+to env/locks/"): capturing the environment as it stands would have frozen the
+drift. The lock has to come from a rebuild against the pinned commit, which
+needs a GPU node and is still outstanding.
 **Executed, part 6f (the deterministic tier).**
 
 - **Defect 7 was understated.** It said "`CUBLAS_WORKSPACE_CONFIG` in three

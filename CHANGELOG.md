@@ -196,6 +196,20 @@ default, a moved path, a new required step — not every commit.
   after the scores -- a run whose results are good is never reported as failed
   because accounting was unreachable, and the reason goes in the file.
 
+- **`env/design_bouchet.sh` pins the esm commit** instead of following
+  `main`. esm decides torch, xformers and triton, so an unpinned esm made
+  every rebuild a different environment -- which is how a cluster came to have
+  torch 2.11/CUDA 13 and no flash-attn while this repository described torch
+  2.8/CUDA 12.8 with it. Both were "correct", three months apart.
+- **`containers/design.Dockerfile` now follows that recipe instead of
+  contradicting it**: esm first (it is the constraint owner), torch read back
+  rather than pinned separately, and flash-attn matched to it or skipped on a
+  cu13 torch -- the rule the shell recipe already had. Pinning torch and
+  installing esm afterwards, which the first version did, is what leaves
+  flash-attn compiled for one torch sitting on another.
+- **`doctor` reports a design environment built from a different esm commit.**
+  A warning, not a blocker: such an environment may work fine, but it should
+  not go unnoticed, which until now it did.
 - **`binderforge run --deterministic`** seeds Python, NumPy and torch and
   demands deterministic kernels, so the same design task twice on one machine
   gives the same bytes. Off by default: deterministic kernels are slower and

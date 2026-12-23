@@ -162,8 +162,18 @@ fi
 # which fails at import rather than at install time.
 #
 # So: conda tools -> esm (decides torch) -> anything built against torch.
-# Nothing below pins a torch version. Upstream moves; we follow.
+#
+# Nothing below pins a torch version, because esm does. What IS pinned is esm
+# itself: `@main` made every rebuild a different environment, which is how a
+# cluster ended up with torch 2.11/cu13 while the repository described 2.8/cu12
+# -- both were "correct", three months apart. The commit is the one the design
+# engine was vendored from (vendor/patches/manifest.json), so the library and
+# the vendored copy of its design script are the same vintage.
+#
+# To move it: change ESM_COMMIT here AND the upstream commit in the vendor
+# manifest together, re-derive the patch series, and say why in the commit.
 # ---------------------------------------------------------------------------
+ESM_COMMIT="${ESM_COMMIT:-917af90b624535eed1e072d343c717e3ec11fef4}"
 
 echo "==> conda tooling (no CUDA toolkit: the pip wheels bring their own runtime)"
 conda_u install -y -c conda-forge -c bioconda \
@@ -175,8 +185,8 @@ conda_u install -y -c conda-forge -c bioconda \
 #   ImportError: version `GLIBCXX_3.4.31' not found (required by pyarrow/lib...so)
 conda_u install -y -c conda-forge pyarrow
 
-echo "==> esm (this decides the torch version for everything below)"
-pip install abnumber biopython "esm@git+https://github.com/Biohub/esm.git@main"
+echo "==> esm @ ${ESM_COMMIT:0:12} (this decides the torch version for everything below)"
+pip install abnumber biopython "esm@git+https://github.com/Biohub/esm.git@${ESM_COMMIT}"
 
 # Read back what esm actually chose.
 read -r TORCH_VER TORCH_MM TORCH_CUDA TORCH_ABI PY_TAG < <(python - <<'PYTAG'

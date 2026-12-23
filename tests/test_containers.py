@@ -204,7 +204,7 @@ def test_a_digest_that_disagrees_with_the_lock_fails_the_check(sandbox: Path, lo
 
 def test_a_version_bumped_only_in_the_dockerfile_fails_the_check(sandbox: Path):
     edit(sandbox / "containers" / "design.Dockerfile",
-         "ARG TORCH_VERSION=2.8.0", "ARG TORCH_VERSION=2.9.0")
+         "ARG HMMER_VERSION=3.4", "ARG HMMER_VERSION=3.5")
     done = run_check(sandbox)
     assert done.returncode != 0
     assert "PIN DRIFT" in done.stdout
@@ -226,6 +226,19 @@ def test_a_pin_dropped_from_the_dockerfile_fails_the_check(sandbox: Path):
 
 
 # ------------------------------------------------- the vendored engine ----
+
+def test_torch_is_not_pinned_separately_from_esm(lock: dict):
+    """esm pins torch, xformers and triton. Pinning torch here as well, and
+    installing esm afterwards, leaves flash-attn built for one torch sitting
+    on another -- which fails inside a GPU job, not at build time. The shell
+    recipe learned that; an earlier version of the Dockerfile had not."""
+    text = (REPO / "containers" / "design.Dockerfile").read_text(encoding="utf-8")
+    assert "ARG TORCH_VERSION" not in text
+    assert "torch_is_derived" in lock["images"]["design"]
+    esm_at = text.index('pip install "esm@git+')
+    for later in ("flash_attn-", "transformer-engine"):
+        assert text.index(later) > esm_at, f"{later} is installed before esm decides torch"
+
 
 def test_the_design_image_installs_the_commit_the_engine_was_vendored_from(lock: dict):
     """One environment, not two.
