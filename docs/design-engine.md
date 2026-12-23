@@ -68,38 +68,45 @@ matmul. Called bare, `addmm` gets a bf16 activation and an fp32 weight and
 raises, in `confidence_head` → `folding_trunk` → `pair_transition` →
 `_addmm_residual`. The main trunk runs fine; only this fallback path trips.
 
-**Why that path is live at all:** `_load_hf_model` picks `BACKEND_FUSED` only
-if `TRITON_KERNELS_AVAILABLE`, else `BACKEND_CUEQ` if `CUE_AVAILABLE`, else
-`None`. `TRITON_KERNELS_AVAILABLE` refers to the separate `triton_kernels`
-package — *not* the `triton==3.4.0` the environment pins — and
-`cuequivariance` is not installed either. So you are on `kernel_backend=None`,
-the pure-PyTorch fallback where `_addmm_residual` lives.
+**Why that path is live at all:** `_load_hf_model` picks `BACKEND_FUSED` if
+`TRITON_KERNELS_AVAILABLE`, else `None` — the pure-PyTorch fallback where
+`_addmm_residual` lives.
 
-`engine.py` prints both flags at load time so this is visible rather than
-silent.
+In esm 3.5.1 those kernels ship **inside the package**, as
+`esm.models.esmfold2.kernels`, and `triton>=3.6` is a hard dependency on Linux
+x86_64. Their import block is guarded:
 
-**This has likely changed.** Recent `esm` revisions pull `cuequivariance-torch`
-and `cuequivariance-ops-torch-cu13` in as hard dependencies, so a fresh
-environment build now installs them — which should make `CUE_AVAILABLE` True
-and route the model through the fused kernels instead of the pure-PyTorch
-fallback where `_addmm_residual` lives.
+```python
+if not torch.cuda.is_available():
+    raise ImportError("no CUDA device; skipping the Triton kernels")
+```
 
-If so, two things follow, and both are worth checking rather than assuming:
+So the flag is **False on a login node by design** and should be **True inside
+a GPU job**. False in a GPU job means the kernels failed to import for some
+other reason, and the rest of the log is worth reading.
 
-* Patch 3 becomes belt-and-braces rather than load-bearing. Keep it: it is
-  correct either way, costs nothing, and the fallback is still reachable if a
-  future environment lacks the kernels.
-* **`compile_model=True` is worth retesting.** Patch 2 disabled compilation to
-  work around a bug on a path you may no longer be taking, at a cost of
-  1.67 → 2.5 s per step. Try one task with
-  `BINDERFORGE_DESIGN_COMPILE_MODEL=1` and compare.
+This replaced an earlier arrangement where `TRITON_KERNELS_AVAILABLE` referred
+to a separate `triton_kernels` package and a `BACKEND_CUEQ` cuequivariance
+backend was tried next. **esm 3.5.1 has no cuequivariance dependency and the
+design script no longer selects that backend**, so `CUE_AVAILABLE` and
+`BACKEND_CUEQ` are gone. `engine.py` still reports `CUE_AVAILABLE` when the
+module defines it, which only an environment built against esm 3.4 or earlier
+will.
+
+Two consequences, both worth measuring rather than assuming:
+
+* **Patch 3 stays load-bearing.** The fallback is reachable whenever the
+  kernels do not import, which includes every CPU-only invocation.
+* **`compile_model=True` is worth retesting** on a GPU node, where the fused
+  path is now the expected one. Patch 2 disabled compilation to work around a
+  bug on the fallback path, at a cost of 1.67 → 2.5 s per step. Try one task
+  with `BINDERFORGE_DESIGN_COMPILE_MODEL=1` and compare.
 
 Check the first lines of any design log:
 
 ```
 [engine] torch=2.11.0+cu130
-[engine] TRITON_KERNELS_AVAILABLE=False
-[engine] CUE_AVAILABLE=True
+[engine] TRITON_KERNELS_AVAILABLE=True
 [engine] flash_attn=unavailable (...)
 ```
 

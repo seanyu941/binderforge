@@ -91,14 +91,17 @@ class DesignEngine:
         Worth seeing every run, because it is otherwise a silent choice with
         large consequences:
 
-        * If ``triton_kernels`` and ``cuequivariance`` are both absent, the
-          model falls back to pure PyTorch -- the path where the autocast
-          dtype bug lives (BINDERFORGE PATCH 3 in esmfold2.py).
-        * If ``CUE_AVAILABLE`` is True, the fused cuequivariance kernels are
-          used instead. Recent versions of ``esm`` pull cuequivariance in as a
-          hard dependency, so this now flips to True on a fresh install --
-          which means the fallback path may no longer be taken, and
-          ``compile_model=True`` is worth retesting.
+        * ``TRITON_KERNELS_AVAILABLE`` False means the pure-PyTorch
+          fallback -- the path where the autocast dtype bug lives (BINDERFORGE
+          PATCH 3 in esmfold2.py). In esm 3.5.1 those kernels ship inside the
+          package and their import is guarded by ``torch.cuda.is_available()``,
+          so this is False on a login node BY DESIGN and should be True in a
+          GPU job. False in a GPU job means the kernels failed to import, which
+          is worth reading the rest of the log for.
+        * The cuequivariance backend is gone: esm 3.5.1 dropped the dependency
+          and the design script no longer selects it. Older environments may
+          still have ``CUE_AVAILABLE``, which is why the flags are reported by
+          whatever the module actually defines rather than a fixed list.
         * A flash-attn or transformer-engine built against a different torch
           imports cleanly on the login node and dies here. Reporting the torch
           version next to the backend makes that diagnosable from one log line.

@@ -51,8 +51,8 @@ is that wrapper, and it is the one that must never be lost.
 
 Compilation interacts with the same path: it is off by default, and
 `_report_backend()` prints the resolved backend and torch ABI every run so the
-choice is visible rather than silent. If `CUE_AVAILABLE` is true the fused
-cuequivariance kernels run instead, the fallback path is not taken, and
+choice is visible rather than silent. If `TRITON_KERNELS_AVAILABLE` is true,
+esm's own fused kernels run instead, the fallback path is not taken, and
 re-enabling compilation is worth testing again. See
 [docs/design-engine.md](design-engine.md) for the full account.
 

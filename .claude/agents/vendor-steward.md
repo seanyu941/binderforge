@@ -52,9 +52,12 @@ When asked to take an upstream update:
    `critic_results` row keys (`batch_idx`, `complex`, `logits`) and on
    `sequences` being pipe-delimited. An upstream change to either is silent
    until a run produces empty critics.
-5. Check whether `CUE_AVAILABLE` has flipped. Recent `esm` pulls
-   cuequivariance in as a hard dependency, which changes which kernel path runs
-   and makes `compile_model=True` worth retesting.
+5. Check which kernel backend the new `esm` selects. In 3.5.1 the Triton
+   kernels ship inside the package and their import needs a live CUDA device,
+   so `TRITON_KERNELS_AVAILABLE` is False on a login node and True in a GPU
+   job; the cuequivariance backend was removed outright. A change here decides
+   whether patch 3 is load-bearing and whether `compile_model=True` is worth
+   retesting.
 6. Update `docs/design-engine.md` and `NOTICE`.
 
 ## Reporting

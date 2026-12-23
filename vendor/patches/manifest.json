@@ -2,19 +2,19 @@
   "schema_version": 1,
   "upstream": {
     "repository": "https://github.com/Biohub/esm",
-    "commit": "917af90b624535eed1e072d343c717e3ec11fef4",
-    "commit_date": "2026-07-23T20:49:12-04:00",
+    "commit": "0e49787c701f63416d39b0007a2ee4269e740620",
+    "commit_date": "2026-12-04T21:43:50Z",
     "path": "cookbook/tutorials/binder_design.py",
     "licence": "MIT, Copyright 2026 Chan Zuckerberg Biohub, Inc. (vendor/esmfold2/LICENSE.md)",
     "paper": "https://www.biorxiv.org/content/10.64898/2026.06.03.729735"
   },
   "baseline": {
     "path": "vendor/esmfold2/binder_design.py",
-    "sha256": "80d0649ded6c6595b7d2f171a4a813c4873af83d11e8ed00be762d414ed203f3"
+    "sha256": "382c5a6b4e91b5f1bde22c5b0047bb231b62e2f89acfbf4f231645b7a2a1bdc4"
   },
   "target": {
     "path": "src/binderforge/design/esmfold2.py",
-    "sha256": "679d5c26d8fae8ce75e8f35017e5a0018b1e713ff1b065dc25a33d35ae41604a"
+    "sha256": "3cf9ad8cb19871e2dcf464a1ac0d14bf1d117b0f502c61449ab8bc82bcc0c57e"
   },
   "apply": "In list order, with `git apply -p1`, starting from the baseline. scripts/vendor.sh does this.",
   "patches": [
@@ -59,7 +59,7 @@
       "file": "0005-replace-module-header.patch",
       "kind": "removal",
       "marker": null,
-      "hunks": 2,
+      "hunks": 1,
       "summary": "Removes the PEP 723 script header and replaces the module docstring with the attribution, licence notice and a pointer to this manifest.",
       "why": "binderforge owns dependency resolution; the MIT notice must accompany the copy, and the upstream file carries none of its own."
     },
@@ -78,7 +78,7 @@
       "kind": "removal",
       "marker": null,
       "hunks": 1,
-      "summary": "Removes the `# ---- Modal ----` section (app, image, ESMFold2DesignModal, main).",
+      "summary": "Removes the `# ---- Modal ----` section (image, app, ESMFold2DesignModal, local entrypoint, __main__).",
       "why": "Deployment lives in design/modal_proxy.py and jobs/03_design_modal.sh."
     },
     {
