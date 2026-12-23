@@ -1,11 +1,17 @@
 # The suite on three operating systems, plus the checks cheap enough to run
 # on every push.
 #
-# Why three. binderforge runs on Linux clusters and in Linux containers, so
-# ubuntu is the one that must pass. macOS and Windows are here because this is
-# developed on them, and because a non-GNU userland catches assumptions a
-# non-GNU Linux would also catch: `find -printf`, `mapfile`, `sha256sum`. Two
-# such were found exactly that way -- by running there, not by reading.
+# Why two. binderforge runs on Linux clusters and in Linux containers, so
+# ubuntu is the one that must pass. Windows is here because this is developed
+# on it, and it found a real one: `["bash", ...]` reaching the WSL launcher
+# stub in System32 instead of a shell.
+#
+# macOS is NOT here, and not because it found nothing -- it found `date -Is`
+# and a bash 3.2 parse error that nothing else would have. Three of six
+# attempts were CANCELLED after waiting the full fifteen minutes without
+# starting a step: the runners are simply often unavailable, and a cancelled
+# job fails the run whatever continue-on-error says. It runs on a schedule
+# instead, in macos.yml, where a missing runner blocks nobody.
 #
 # Actions are pinned by commit SHA: a tag is mutable and a compromised action
 # runs with the workflow's token.
@@ -101,16 +107,8 @@ jobs:
     strategy:
       fail-fast: false        # one platform's failure must not hide another's
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    # macOS is INFORMATIONAL: it reports, it does not block. Not because its
-    # findings do not matter -- it found `date -Is` and a bash 3.2 parse error
-    # that nothing else would have -- but because a macOS runner is often
-    # unavailable here. Two of five attempts were cancelled after waiting the
-    # full fifteen minutes without ever starting a step. A required check that
-    # fails for reasons unrelated to the code is one people learn to ignore,
-    # and then it protects nothing. ubuntu and Windows block.
-    continue-on-error: ${{ matrix.os == 'macos-latest' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683  # v4.2.2
 

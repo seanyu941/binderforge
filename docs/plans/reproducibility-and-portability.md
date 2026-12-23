@@ -1118,6 +1118,31 @@ subdirectory whose entry count is unchanged is **not** noticed.
 - **Acceptance:** CI green on all three OSes; `verify_layout.sh` deleted and
   no file still names it; adding a file to `src/` needs no manifest edit.
 
+**Executed, Phase 7 parts a and b.** `verify_layout.sh` is deleted and nothing
+names it: the phase's acceptance. The suite runs on Windows as well as Linux,
+with shellcheck, an offline link check and a mypy ratchet beside it.
+
+- **The plan said nine inbound references to the script. There were 16
+  files**, including `docs/installation.md`, where it is the documented step
+  before `pip install` -- so the replacement has a standalone entry point
+  that needs no pytest, in the same file as the tests so the two cannot drift.
+- **Adding the matrix found five real bugs, none of which reading would have
+  caught**: `["bash", ...]` reaching the WSL launcher stub in System32 (a
+  PRODUCT bug in LocalScheduler, not only in tests -- and `PATH` cannot fix
+  it, because CreateProcess searches System32 first); `date -Is`, GNU only,
+  which broke every marker write on macOS; a bash 3.2 command-substitution
+  parse error from one apostrophe in a comment; `mapfile`, bash 4, in
+  `vendor.sh`; and `lychee.toml`, which had never parsed since Phase 2 and
+  silently skipped 13 of 35 Markdown files.
+- **macOS is not in the per-PR matrix**, and the reason is availability, not
+  value: three of six attempts were cancelled after waiting fifteen minutes
+  without starting a step, and a cancelled job fails the run whatever
+  `continue-on-error` says. It runs weekly in `macos.yml`. **The `date` fix
+  has not yet been confirmed by a successful macOS run** -- every attempt
+  since has been cancelled.
+- The mypy gate is a ratchet, not a target: it fails above 17 and says so
+  when the count drops, because "17 known errors" should be a fact.
+
 ### Phase 8 — efficiency
 - **Spike:** does the site's `run_alphafold.py` accept multiple inputs in one
   process, and at which AF3 version? Done condition: recorded in
