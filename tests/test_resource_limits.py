@@ -639,6 +639,73 @@ def test_fix_shows_the_device_number_test(tmp_path, monkeypatch):
     assert "SYMLINK" in fix
 
 
+def test_each_path_is_named_in_its_own_fix(tmp_path, monkeypatch):
+    """One generic sentence used to say "the run root belongs on project
+    storage" under all three findings, and offered the bare run-root example
+    as the value for every variable -- which told you to point the AF3 weights
+    at the run root."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    base = tmp_path / "project" / "binderforge"
+    for sub in ("runs", "models/hf", "models/af3"):
+        (base / sub).mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={
+        "root": base, "hf_home": base / "models" / "hf",
+        "af3_model_dir": base / "models" / "af3"})
+    by_var = {}
+    for problem in preflight.check_root_fileset(s):
+        var = problem.fix.rsplit("export ", 1)[1].split("=")[0]
+        by_var[var] = problem
+    assert set(by_var) == {"BINDERFORGE_PATHS_ROOT", "BINDERFORGE_PATHS_HF_HOME",
+                           "BINDERFORGE_PATHS_AF3_MODEL_DIR"}
+    for var, label, suffix in (
+        ("BINDERFORGE_PATHS_ROOT", "run root", ""),
+        ("BINDERFORGE_PATHS_HF_HOME", "HuggingFace cache", "/models/hf"),
+        ("BINDERFORGE_PATHS_AF3_MODEL_DIR", "AF3 weights", "/models/af3"),
+    ):
+        fix = by_var[var].fix
+        assert f"the {label} belongs on project storage" in fix, label
+        value = fix.rsplit("=", 1)[1]
+        assert value.endswith(suffix) and value != "", (var, value)
+        if suffix:
+            assert value.count(suffix) == 1, f"{var} must not be the bare root"
+
+
+def test_overlap_fix_does_not_contradict_the_fileset_blocker(tmp_path, monkeypatch):
+    """When the data root is itself on home, telling the user to keep it there
+    contradicts the blocker that just said it has to move."""
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    root = tmp_path / "binderforge"
+    (root / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    fix = preflight.check_layout(s, root / "jobs")[0].fix
+    assert "export BINDERFORGE_PATHS_ROOT=" not in fix
+    assert "project storage" in fix
+
+
+def test_overlap_fix_keeps_an_off_home_root(tmp_path, monkeypatch):
+    """The usual case: only the code has to move, so the fix names the root."""
+    from pathlib import Path as P
+
+    from binderforge import preflight
+    from binderforge.settings import Settings
+
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    monkeypatch.setattr(preflight, "_same_fileset",
+                        lambda a, b: False)
+    root = tmp_path / "data" / "binderforge"
+    (root / "jobs").mkdir(parents=True)
+    s = Settings.load().with_overrides(paths={"root": root})
+    fix = preflight.check_layout(s, root / "jobs")[0].fix
+    assert f"export BINDERFORGE_PATHS_ROOT={P(root).resolve()}" in fix
+
+
 def test_root_check_reports_how_much_is_already_there(tmp_path, monkeypatch):
     from binderforge import preflight
     from binderforge.settings import Settings
