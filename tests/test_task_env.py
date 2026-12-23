@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge.schedulers.local_sched import LocalScheduler
 from binderforge.schedulers.protocol import JobSpec
 from binderforge.schedulers.slurm_sched import build_script
@@ -47,7 +47,7 @@ def test_the_slurm_wrapper_translates_an_array_task(tmp_path):
                    array=(0, 7, 2), log_dir=tmp_path / "logs")
     wrapper = tmp_path / "w.sh"
     wrapper.write_text(build_script(spec), encoding="utf-8")
-    out = subprocess.run(["bash", str(wrapper)], capture_output=True, text=True,
+    out = subprocess.run([BASH, str(wrapper)], capture_output=True, text=True,
                          env=_slurm_env(SLURM_ARRAY_JOB_ID="900", SLURM_ARRAY_TASK_ID="3",
                                         SLURM_ARRAY_TASK_COUNT="8", SLURM_JOB_ID="903",
                                         SLURM_CPUS_PER_TASK="4"))
@@ -66,7 +66,7 @@ def test_the_slurm_wrapper_sets_no_task_for_a_single_job(tmp_path):
                    log_dir=tmp_path / "logs")
     wrapper = tmp_path / "w.sh"
     wrapper.write_text(build_script(spec), encoding="utf-8")
-    out = subprocess.run(["bash", str(wrapper)], capture_output=True, text=True,
+    out = subprocess.run([BASH, str(wrapper)], capture_output=True, text=True,
                          env=_slurm_env(SLURM_JOB_ID="42"))
     got = _parse(out.stdout)
     assert got["BF_TASK_ID"] == "<unset>" and got["BF_TASK_COUNT"] == "<unset>"
@@ -105,7 +105,7 @@ def test_a_stage_under_a_foreign_slurm_wrapper_still_gets_its_index(tmp_path):
     script.write_text(f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
                       'echo "TASK=${BF_TASK_ID:-none} COUNT=${BF_TASK_COUNT:-none}"\n',
                       encoding="utf-8")
-    out = subprocess.run(["bash", str(script), str(run_dir)], capture_output=True, text=True,
+    out = subprocess.run([BASH, str(script), str(run_dir)], capture_output=True, text=True,
                          env=_slurm_env(SLURM_ARRAY_TASK_ID="5", SLURM_ARRAY_TASK_COUNT="9"))
     assert "TASK=5 COUNT=9" in out.stdout, out.stderr
 
@@ -118,6 +118,6 @@ def test_a_failure_marker_names_the_task_and_its_log(tmp_path):
     script.write_text(f'source {sh_path(JOBS / "_common.sh")} "$1"\n'
                       "bf_trap fold\nexit 3\n", encoding="utf-8")
     env = _slurm_env(BF_TASK_ID="4", BF_LOG_FILE="/logs/bf-fold_77_4.err")
-    subprocess.run(["bash", str(script), str(run_dir)], capture_output=True, text=True, env=env)
+    subprocess.run([BASH, str(script), str(run_dir)], capture_output=True, text=True, env=env)
     marker = (run_dir / "status" / "fold.failed").read_text()
     assert "(task 4)" in marker and "/logs/bf-fold_77_4.err" in marker

@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import runs
 from binderforge.errors import NotFoundError, StateError
 
@@ -62,7 +62,7 @@ def test_env_file_quotes_dangerous_values(tmp_path):
     assert runs.read_env_file(p)["LABEL"] == evil
     # And bash itself must agree with our parser.
     out = subprocess.run(
-        ["bash", "-c", f'set -euo pipefail; source {sh_path(p)}; printf "%s" "$LABEL"'],
+        [BASH, "-c", f'set -euo pipefail; source {sh_path(p)}; printf "%s" "$LABEL"'],
         capture_output=True, text=True,
     )
     assert out.returncode == 0, out.stderr
@@ -74,7 +74,7 @@ def test_env_file_survives_spaces_and_newlines_in_paths(tmp_path):
     p = tmp_path / "run.env"
     runs.write_env_file(p, {"DIR": "/a path/with spaces"})
     out = subprocess.run(
-        ["bash", "-c", f'source {sh_path(p)}; printf "%s" "$DIR"'],
+        [BASH, "-c", f'source {sh_path(p)}; printf "%s" "$DIR"'],
         capture_output=True, text=True,
     )
     assert out.stdout == "/a path/with spaces"

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 
 pytestmark = [pytest.mark.integration, requires_posix_shell]
 
@@ -54,7 +54,7 @@ def stage(tmp_path):
 
 def _run(script, run, mode, *, env_extra="") -> int:
     return subprocess.run(
-        ["bash", "-c", f'{env_extra} MODE={mode} bash {sh_path(script)} {sh_path(run)}'],
+        [BASH, "-c", f'{env_extra} MODE={mode} bash {sh_path(script)} {sh_path(run)}'],
         capture_output=True, text=True, timeout=60).returncode
 
 
@@ -73,7 +73,7 @@ for _ in $(seq 200); do [[ -e {sh_path(run)}/ready ]] && break; sleep 0.05; done
 kill -{sig} $p
 wait $p
 '''
-    return subprocess.run(["bash", "-c", driver], capture_output=True, text=True,
+    return subprocess.run([BASH, "-c", driver], capture_output=True, text=True,
                           timeout=60).returncode
 
 
@@ -120,7 +120,7 @@ SLURM_RESTART_COUNT=2 MODE=wait bash {sh_path(script)} {sh_path(run)} & p=$!
 for _ in $(seq 200); do [[ -e {sh_path(run)}/ready ]] && break; sleep 0.05; done
 kill -TERM $p; wait $p
 '''
-    subprocess.run(["bash", "-c", driver], capture_output=True, timeout=60)
+    subprocess.run([BASH, "-c", driver], capture_output=True, timeout=60)
     assert "attempt=2" in (run / "status" / "demo.interrupted").read_text()
 
 

@@ -22,6 +22,7 @@ of --array=0-N%M), as under Slurm.
 
 from __future__ import annotations
 
+import functools
 import itertools
 import os
 import shutil
@@ -132,7 +133,7 @@ class LocalScheduler:
                    + (f" on GPU {gpu}" if gpu is not None else ""))
         # Through bash for the same reason as the Slurm backend: the
         # executable bit is not a dependency worth having.
-        proc = self._run(["bash", str(spec.script), *spec.args], env=env,
+        proc = self._run([bash_path(), str(spec.script), *spec.args], env=env,
                          capture_output=True, text=True)
         state = State.SUCCESS if proc.returncode == 0 else State.FAILED
         if spec.log_dir:
@@ -154,6 +155,42 @@ class LocalScheduler:
 
     def preflight(self) -> list[str]:
         return []
+
+
+@functools.lru_cache(maxsize=1)
+def bash_path() -> str:
+    """A bash that actually runs, as an absolute path.
+
+    Not the bare name. On Windows, CreateProcess searches System32 *before*
+    PATH, and System32 may hold bash.exe -- the WSL launcher, which prints
+    "...has no installed distributions" and exits 1 whatever you ask it. So
+    `["bash", script]` can reach a program that is not a shell at all, and no
+    amount of PATH ordering changes it. Every candidate is run before it is
+    trusted.
+
+    Falls back to the bare name when nothing answers, so the failure is the
+    familiar "bash not found" rather than something from this function.
+    """
+    seen: list[str] = []
+    for name in ("bash", "sh"):
+        found = shutil.which(name)
+        if found and found not in seen:
+            seen.append(found)
+    if os.name == "nt":
+        # Git for Windows, wherever it is, is a real bash.
+        for guess in (r"C:\Program Files\Git\bin\bash.exe",
+                      r"C:\Program Files (x86)\Git\bin\bash.exe"):
+            if guess not in seen and Path(guess).is_file():
+                seen.append(guess)
+    for candidate in seen:
+        try:
+            probe = subprocess.run([candidate, "-c", "printf ok"],
+                                   capture_output=True, text=True, timeout=30)
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if probe.stdout.strip() == "ok":
+            return candidate
+    return "bash"
 
 
 def visible_gpus() -> list[str]:

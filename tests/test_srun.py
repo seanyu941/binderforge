@@ -21,7 +21,7 @@ from pathlib import Path
 
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 
 pytestmark = [pytest.mark.integration, requires_posix_shell]
 
@@ -48,7 +48,7 @@ def _run(tmp_path: Path, body: str, env: dict[str, str], *, srun: bool = True):
     script.write_text(
         f'export PATH="{sh_path(bin_dir)}:$PATH"\n{exports}'
         f'source {sh_path(JOBS / "_common.sh")} "$1"\n{body}\n', encoding="utf-8")
-    return subprocess.run(["bash", str(script), sh_path(run_dir)],
+    return subprocess.run([BASH, str(script), sh_path(run_dir)],
                           capture_output=True, text=True, timeout=60)
 
 

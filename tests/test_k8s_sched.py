@@ -206,12 +206,12 @@ def test_logs_go_to_the_run_directory_and_the_exit_code_survives(tmp_path):
     The exit code is the one thing that must not be lost on the way out: it
     is what makes the pod, and so the Job, Failed.
     """
-    import shutil
     import subprocess
 
-    bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("no bash")
+    from _platform import BASH, HAS_POSIX_SHELL
+    if not HAS_POSIX_SHELL:
+        pytest.skip("needs a POSIX shell")
+    bash = BASH
     jobs = tmp_path / "jobs"
     jobs.mkdir()
     (jobs / "07_score.sh").write_text('echo "out $1"; echo "err $1" >&2; exit 3\n',
@@ -235,12 +235,12 @@ def test_a_log_directory_that_needs_quoting_still_works(tmp_path):
     """Regression: the log prefix was shlex-quoted and then pasted inside
     double quotes, so for any path that needed quoting the quotes became part
     of the filename. Ordinary /data/runs/... paths need none, which hid it."""
-    import shutil
     import subprocess
 
-    bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("no bash")
+    from _platform import BASH, HAS_POSIX_SHELL
+    if not HAS_POSIX_SHELL:
+        pytest.skip("needs a POSIX shell")
+    bash = BASH
     from _platform import sh_path
     jobs = tmp_path / "jobs"
     jobs.mkdir()
@@ -635,7 +635,7 @@ def test_a_stop_signal_reaches_the_program_the_stage_is_running(tmp_path):
     import subprocess
     import time
 
-    from _platform import sh_path
+    from _platform import BASH, sh_path
 
     jobs = tmp_path / "jobs"
     jobs.mkdir()
@@ -656,7 +656,7 @@ kill -TERM $p
 wait $p
 '''
     t0 = time.time()
-    done = subprocess.run(["bash", "-c", driver], capture_output=True, text=True, timeout=60)
+    done = subprocess.run([BASH, "-c", driver], capture_output=True, text=True, timeout=60)
     assert time.time() - t0 < 15, "the signal waited for the program instead of stopping it"
     assert done.returncode == 143, done.stderr
     assert (tmp_path / "log").read_text().strip() == "STAGE_TRAP"

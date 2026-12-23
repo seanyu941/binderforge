@@ -53,6 +53,14 @@ def posix_shell() -> str | None:
 
 HAS_POSIX_SHELL = posix_shell() is not None
 
+#: The shell tests must INVOKE. Not the bare name "bash": on Windows,
+#: CreateProcess searches System32 before PATH, and System32 may hold
+#: bash.exe -- the WSL launcher, which prints "...has no installed
+#: distributions" and exits 1 whatever you ask it. No PATH ordering changes
+#: that, so the absolute path is the only thing that works. It cost 110
+#: failures on the first Windows CI run to find out.
+BASH = posix_shell() or "bash"
+
 #: For the ~40 tests that run a job script, a contract file or a wrapper
 #: through a real shell -- directly, or via LocalScheduler, which invokes
 #: `bash <script>` by design. Without this they fail rather than skip on a
@@ -228,6 +236,7 @@ def make_sparse(path, size: int) -> None:
 
 
 __all__ = [
+    "BASH",
     "HAS_POSIX_SHELL",
     "WINDOWS",
     "make_sparse",

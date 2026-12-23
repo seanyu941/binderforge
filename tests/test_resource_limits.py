@@ -16,6 +16,7 @@ import subprocess
 import pytest
 
 from _platform import (
+    BASH,
     make_sparse,
     requires_posix_paths,
     requires_posix_shell,
@@ -249,7 +250,7 @@ def test_bf_fail_does_not_treat_the_message_as_an_exit_code(tmp_path):
     s.write_text(
         f'source {sh_path(COMMON)} "$1"\n'
         'bf_fail design "77 things went wrong"\n')
-    out = subprocess.run(["bash", str(s), str(rd.path)],
+    out = subprocess.run([BASH, str(s), str(rd.path)],
                          capture_output=True, text=True)
     assert out.returncode == 70, "a message starting with a number must not set the code"
     assert "77 things went wrong" in rd.failure_reason("design")

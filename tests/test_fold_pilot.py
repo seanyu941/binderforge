@@ -19,7 +19,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-from _platform import requires_posix_shell, sh_path
+from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import pipeline, runs
 from binderforge.schedulers.protocol import SubmittedJob
 from binderforge.settings import Settings
@@ -76,7 +76,7 @@ def pilot(tmp_path):
 
 def run_stage(rd, script: str, **extra: str) -> subprocess.CompletedProcess:
     env = {**os.environ, "BF_SCHEDULER": "local", "BF_JOB_ID": "pilot", **extra}
-    out = subprocess.run(["bash", sh_path(JOBS / script), str(rd.path)],
+    out = subprocess.run([BASH, sh_path(JOBS / script), str(rd.path)],
                          capture_output=True, text=True, env=env)
     assert out.returncode == 0, f"{script} exited {out.returncode}\n{out.stdout}\n{out.stderr}"
     return out
