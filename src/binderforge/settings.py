@@ -339,6 +339,14 @@ class DesignStage:
     deterministic: bool = False
     steps: int = 150
     learning_rate: float = 0.1
+    # A Python file exposing a `DesignEngine` with the same interface as
+    # design/engine.py, loaded instead of the vendored ESMFold2 engine. Empty
+    # means the real one. It exists so a stand-in engine is reached through the
+    # contract, exactly as `fold.af3_exec` reaches a stand-in AF3 -- the stage
+    # script, the worker and triage then run as shipped. `tests/stubs/design/
+    # stub_engine.py` is the one in the repository; a site would use this to
+    # plug in its own optimisation loop without editing the package.
+    engine_path: Path | None = None
 
     @classmethod
     def from_env(cls, profile: dict[str, Any] | None = None, **kw) -> DesignStage:

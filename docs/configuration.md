@@ -221,6 +221,7 @@ settings; `binderforge settings` shows the values in effect for you.
 | `BINDERFORGE_DESIGN_DETERMINISTIC` | bool | `false` |
 | `BINDERFORGE_DESIGN_STEPS` | int | `150` |
 | `BINDERFORGE_DESIGN_LEARNING_RATE` | float | `0.1` |
+| `BINDERFORGE_DESIGN_ENGINE_PATH` | path | unset |
 
 ### `[modal]`
 

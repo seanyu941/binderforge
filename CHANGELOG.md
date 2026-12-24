@@ -34,6 +34,18 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **`BINDERFORGE_DESIGN_ENGINE_PATH`**: a Python file exposing a
+  `DesignEngine`, loaded by stage 3 instead of the vendored ESMFold2 engine.
+  The path travels in `design.env` as `DESIGN_ENGINE`, so a run records which
+  engine produced it. Unset means the vendored engine, as before; see
+  `docs/porting.md`.
+- **A golden run.** `tests/test_golden_run.py` drives the shipped stage 3
+  worker and stage 4 triage over a fixed input with a stub engine, and
+  compares the result with the committed `tests/golden/design_triage.csv`. A
+  change that moves which candidates triage selects, or their order, now fails
+  a test instead of silently changing every result downstream of it. No GPU,
+  no AF3, no model weights.
+
 - The vendored design engine is re-vendored against esm 3.5.1. Upstream moved
   the ESMFold2 and ESMC API out of its `transformers` fork and back into the
   `esm` package, renaming the classes (`ESMCForMaskedLM` -> `EsmcForMaskedLM`)

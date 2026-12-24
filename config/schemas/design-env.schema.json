@@ -273,6 +273,23 @@
       ],
       "title": "Design Scaling Critics"
     },
+    "DESIGN_ENGINE": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Design Engine"
+    },
     "HF_HOME": {
       "anyOf": [
         {
@@ -393,6 +410,7 @@
     "DESIGN_COMPILE",
     "DESIGN_DETERMINISTIC",
     "DESIGN_SCALING_CRITICS",
+    "DESIGN_ENGINE",
     "HF_HOME",
     "MODAL_APP_NAME",
     "MODAL_CLS_NAME",

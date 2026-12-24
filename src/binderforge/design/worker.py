@@ -122,17 +122,67 @@ def _check_output_writable() -> None:
         ) from e
 
 
+def _engine_kwargs(env: dict[str, str]) -> dict:
+    """The engine's construction keywords, read from the contract.
+
+    Shared by the real engine and any stand-in, so a stand-in is driven by the
+    same contract values and cannot quietly honour a different set.
+    """
+    return {
+        "steps": int(env.get("DESIGN_STEPS", "150") or 150),
+        "learning_rate": float(env.get("DESIGN_LEARNING_RATE", "0.1") or 0.1),
+        "compile_model": env.get("DESIGN_COMPILE", "0") == "1",
+        "use_scaling_critics": env.get("DESIGN_SCALING_CRITICS", "1") == "1",
+    }
+
+
+def _engine_from_file(path: str):
+    """Load a ``DesignEngine`` class from a Python file named by DESIGN_ENGINE.
+
+    A path rather than a dotted name, for the same reason ``AF3_EXEC`` is a
+    path: the stand-in is deliberately not installed, and making it importable
+    would mean putting test fixtures (or a site's private loop) on the package
+    path. The file is executed under a private module name so it cannot shadow
+    an installed module of the same name.
+    """
+    import importlib.util
+
+    file = Path(path).expanduser()
+    if not file.is_file():
+        raise SystemExit(
+            f"[worker] DESIGN_ENGINE names {file}, which is not a file.\n"
+            "  It must be a Python file exposing a DesignEngine class with the "
+            "same interface as binderforge/design/engine.py.\n"
+            "  Leave BINDERFORGE_DESIGN_ENGINE_PATH unset to use the vendored "
+            "ESMFold2 engine."
+        )
+    spec = importlib.util.spec_from_file_location("binderforge_design_engine_plugin", file)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"[worker] DESIGN_ENGINE at {file} could not be loaded as Python.")
+    module = importlib.util.module_from_spec(spec)
+    # Registered before execution: a module that imports itself, or whose own
+    # dataclasses resolve by name, needs to find itself in sys.modules.
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    engine = getattr(module, "DesignEngine", None)
+    if engine is None:
+        raise SystemExit(
+            f"[worker] DESIGN_ENGINE at {file} defines no DesignEngine class."
+        )
+    return engine
+
+
 def _load_engine(env: dict[str, str]):
     """Import and construct the design engine. Torch enters here and nowhere else."""
+    plugin = (env.get("DESIGN_ENGINE") or "").strip()
+    if plugin:
+        print(f"[worker] DESIGN_ENGINE={plugin} (not the vendored engine)", flush=True)
+        return _engine_from_file(plugin)(**_engine_kwargs(env)).load()
+
     from binderforge.design.engine import DesignEngine, DesignEngineNotInstalled
 
     try:
-        return DesignEngine(
-            steps=int(env.get("DESIGN_STEPS", "150") or 150),
-            learning_rate=float(env.get("DESIGN_LEARNING_RATE", "0.1") or 0.1),
-            compile_model=env.get("DESIGN_COMPILE", "0") == "1",
-            use_scaling_critics=env.get("DESIGN_SCALING_CRITICS", "1") == "1",
-        ).load()
+        return DesignEngine(**_engine_kwargs(env)).load()
     except DesignEngineNotInstalled as e:
         raise SystemExit(str(e)) from e
 
