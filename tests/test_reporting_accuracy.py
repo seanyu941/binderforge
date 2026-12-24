@@ -79,8 +79,9 @@ def test_n_samples_is_reported(tmp_path):
     _af3_tree(tmp_path, cands[1].candidate_id, n_samples=0)
     scores, _ = scoring.collect(tmp_path, ledger)
     by_id = dict(zip(scores.candidate_id, scores.n_samples, strict=False))
-    assert by_id[cands[0].candidate_id] == 6
-    assert by_id[cands[1].candidate_id] == 1
+    assert by_id[cands[0].candidate_id] == 5, "five samples, not five plus AF3's copy"
+    assert by_id[cands[1].candidate_id] == 1, \
+        "only a top-level file, but that file still came from one sample"
 
 
 def test_missing_candidate_still_reported_once(tmp_path):
