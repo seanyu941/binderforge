@@ -1261,6 +1261,41 @@ Control ids are `c_<rand>_<nnn>`, deliberately not derived from the parent id:
 `scoring` matches AF3 output paths against known candidate ids by substring,
 so `d_..._000_ctrl` could have been attributed to `d_..._000`.
 
+**Done: the design-engine stub and the golden run.**
+`tests/stubs/design/stub_engine.py` predicts nothing and is reached through a
+new contract value, `DESIGN_ENGINE`, exactly as the AF3 stub is reached
+through `AF3_EXEC` -- so the stage 3 worker, the parquet writer and stage 4
+triage all run as shipped, on a laptop, with no GPU and no licensed
+parameters. `tests/test_golden_run.py` compares the result with the committed
+`tests/golden/design_triage.csv`.
+
+Three things the spec did not settle:
+
+- *The hook is a file path, not a dotted module name.* The stand-in is
+  deliberately not installed; a dotted name would mean putting test fixtures
+  (or a site's private loop) on the package path. Same reasoning as
+  `AF3_EXEC`, and it means the engine a run used is in the run's own contract
+  rather than in whoever's shell submitted it.
+- *Candidate ids cannot be pinned.* They embed the run's random suffix, minted
+  per run. The suffix is normalised to `XXXXXXXX` before comparison; the seed
+  and index halves -- which are reproducible, and which say which design task
+  produced a candidate -- are compared as they stand.
+- *The triage knobs are asserted, not assumed.* A site profile or a changed
+  default that moved `iptm_weight` would otherwise read as a triage
+  regression. The run fails with "regenerate it in the same commit that
+  changed them" instead.
+
+The input was chosen so both narrowing mechanisms fire: the stub makes one
+design in four lysine-rich, so 2 of 8 fail the pI filter, 6 survive, and
+`screen_top=5` cuts one more. A golden input where nothing was filtered and
+nothing was cut would pin neither. **Both gates were verified by breaking
+them**: flipping `iptm_weight` fails on the knob assertion, and flipping
+triage's sort direction fails on the table with both orderings printed.
+
+Tolerance is per the spec: exact on selection membership, order and sequence;
+1e-2 on `selection_score` and its two components, which cross a parquet
+round-trip and a pandas `groupby.mean`.
+
 **Still to do in this phase:**
 - The *positive* control: an optional `Target.known_binder` supplied by the
   user, folded as a third arm. Not built -- it needs no new machinery now that
@@ -1273,16 +1308,6 @@ so `d_..._000_ctrl` could have been attributed to `d_..._000`.
   listed in the PR body and either migrated or justified, and
   `grep -rn '\.pdb' src/` returns only the justified set.
 - `docs/results-schema.md` as a data dictionary.
-- **A design-engine stub at `tests/stubs/design/`**, which revision 4's golden
-  run silently required and nothing created: the only stub named anywhere was
-  `tests/stubs/af3/` (Phase 5a), and the golden run explicitly has no AF3. It
-  emits deterministic sequences and critic rows for a fixed seed.
-- **Golden run, CPU-only:** one 60-aa target, 8 stubbed designs; *exact* on
-  triage selection membership and ranking order; **±0.01 on
-  `selection_score`** specifically — revision 4 said "carried floats", and per
-  defect 39 `design_score`, `selection_score` and `ranking_score` are three
-  different things, so the tolerance has to name one. No AF3, no GPU, no
-  licence.
 - ADRs: bespoke orchestrator; design does not wait for the MSA; arrays never
   submit loops; identity is a minted id.
 - **Acceptance:** a pilot report distinguishes designs from controls; the

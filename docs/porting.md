@@ -52,6 +52,46 @@ on the GPU node so the large objects are built once and never travel further.
 If your function names differ, change the adapter, not your file. Keeping your
 code byte-identical to what you ran elsewhere is the point of this split.
 
+## Replacing the adapter instead: `DESIGN_ENGINE`
+
+The route above replaces the *engine* and keeps binderforge's adapter. The
+other route replaces the adapter too, and is the right one when your loop is
+nothing like ESMFold2's — a different model, a service call, or a stand-in
+that predicts nothing:
+
+```
+export BINDERFORGE_DESIGN_ENGINE_PATH=/path/to/my_engine.py
+```
+
+Stage 3's worker then loads `DesignEngine` from that file instead of from
+`design/engine.py`. The path travels in `design.env` as `DESIGN_ENGINE`, so
+the engine a run used is recorded in the run's own contract rather than
+inferred from whoever's shell submitted it — the same arrangement as
+`AF3_EXEC` for the fold stage.
+
+Your file must define a class `DesignEngine` with:
+
+| What | Why |
+|---|---|
+| `__init__(*, steps, learning_rate, compile_model, use_scaling_critics, epitope_contact_distance)` | all keyword-only, all read from `design.env`; accept and ignore any you do not use |
+| `.load()` returning self | called once per array task, before any design work |
+| `.design(*, target_sequence, binder_prompt, is_antibody, seed, batch_size, hotspots)` | returns a list of dicts, one per design |
+
+Each returned dict carries `binder_sequence`, `target_sequence`, `pdb` (PDB
+text or `None`), and `critics`: a list of flat dicts, each with at least
+`critic_name`. Everything else in a critic dict becomes a column in the task
+parquet and is available to triage — including `iptm` and
+`distogram_iptm_proxy`, which are the two halves of the selection score.
+
+A path, not a dotted module name, because the file is deliberately not
+installed: making it importable would mean putting it on the package path.
+It is executed under a private module name, so it cannot shadow an installed
+module.
+
+The worked example is `tests/stubs/design/stub_engine.py`, which is how the
+golden run (`tests/test_golden_run.py`) exercises the real stage 3 and stage 4
+on a laptop with no GPU. Read it before writing your own.
+
 ## The patches a replacement must keep
 
 These are already applied in the vendored engine; this section exists so a

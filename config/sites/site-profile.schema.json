@@ -286,6 +286,10 @@
           ],
           "default": 0.1,
           "description": "Overridden per run by BINDERFORGE_DESIGN_LEARNING_RATE."
+        },
+        "engine_path": {
+          "type": "string",
+          "description": "Default: unset. Overridden per run by BINDERFORGE_DESIGN_ENGINE_PATH."
         }
       }
     },

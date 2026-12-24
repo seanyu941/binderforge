@@ -31,7 +31,31 @@ pytest -q               # everything except `slow`
 pytest -q --runslow     # everything, which is what CI runs
 ```
 
-`slow` is applied on *measurement*, never on suspicion. One test carries it.
+`slow` is applied on *measurement*, never on suspicion, and names the measured
+cost where it is applied.
+
+### The golden run
+
+`tests/test_golden_run.py` runs the shipped stage 3 worker and stage 4 triage
+over a fixed input and compares the result with `tests/golden/design_triage.csv`,
+which is committed. It is the gate on **which candidates triage selects and in
+what order** — the decision that spends the AF3 budget, and the one no other
+test would notice moving.
+
+It needs no GPU, no AF3 and no model weights: the design engine is the stub at
+`tests/stubs/design/stub_engine.py`, reached through the `DESIGN_ENGINE`
+contract value (see [docs/porting.md](docs/porting.md)).
+
+If a change to triage moves the table, the test fails with the two lists side
+by side. When the move is intended:
+
+```bash
+pytest tests/test_golden_run.py --regenerate-golden
+```
+
+Regenerate it **in the commit that caused the move**, and say in the message
+why the selection changed. A golden table regenerated on its own is a review
+with the evidence deleted.
 
 ### Running off POSIX
 

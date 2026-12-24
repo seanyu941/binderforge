@@ -68,6 +68,13 @@ def pytest_addoption(parser):
         "--runslow", action="store_true", default=False,
         help="run tests marked slow (measured at several seconds or more)",
     )
+    # The golden run compares triage's output with a committed table. When a
+    # change to triage is deliberate, the table is regenerated rather than
+    # hand-edited: see tests/test_golden_run.py.
+    parser.addoption(
+        "--regenerate-golden", action="store_true", default=False,
+        help="rewrite tests/golden/design_triage.csv from the golden run",
+    )
 
 
 def pytest_collection_modifyitems(config, items):
