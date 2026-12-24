@@ -118,6 +118,7 @@ class CandidateRecord(_Strict):
     task_id: int | None = None
     design_score: float | None = None
     is_antibody: bool = False
+    control_of: str | None = None
 
 
 class ScreenLedgerRecord(_Strict):
@@ -138,8 +139,12 @@ class ScreenLedgerRecord(_Strict):
         ids = [e.candidate_id for e in self.entries]
         if len(set(ids)) != len(ids):
             raise ValueError("candidate ids must be unique: every join is on them")
-        if any(e.source not in ("design", "byo") for e in self.entries):
-            raise ValueError("source must be 'design' or 'byo'")
+        # Imported here, not at module level: this module is the schema for the
+        # run directory and deliberately depends on nothing that reads it.
+        from binderforge.ledger import SOURCES
+
+        if any(e.source not in SOURCES for e in self.entries):
+            raise ValueError(f"source must be one of {', '.join(SOURCES)}")
         return self
 
 
@@ -189,6 +194,7 @@ class DesignEnv(_Common):
     MODAL_CLS_NAME: Scalar
     MODAL_ENVIRONMENT_NAME: Scalar
     SCREEN_TOP: Scalar
+    N_CONTROLS: Scalar
 
 
 class ScreenEnv(_Common, _Af3):

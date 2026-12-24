@@ -127,6 +127,33 @@ Design output is aggregated per array task rather than per candidate. Shared
 filesystems penalise large file counts, and a 500-design run writing per-design
 files would create thousands.
 
+## Negative controls
+
+`--controls n` folds `n` scrambled designs alongside the real ones. Each is a
+permutation of a selected design's own residues, so it has the same length and
+the same amino-acid composition -- identical pI, net charge and hydrophobic
+fraction -- and differs only in the order those residues appear in. A random
+sequence of the same length would not do: a score difference could then be
+explained by composition rather than by the design.
+
+```bash
+binderforge run 1mkc --n 500 --screen-top 128 --controls 16
+```
+
+Controls are ordinary candidates. They are folded, scored and ranked by the
+same code, with `source=control-scramble` in `scores.csv` and `control_of`
+naming the design each came from. `binderforge results` prints the arms side by
+side when both are present.
+
+They are not free: each control is one more AF3 fold, which is the dominant
+cost of a run, so `--controls` is off by default. Sixteen against a 128-design
+screen is a reasonable starting ratio -- enough to see where the null sits
+without materially changing the bill.
+
+**Why it matters.** A design arm that does not beat its controls has not been
+shown to bind. Without a null arm there is nothing to compare a confidence
+score against, and AF3 will report a number for any pair of chains you hand it.
+
 ## Reading the results
 
 `scores.csv` is sorted by `interface_iptm`, not by global ipTM. Global ipTM is

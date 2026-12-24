@@ -17,6 +17,10 @@ def run(
     n: int = typer.Option(100, "--n", help="How many binders to generate."),
     screen_top: int = typer.Option(None, "--screen-top",
                                    help="How many advance to AF3. Default 128."),
+    controls: int = typer.Option(None, "--controls",
+                                 help="Fold this many scrambled designs as a "
+                                      "null arm. Same length and composition, "
+                                      "shuffled order. Costs AF3 time."),
     batch_size: int = typer.Option(None, help="Designs per array task."),
     candidates: Path = typer.Option(None, "--candidates", "-c",
                                     help="Skip design; fold these FASTAs instead."),
@@ -74,6 +78,9 @@ def run(
             raise typer.Exit(e.exit_code) from None
         typer.echo(f"scaffold:  {sc['canonical']}  ({sc['kind']})")
         typer.echo(f"generate:  {n}   ->  fold top {screen_top or 128}")
+        if controls:
+            typer.echo(f"controls:  {controls}  (scrambled designs, folded "
+                       "alongside as a null arm)")
     else:
         typer.echo(f"candidates: {candidates}")
 
@@ -83,7 +90,7 @@ def run(
     try:
         result = svc.create_run(
             target=target, scaffold=None if candidates else scaffold, n=n,
-            screen_top=screen_top, batch_size=batch_size,
+            screen_top=screen_top, n_controls=controls, batch_size=batch_size,
             candidates_dir=str(candidates) if candidates else None,
             apo=apo, validate=not no_validate, stop_after=stop_after,
             design_backend=design_on, force=force, dry_run=dry_run, notes=notes,

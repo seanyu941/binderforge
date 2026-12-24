@@ -43,6 +43,41 @@ from binderforge.targets import resolver
 DEFAULT_JOBS_DIR = Path(__file__).resolve().parents[3] / "jobs"
 
 
+def _summarise_arms(df) -> list[dict]:
+    """Per-source summary, so a control arm can be compared with the designs.
+
+    A confidence score means nothing on its own: 0.47 is only informative
+    against what the same target and the same amino-acid composition score
+    when the residue *order* carries no design. Reporting the arms side by
+    side is the whole point of folding controls, so it is computed here rather
+    than left to whoever reads the CSV.
+
+    Returns an empty list when there is only one arm -- a comparison of one
+    thing against nothing is noise in the output.
+    """
+    import pandas as pd
+
+    if "source" not in df.columns or df["source"].nunique() < 2:
+        return []
+    out = []
+    for name, group in df.groupby("source", sort=True):
+        row = {"source": str(name), "n": len(group)}
+        for col in ("interface_iptm", "min_pae_interface"):
+            if col not in group.columns:
+                continue
+            vals = pd.to_numeric(group[col], errors="coerce").dropna()
+            if vals.empty:
+                continue
+            # Best means largest for a confidence, smallest for an error.
+            from binderforge.fold.scoring import best_first_is_ascending
+
+            row[f"best_{col}"] = float(
+                vals.min() if best_first_is_ascending(col) else vals.max())
+            row[f"median_{col}"] = float(vals.median())
+        out.append(row)
+    return out
+
+
 @dataclass
 class Service:
     settings: Settings = None
@@ -102,7 +137,8 @@ class Service:
     # ---------------------------------------------------------------- runs
     def create_run(
         self, *, target: str, scaffold: str | None = None, n: int = 100,
-        screen_top: int | None = None, batch_size: int | None = None,
+        screen_top: int | None = None, n_controls: int | None = None,
+        batch_size: int | None = None,
         candidates_dir: str | None = None, apo: bool = False, validate: bool = True,
         stop_after: str | None = None, design_backend: str | None = None,
         force: bool = False, dry_run: bool = False, notes: str | None = None,
@@ -121,7 +157,7 @@ class Service:
         sc = scaffold_mod.parse(scaffold) if scaffold and not candidates_dir else None
         req = RunRequest(
             target=t, scaffold=sc, n_designs=n, screen_top=screen_top,
-            batch_size=batch_size,
+            n_controls=n_controls or 0, batch_size=batch_size,
             candidates_dir=Path(candidates_dir) if candidates_dir else None,
             apo=apo, validate=validate,
             stop_after=parse_stage(stop_after) if stop_after else None,
@@ -229,6 +265,7 @@ class Service:
             )
         df = pd.read_csv(path)
         return {"run_id": run_id, "n": len(df),
+                "arms": _summarise_arms(df),
                 "rows": df.head(top).to_dict("records")}
 
     def cancel_run(self, run_id: str) -> dict:

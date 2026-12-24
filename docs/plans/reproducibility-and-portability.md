@@ -1238,11 +1238,34 @@ rather than what it costs, and the first real pilot had already produced a
 Neither changed any ranking produced by the default `interface_iptm` sort, so
 earlier results under that default stand.
 
+**Done: `--controls n`, the negative arm.** Composition-preserving shuffle of
+the selected designs, carried as ordinary candidates with
+`source="control-scramble"`, reported as a separate arm by
+`binderforge results`.
+
+Two things the spec did not say, settled while building it:
+
+- *Where the controls are built.* They scramble designs that triage selected,
+  so they cannot exist before triage -- but the fold array is sized at submit
+  time. The room is therefore reserved at submit (`N_CONTROLS` in
+  `design.env`, added to `n_candidates_expected`) and filled by triage. The
+  `--candidates` path has no triage at all, so there the controls are built at
+  submit, where the sequences already are.
+- *What happens when a sequence cannot be scrambled.* A run of one repeated
+  residue has no distinct permutation. Carrying the original would be a
+  control that scores like a design, so such a parent is skipped and reported;
+  the shortfall is not made up silently, and the count is held by walking the
+  parents again rather than losing a control per skip.
+
+Control ids are `c_<rand>_<nnn>`, deliberately not derived from the parent id:
+`scoring` matches AF3 output paths against known candidate ids by substring,
+so `d_..._000_ctrl` could have been attributed to `d_..._000`.
+
 **Still to do in this phase:**
-- `--controls n`: mono-residue composition-preserving shuffle seeded from the
-  task seed, carried as ordinary candidates with `source="control-scramble"`,
-  reported as a separate arm. Positive control is an optional
-  `Target.known_binder` supplied by the user.
+- The *positive* control: an optional `Target.known_binder` supplied by the
+  user, folded as a third arm. Not built -- it needs no new machinery now that
+  `SOURCES` and the arm reporting exist, but it does need a decision about
+  where a known binder's sequence comes from.
 - mmCIF throughout. Availability of an mmCIF **writer** in `esm` is unproven
   and is checked first. **Fallback, stated as Phase 3's is:** use `biotite`,
   already imported at `esmfold2.py:67`, or add `gemmi`; cancel only if both

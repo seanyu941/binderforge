@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 from binderforge import runs
-from binderforge.design import emit, triage
+from binderforge.design import controls, emit, triage
 from binderforge.ledger import DesignPlan
 from binderforge.settings import Settings
 from binderforge.targets.resolver import Target
@@ -18,6 +18,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="Score designs and select candidates.")
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--screen-top", type=int, default=None)
+    ap.add_argument("--controls", type=int, default=None,
+                    help="Composition-preserving scrambles to fold as a null "
+                         "arm. Default: N_CONTROLS from the contract.")
     args = ap.parse_args(argv)
 
     run_dir = Path(args.run_dir)
@@ -43,6 +46,27 @@ def main(argv: list[str] | None = None) -> int:
     selection.to_csv(rd.results_dir / "design_triage.csv", index=False)
 
     candidates = emit.candidates_from_selection(selection)
+    n_designs_selected = len(candidates)
+
+    # Controls go in here, after selection: they are scrambles of the designs
+    # that were actually chosen, so they cannot exist before this point. The
+    # fold array was sized at submit time with room for them (N_CONTROLS), and
+    # they are appended rather than inserted so a design keeps its array index.
+    n_controls = args.controls
+    if n_controls is None:
+        n_controls = int(env.get("N_CONTROLS") or 0)
+    control_notes: list[str] = []
+    if n_controls and candidates:
+        made, control_notes = controls.make_controls(
+            candidates, n_controls, run_id=rd.run_id)
+        candidates = candidates + made
+        for note in control_notes:
+            print(f"[triage] control: {note}", file=sys.stderr)
+    elif n_controls:
+        control_notes = ["no designs survived selection, so there is nothing "
+                         "to scramble; no controls were built"]
+        print(f"[triage] control: {control_notes[0]}", file=sys.stderr)
+
     files = emit.write_candidates(rd.candidates_dir, candidates)
     emit.build_ledger(rd.run_id, target.id, candidates).write(rd.screen_ledger_path)
 
@@ -50,7 +74,10 @@ def main(argv: list[str] | None = None) -> int:
         "n_designs_found": int(df.candidate_id.nunique()) if not df.empty else 0,
         "n_designs_expected": plan.n_designs,
         "dead_tasks": dead,
-        "n_selected": len(candidates),
+        "n_selected": n_designs_selected,
+        "n_controls_requested": n_controls,
+        "n_controls": len(candidates) - n_designs_selected,
+        "control_notes": control_notes,
         "fasta_files": [str(f) for f in files],
     }
     (rd.results_dir / "triage_summary.json").write_text(json.dumps(summary, indent=2))

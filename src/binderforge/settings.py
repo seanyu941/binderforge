@@ -478,6 +478,10 @@ class FoldStage:
 class Triage:
     """Stage 4: which designs advance to the expensive AF3 stage."""
     screen_top: int = 128  # plate-friendly, and well below a typical --n
+    # Composition-preserving scrambles of the selected designs, folded as a
+    # null arm. Off by default: they cost AF3 time, which dominates the run,
+    # and whether they are worth it is the user's call rather than ours.
+    n_controls: int = 0
     max_isoelectric_point: float = 6.0  # minibinders only; antibodies exempt
     apply_pi_filter: bool = True
     iptm_weight: float = 0.5
