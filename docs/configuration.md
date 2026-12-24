@@ -302,6 +302,7 @@ settings; `binderforge settings` shows the values in effect for you.
 | variable | type | default |
 |---|---|---|
 | `BINDERFORGE_TRIAGE_SCREEN_TOP` | int | `128` |
+| `BINDERFORGE_TRIAGE_N_CONTROLS` | int | `0` |
 | `BINDERFORGE_TRIAGE_MAX_ISOELECTRIC_POINT` | float | `6.0` |
 | `BINDERFORGE_TRIAGE_APPLY_PI_FILTER` | bool | `true` |
 | `BINDERFORGE_TRIAGE_IPTM_WEIGHT` | float | `0.5` |

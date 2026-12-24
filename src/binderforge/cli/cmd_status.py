@@ -141,18 +141,41 @@ def results(
         echo_json(out)
         return
     typer.echo(f"{out['n']} scored candidates\n")
+    arms = out.get("arms") or []
+    # With a control arm the per-candidate table is not the headline: the
+    # comparison between the arms is. Print it first, before the rows.
+    if arms:
+        typer.echo(f"{'arm':<18} {'n':>4} {'best':>8} {'median':>8}   (interface_iptm)")
+        for arm in arms:
+            typer.echo(
+                f"{arm['source']:<18} {arm['n']:>4} "
+                f"{_fmt(arm.get('best_interface_iptm')):>8} "
+                f"{_fmt(arm.get('median_interface_iptm')):>8}"
+            )
+        typer.echo("")
+
+    show_arm = bool(arms)
     header = f"{'candidate':<24} {'iface_iptm':>10} {'rank':>7} {'minPAE':>7}  len"
+    if show_arm:
+        header += "  arm"
     typer.echo(header)
     for row in out["rows"]:
-        typer.echo(
+        line = (
             f"{row.get('candidate_id', '')!s:<24} "
             f"{_fmt(row.get('interface_iptm')):>10} "
             f"{_fmt(row.get('ranking_score')):>7} "
             f"{_fmt(row.get('min_pae_interface')):>7}  "
             f"{row.get('length', '')}"
         )
+        if show_arm:
+            line += f"  {row.get('source', '')}"
+        typer.echo(line)
     typer.echo("\ninterface_iptm is the sort key: global ipTM is skewed by size "
                "asymmetry, which is the minibinder case.")
+    if arms:
+        typer.echo("A design arm that does not beat control-scramble has not "
+                   "been shown to bind: the controls hold length and "
+                   "composition fixed and vary only the residue order.")
 
 
 def list_runs(limit: int = typer.Option(25, help="How many runs to show."),

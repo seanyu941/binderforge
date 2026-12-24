@@ -27,7 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from binderforge.ledger import ScreenLedger, missing_outputs
+from binderforge.ledger import SOURCES, ScreenLedger, missing_outputs
 from binderforge.units import is_missing
 
 METRIC_KEYS = (
@@ -251,7 +251,7 @@ def check_scores(df: pd.DataFrame, *, sort_by: str) -> None:
     if df["candidate_id"].duplicated().any():
         raise ValueError("scores.csv would have more than one row for a candidate; "
                          "it must hold each candidate's best sample once")
-    bad = set(df["source"]) - {"design", "byo"}
+    bad = set(df["source"]) - set(SOURCES)
     if bad:
         raise ValueError(f"scores.csv has unknown source(s) {sorted(bad)}")
     for col in SCORES_UNIT_INTERVAL:

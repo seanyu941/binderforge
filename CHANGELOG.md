@@ -298,6 +298,16 @@ default, a moved path, a new required step — not every commit.
   exempts `README.md` alongside `__init__.py`: neither can shadow another file,
   which is what the rule exists to prevent.
 
+### Added
+
+- **`--controls n`: a negative control arm.** Folds `n` composition-preserving
+  scrambles of the selected designs alongside the real ones -- same length,
+  same amino-acid multiset, shuffled order -- so a confidence score has a null
+  to be measured against. They are ordinary candidates with
+  `source=control-scramble` and `control_of` naming their parent, folded and
+  scored by the same code, and `binderforge results` now prints the arms side
+  by side. Off by default: each control is one more AF3 fold.
+
 ### Fixed
 
 - **`--sort-by min_pae_interface` ranked the worst candidates first.** A PAE is

@@ -357,6 +357,23 @@
         }
       ],
       "title": "Screen Top"
+    },
+    "N_CONTROLS": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "N Controls"
     }
   },
   "required": [
@@ -380,7 +397,8 @@
     "MODAL_APP_NAME",
     "MODAL_CLS_NAME",
     "MODAL_ENVIRONMENT_NAME",
-    "SCREEN_TOP"
+    "SCREEN_TOP",
+    "N_CONTROLS"
   ],
   "title": "DesignEnv",
   "type": "object",

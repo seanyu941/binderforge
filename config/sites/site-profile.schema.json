@@ -733,6 +733,18 @@
           "default": 128,
           "description": "Overridden per run by BINDERFORGE_TRIAGE_SCREEN_TOP."
         },
+        "n_controls": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": 0,
+          "description": "Overridden per run by BINDERFORGE_TRIAGE_N_CONTROLS."
+        },
         "max_isoelectric_point": {
           "anyOf": [
             {
