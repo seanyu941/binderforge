@@ -669,7 +669,7 @@ non-empty, and the rejection of a chain lacking MSA fields under
   five diffusion samples are reported as six. `_best_per_candidate` already
   deduplicates the *rows*, so rankings are unaffected; only the count is
   wrong. Pre-existing, now reproducible on demand. **Phase 9 owns it**, since
-  changing it changes a reported number.
+  changing it changes a reported number. *(Fixed in Phase 9; see below.)*
 - The stub needs no execute bit: it is run as `python <stub>` through
   `AF3_EXEC`.
 
@@ -992,7 +992,7 @@ GPU node and are last.
   candidates first. Pre-existing and user-visible. The ordering check
   deliberately exempts those keys rather than blessing the order. **Phase 9
   owns it**, with the n_samples inflation: it changes what a reported
-  ranking means.
+  ranking means. *(Fixed in Phase 9; see below.)*
 
 **Executed, part 6d (the MSA cache key).**
 
@@ -1214,6 +1214,31 @@ uninstallable. esm retired that fork at 3.4.2 and publishes to PyPI.
   can run on `LocalScheduler` against the Phase 5 stub.
 
 ### Phase 9 — scientific record
+
+**Done: the two reported-number defects.** Taken first, ahead of the rest of
+the phase and ahead of Phase 8, because both change what a result *means*
+rather than what it costs, and the first real pilot had already produced a
+`scores.csv` a reader would have misread.
+
+- **`--sort-by min_pae_interface` ranked backwards.** `scoring.rank` sorted
+  every key descending; a PAE is an error in angstroms. Direction now comes
+  from `best_first_is_ascending`, so the best candidate is the first row for
+  every key. This was worse than an upside-down table: `--top` keeps the head
+  of that order, so it discarded the good candidates and kept the bad. The
+  ordering check in `check_scores` no longer exempts those columns -- it could
+  not, while `rank` was producing the order it would have rejected.
+- **`n_samples` was inflated by one.** AF3 writes each diffusion sample's
+  confidences *and* a copy of the best one at the job root; the count included
+  that copy. It now counts per-sample files only, with a floor of 1 for a
+  candidate whose per-sample output is absent -- AF3 still wrote that file from
+  a sample, so 0 would read as "scored from nothing". The overcount was exactly
+  one, so the tests check several sample counts: "excludes the copy" and
+  "subtracts one" are not the same rule.
+
+Neither changed any ranking produced by the default `interface_iptm` sort, so
+earlier results under that default stand.
+
+**Still to do in this phase:**
 - `--controls n`: mono-residue composition-preserving shuffle seeded from the
   task seed, carried as ordinary candidates with `source="control-scramble"`,
   reported as a separate arm. Positive control is an optional

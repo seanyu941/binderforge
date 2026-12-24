@@ -137,6 +137,14 @@ length rather than their binding.
 `min_pae_interface` is worth reading alongside it. It catches the failure ipTM
 misses: a binder confidently placed but barely in contact.
 
+Sort direction follows the metric, so the best candidate is always the first
+row. `interface_iptm`, `ranking_score`, `iptm` and `ptm` are confidences and
+sort descending; `min_pae_interface` and the other PAE columns are predicted
+errors in angstroms and sort ascending. This matters beyond presentation:
+`--top` keeps the head of that order, so a wrong direction would discard the
+candidates you want.
+
 `n_samples` records how many AlphaFold 3 diffusion samples contributed to a
 row. A candidate scored from one sample is weaker evidence than one scored
-from five.
+from five. It counts diffusion samples only: AlphaFold 3 also writes a copy of
+the best sample at the job root, and that copy is not counted.

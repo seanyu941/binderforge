@@ -119,6 +119,25 @@ def _sample_label(path: Path) -> str:
     return parent if parent.startswith("seed-") else "top"
 
 
+def _count_samples(scores: pd.DataFrame) -> pd.Series:
+    """How many diffusion samples a candidate was scored from.
+
+    The per-sample files are the samples. The top-level file duplicates the
+    best of them, so counting every row overcounts by exactly one whenever AF3
+    wrote both -- which is the normal case.
+
+    A candidate with *only* a top-level file still rests on one sample, not
+    zero: AF3 wrote that file from a sample, the per-sample files are simply
+    not on disk (``--norun_data_pipeline`` runs, or output that was cleaned up).
+    """
+    if "sample" not in scores.columns:
+        return scores.groupby("candidate_id")["candidate_id"].transform("size")
+    per_sample = scores["sample"] != "top"
+    counts = per_sample.groupby(scores["candidate_id"]).transform("sum").astype(int)
+    # No per-sample file at all: the top-level file is the one sample we know of.
+    return counts.where(counts > 0, 1)
+
+
 def _best_per_candidate(scores: pd.DataFrame) -> pd.DataFrame:
     """One row per candidate: the best sample.
 
@@ -130,11 +149,15 @@ def _best_per_candidate(scores: pd.DataFrame) -> pd.DataFrame:
     The best sample is the honest summary, which is what AF3's own top-level
     file records. ``n_samples`` is carried through so a candidate scored from
     one sample is distinguishable from one scored from five.
+
+    ``n_samples`` counts *diffusion samples*, so it must not count the
+    top-level file: that is AF3's copy of whichever sample ranked best, not a
+    sample of its own. Counting rows reported 6 for a default 5-sample run and
+    7 for two seeds of three -- every count one too high.
     """
     if scores.empty or "candidate_id" not in scores.columns:
         return scores
-    counts = scores.groupby("candidate_id")["candidate_id"].transform("size")
-    scores = scores.assign(n_samples=counts)
+    scores = scores.assign(n_samples=_count_samples(scores))
 
     key = "ranking_score" if "ranking_score" in scores.columns else DEFAULT_SORT
     if key not in scores.columns:
@@ -160,15 +183,33 @@ def _candidate_id_for(path: Path, known: set[str]) -> str | None:
     return None
 
 
+#: Metrics where a SMALLER value is better: a predicted error, in angstroms.
+#: Everything else here is a confidence, where larger is better. `rank` used to
+#: sort every key descending, so `--sort-by min_pae_interface` returned the
+#: WORST candidates first, and `--top` then kept exactly those.
+SCORES_LOWER_IS_BETTER = ("min_pae_interface", "pae_interface", "min_pae")
+
+
+def best_first_is_ascending(sort_by: str) -> bool:
+    """Which sort direction puts the best candidate first for this metric."""
+    return sort_by in SCORES_LOWER_IS_BETTER
+
+
 def rank(scores: pd.DataFrame, *, sort_by: str = DEFAULT_SORT, top: int | None = None,
          min_score: float | None = None) -> pd.DataFrame:
+    """Best candidate first, whichever direction that is for ``sort_by``.
+
+    The direction matters twice over: it decides the order of scores.csv, and
+    `--top` keeps the head of that order, so a backwards sort does not merely
+    present the table upside down -- it discards every good candidate.
+    """
     if scores.empty:
         return scores
     df = scores
     if min_score is not None and "ranking_score" in df.columns:
         df = df[df["ranking_score"] >= min_score]
     if sort_by in df.columns:
-        df = df.sort_values(sort_by, ascending=False)
+        df = df.sort_values(sort_by, ascending=best_first_is_ascending(sort_by))
     return (df.head(top) if top else df).reset_index(drop=True)
 
 
@@ -194,12 +235,6 @@ def to_fasta_records(scores: pd.DataFrame, top: int | None = None):
 SCORES_REQUIRED = ("candidate_id", "sequence", "source", "n_samples")
 #: AF3 bounds these to [0, 1]; ranking_score is not bounded (clashes subtract).
 SCORES_UNIT_INTERVAL = ("iptm", "ptm", "interface_iptm")
-#: Metrics where a SMALLER value is better: a predicted error, in angstroms.
-#: `rank` sorts every key descending, so sorting by one of these puts the
-#: worst candidates first -- a pre-existing defect, recorded in the plan for
-#: Phase 9 (it changes what a reported ranking means). Until then the
-#: ordering check below does not pretend such a table is correctly ranked.
-SCORES_LOWER_IS_BETTER = ("min_pae_interface", "pae_interface", "min_pae")
 
 
 def check_scores(df: pd.DataFrame, *, sort_by: str) -> None:
@@ -224,8 +259,12 @@ def check_scores(df: pd.DataFrame, *, sort_by: str) -> None:
             vals = pd.to_numeric(df[col], errors="coerce").dropna()
             if not vals.between(0, 1).all():
                 raise ValueError(f"scores.csv {col} outside [0, 1]")
-    if sort_by not in SCORES_LOWER_IS_BETTER:
-        key = pd.to_numeric(df[sort_by], errors="coerce").dropna()
-        if not key.is_monotonic_decreasing:
-            raise ValueError(f"scores.csv is not ranked by {sort_by}")
+    key = pd.to_numeric(df[sort_by], errors="coerce").dropna()
+    # Best first, which for an error metric means ascending. This check used to
+    # exempt those columns entirely, because `rank` sorted them backwards and an
+    # honest check would have failed every such run.
+    ordered = (key.is_monotonic_increasing if best_first_is_ascending(sort_by)
+               else key.is_monotonic_decreasing)
+    if not ordered:
+        raise ValueError(f"scores.csv is not ranked by {sort_by}")
 

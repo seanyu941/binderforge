@@ -300,6 +300,17 @@ default, a moved path, a new required step — not every commit.
 
 ### Fixed
 
+- **`--sort-by min_pae_interface` ranked the worst candidates first.** A PAE is
+  a predicted error in angstroms, where smaller is better, but `rank` sorted
+  every key descending. Because `--top` keeps the head of that order, the flag
+  did not merely present the table upside down: it discarded every good
+  candidate. Sort direction now follows the metric. Runs that used the default
+  `interface_iptm` sort were never affected.
+- **`n_samples` in `scores.csv` was one too high.** AlphaFold 3 writes each
+  diffusion sample's confidences and a copy of the best one at the job root,
+  and the count included that copy, so a default five-sample run reported six.
+  It now counts diffusion samples only. A candidate with no per-sample files on
+  disk still reports 1, since AF3 wrote its top-level file from a sample.
 - **A successful run was reported `FAILED` whenever triage filtered anything.**
   The fold array's size is fixed when the job is submitted -- `min(screen_top,
   n_designs)` -- which is before triage has run, so it is only ever an upper
