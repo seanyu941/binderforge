@@ -64,6 +64,18 @@ cpus = 6
 [fold]
 af3_module = "AlphaFold/3.0.1"   # exports the staged databases as $DB_DIR
 msa_partition = "day"
+# Measured 2026-12-25: the `day` partition has MaxTime=1-00:00:00, which is
+# exactly what settings.py asks for by default -- and a job requesting the
+# partition maximum can never be backfilled, because backfill only fills a gap
+# the job is guaranteed to finish inside, and a full 24-hour window on a node
+# never opens on an 11,552-CPU partition. The MSA job therefore waited on raw
+# priority alone: submitted 2026-12-23, scheduled to start 2026-12-27T02:40.
+#
+# Anything strictly below MaxTime restores backfill. 12 hours is still several
+# times a single target's AF3 data pipeline and leaves plenty of headroom;
+# tighten it once a completed run's results/resources.json gives the measured
+# elapsed for this stage.
+msa_time = "12:00:00"
 predict_partition = "gpu"
 prepare_partition = "day"
 fold_partition = "gpu"
