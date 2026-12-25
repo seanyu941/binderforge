@@ -670,6 +670,55 @@ Measured 2026-12-22 on a login node.
 Counting `mmcif_files` takes about 4 seconds, which is why the MSA cache
 fingerprint reads the top level rather than stat-ing every file.
 
+## Queue time: accounts and backfill
+
+Measured 2026-12-25, from a pilot that sat `PENDING (Priority)` for two days.
+
+**Pick the account deliberately.** `sshare -U -u $USER` lists every association
+you hold, and on Bouchet they are not interchangeable:
+
+| Account | NormShares | FairShare factor |
+|---|---|---|
+| `pi_ai32` | 0.100000 | 0.585 |
+| `pi_mg269` | 0.006944 | 0.336 |
+| `prio_mg269_exc_gpu` | 0.007092 | 0.026 |
+
+A 14x difference in shares feeds straight into the multifactor priority, and
+standard-tier partitions are free either way -- so the only cost of choosing
+the stronger account is fairshare you were not going to spend. Set it once:
+
+```bash
+export BINDERFORGE_CLUSTER_ACCOUNT=pi_ai32
+```
+
+**Never request a partition's `MaxTime`.** `day` has `MaxTime=1-00:00:00`, and
+`settings.py` asks for exactly `1-00:00:00` for the MSA stage by default. A job
+requesting the cap can never be backfilled: backfill only fills a gap the job
+is guaranteed to finish inside, and a full 24-hour window on an 11,552-CPU
+partition does not open. The job waits on raw priority instead, which is how a
+one-hour alignment ended up scheduled four days after submission.
+
+`[fold] msa_time = "12:00:00"` in the profile fixes it. The same trap applies
+to any stage pointed at `day` or `week`; `gpu` has `MaxTime=UNLIMITED` and is
+unaffected.
+
+```
+scontrol show partition <name> | tr ' ' '\n' | grep MaxTime
+```
+
+**Reading a pending job.** `squeue`'s reason field is the first thing to look
+at, and `scontrol show job <id>` gives `StartTime` and `SchedNodeList` once the
+scheduler has planned it:
+
+```bash
+squeue -u "$USER" -o "%.10i %.22j %.9P %.8T %.11l %.6C %.8m %R | dep=%E"
+squeue -u "$USER" --start
+```
+
+`Priority` means it is queued and will run. `Dependency` on the downstream
+stages is correct and expected -- every stage is submitted at once with Slurm
+dependencies, so only the head of the graph competes for a slot.
+
 ## Measured scheduler behaviour
 
 Measured on 2026-12-22 with throwaway jobs (Slurm 25.11.9; about ten CPU

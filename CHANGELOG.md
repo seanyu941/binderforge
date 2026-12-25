@@ -32,6 +32,15 @@ default, a moved path, a new required step — not every commit.
 > fails at start with "No such file or directory". Runs submitted after the
 > pull are unaffected.
 
+### Changed
+
+- **Bouchet's MSA stage asks for 12 hours instead of 24.** The `day` partition
+  has `MaxTime=1-00:00:00` and the default asked for exactly that, which made
+  the job ineligible for backfill -- it could only start when a node had a full
+  24-hour window free, so a one-hour alignment waited days on raw priority.
+  Anything below the cap restores backfill. If you run elsewhere, check your
+  partition's `MaxTime` against what your stages request.
+
 ### Added
 
 - **`BINDERFORGE_DESIGN_ENGINE_PATH`**: a Python file exposing a
