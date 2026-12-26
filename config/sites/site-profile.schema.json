@@ -181,7 +181,7 @@
         },
         "mem": {
           "type": "string",
-          "default": "96G",
+          "default": "128G",
           "description": "Overridden per run by BINDERFORGE_DESIGN_MEM."
         },
         "constraint": {

@@ -209,7 +209,7 @@ settings; `binderforge settings` shows the values in effect for you.
 | `BINDERFORGE_DESIGN_GPUS` | str | `1` |
 | `BINDERFORGE_DESIGN_TIME` | str | `06:00:00` |
 | `BINDERFORGE_DESIGN_CPUS` | int | `8` |
-| `BINDERFORGE_DESIGN_MEM` | str | `96G` |
+| `BINDERFORGE_DESIGN_MEM` | str | `128G` |
 | `BINDERFORGE_DESIGN_CONSTRAINT` | str | unset |
 | `BINDERFORGE_DESIGN_MAX_CONCURRENT` | int | `8` |
 | `BINDERFORGE_DESIGN_BATCH_SIZE` | int | `6` |

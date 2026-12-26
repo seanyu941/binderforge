@@ -228,3 +228,57 @@ def test_every_terminal_state_counts_as_finished():
                                "max_rss_bytes": 2048, "efficiency": {"cpu": 0.1}}}}
         out = accounting.by_stage({"bforge-design-abc": "1"}, acct)
         assert "incomplete" not in out["design"], state
+
+
+#: The two design tasks of Bouchet job 38629869, 2026-12-25. Task 1 completed
+#: 60 MiB under its request; task 0, same job and node, used half that. These
+#: are the numbers this warning exists for.
+BOUCHET_DESIGN_PEAK = 103019298816      # 95.94 GiB
+BOUCHET_DESIGN_SIBLING = 57447297024    # 53.50 GiB
+BOUCHET_DESIGN_REQ = 103079215104       # 96 GiB
+BOUCHET_FOLD_PEAK = 7146614784          # 6.66 GiB
+BOUCHET_FOLD_REQ = 85899345920          # 80 GiB
+
+
+def test_a_near_miss_on_memory_is_called_out():
+    note = accounting.memory_note(BOUCHET_DESIGN_PEAK, BOUCHET_DESIGN_REQ)
+    assert note and "99.9%" in note
+    assert "Raise it" in note, "the note has to say which way to move"
+
+
+def test_a_wasteful_memory_request_is_called_out_differently():
+    note = accounting.memory_note(BOUCHET_FOLD_PEAK, BOUCHET_FOLD_REQ)
+    assert note and "Lowering it" in note
+    assert "larger target" in note, (
+        "one run's peak is not the worst case, and the note must not invite "
+        "someone to size AF3 from a single small complex"
+    )
+
+
+def test_a_comfortable_request_says_nothing():
+    """Silence is the common case; a warning on every stage is no warning."""
+    assert accounting.memory_note(BOUCHET_DESIGN_SIBLING, BOUCHET_DESIGN_REQ) is None
+
+
+def test_memory_note_needs_both_numbers():
+    """A running stage has no MaxRSS yet. It must not read as 0% of request."""
+    assert accounting.memory_note(None, BOUCHET_DESIGN_REQ) is None
+    assert accounting.memory_note(BOUCHET_DESIGN_PEAK, None) is None
+    assert accounting.memory_note(0, BOUCHET_DESIGN_REQ) is None
+
+
+def test_the_stage_rollup_carries_the_note():
+    """by_stage takes the max across tasks, so one hot task flags the stage."""
+    acct = {"jobs": {
+        "9_0": {"State": "COMPLETED", "elapsed_seconds": 387.0,
+                "max_rss_bytes": BOUCHET_DESIGN_SIBLING,
+                "req_mem_bytes": BOUCHET_DESIGN_REQ, "efficiency": {"cpu": 0.16}},
+        "9_1": {"State": "COMPLETED", "elapsed_seconds": 387.0,
+                "max_rss_bytes": BOUCHET_DESIGN_PEAK,
+                "req_mem_bytes": BOUCHET_DESIGN_REQ, "efficiency": {"cpu": 0.17}},
+    }}
+    out = accounting.by_stage({"bforge-design-abc": "9"}, acct)
+    assert "Raise it" in out["design"]["memory_note"], (
+        "the mean of the two tasks is comfortable; the max is not, and the "
+        "max is what kills a job"
+    )
