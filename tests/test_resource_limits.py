@@ -104,14 +104,53 @@ def test_details_empty_for_no_jobs():
 
 
 @pytest.mark.parametrize("text,expected", [
-    ("51203204K", 51203204e3),
-    ("3.5G", 3.5e9),
+    # Slurm's suffixes are BINARY. These expectations were 1e3-based until
+    # 2026-12-26 -- written to match what the parser did rather than what
+    # sacct means, so they could never have caught the error.
+    ("51203204K", 51203204 * 1024),
+    ("3.5G", 3.5 * 1024**3),
+    ("96G", 96 * 1024**3),
+    # ReqMem carries a per-node / per-cpu tag on most Slurm versions. This
+    # used to make the whole string unparseable, so every real ReqMem came
+    # back as 0.0 and said nothing about it.
+    ("80Gn", 80 * 1024**3),
+    ("96Gc", 96 * 1024**3),
+    ("4000Mn", 4000 * 1024**2),
     ("1024", 1024.0),
     ("", 0.0),
     ("weird", 0.0),
 ])
 def test_size_parsing(text, expected):
     assert parse_size(text) == pytest.approx(expected)
+
+
+def test_the_two_slurm_size_parsers_agree():
+    """accounting and the CLI must not disagree about what 96G means.
+
+    They did: accounting read binary, units read decimal, and the gap was
+    6.9% on a G value. accounting now delegates, so this pins that they stay
+    one parser rather than two that happen to match today.
+    """
+    from binderforge.accounting import _bytes
+
+    for text in ("96G", "80Gn", "51203204K", "4000Mn", "3.5G"):
+        assert _bytes(text) == int(parse_size(text)), text
+
+
+def test_a_sacct_field_with_no_measurement_reads_as_absent():
+    """sacct writes an empty field, or 0, for a step that recorded nothing.
+
+    accounting distinguishes that from a number -- None, not 0 -- because
+    every consumer of max_rss_bytes filters on None and a bogus zero would
+    drag a stage's reported peak down.
+    """
+    from binderforge.accounting import _bytes
+
+    assert _bytes("") is None
+    assert _bytes(None) is None
+    assert _bytes("0") is None
+    assert _bytes("weird") is None
+    assert _bytes("27224K") == 27224 * 1024
 
 
 # ------------------------------------------------------------ exit-code advice

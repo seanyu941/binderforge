@@ -211,7 +211,13 @@ def cancel(run_id: str = typer.Argument(...),
 _TRIVIAL_RSS_BYTES = 100e6
 
 
-def _rss_is_tiny(text: str) -> bool:
+def _rss_is_tiny(text: str | None) -> bool:
+    """True only when a real, small MaxRSS was recorded.
+
+    Optional because sacct may not have reported MaxRSS at all. Absent is not
+    tiny: `0 <` excludes both a missing field and an unparseable one, so a
+    job we know nothing about is never diagnosed as "died before loading".
+    """
     return 0 < parse_size(text) < _TRIVIAL_RSS_BYTES
 
 
@@ -234,7 +240,7 @@ def _diagnose(info: dict, stage: str, out: dict, raw: str) -> None:
         if info.get("elapsed"):
             typer.echo(f"    ran for {info['elapsed']} and hit the limit")
         typer.echo("    raise BINDERFORGE_DESIGN_TIME")
-    elif max_rss and parse_size(max_rss) < _TRIVIAL_RSS_BYTES:
+    elif _rss_is_tiny(max_rss):
         typer.echo(f"    used only {max_rss}: died before loading models, so this")
         typer.echo("    is a code or environment problem, not a resource one")
 

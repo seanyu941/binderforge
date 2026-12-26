@@ -34,6 +34,15 @@ default, a moved path, a new required step — not every commit.
 
 ### Changed
 
+- **Slurm size strings are parsed as binary, and `ReqMem`'s tag no longer
+  breaks them.** `units.parse_size` read `K`/`M`/`G` as powers of 1000, so it
+  understated a `G` value by 6.9% and disagreed with `accounting`, which had
+  its own correct parser for the same format. It also returned `0.0` for any
+  `ReqMem` carrying the per-node/per-cpu suffix (`80Gn`) that most Slurm
+  versions emit -- silently, not as an error. There is now one parser;
+  `accounting` delegates to it. No printed number changes: both callers used
+  it for comparisons, not for display.
+
 - **`design.mem` rises from 96G to 128G, and Bouchet's profile asks for
   192G.** A measured design task peaked at 95.94 GiB against a 96 GiB
   request -- 60 MiB from being killed after six minutes of H200 time. Its

@@ -34,6 +34,8 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from binderforge.units import parse_size
+
 #: What is worth having, in the order sacct should print it. Anything the
 #: local sacct does not know is dropped before asking.
 WANTED = (
@@ -84,20 +86,19 @@ def _seconds(hms: str) -> float | None:
 
 
 def _bytes(quantity: str) -> int | None:
-    """sacct's MaxRSS/ReqMem: a number with a K/M/G/T suffix, binary units."""
-    text = (quantity or "").strip().rstrip("nc")  # ReqMem's per-node/per-cpu tag
-    if not text:
-        return None
-    unit = text[-1].upper()
-    scale = {"K": 1024, "M": 1024**2, "G": 1024**3, "T": 1024**4}
-    if unit in scale:
-        text, factor = text[:-1], scale[unit]
-    else:
-        factor = 1
-    try:
-        return int(float(text) * factor)
-    except ValueError:
-        return None
+    """sacct's MaxRSS/ReqMem as bytes, or None when there is nothing to read.
+
+    Delegates to ``units.parse_size``, which is the one parser for this
+    format. It used to be a second, independent implementation here -- correct,
+    while the shared one read the same suffixes as decimal. One format with two
+    parsers is one too many, and the wrong one was the shared one.
+
+    The return type differs from ``parse_size`` on purpose: this module
+    distinguishes "no measurement" from a number, and ``sacct`` writes an
+    empty field or ``0`` for a step that recorded nothing.
+    """
+    value = parse_size(quantity)
+    return int(value) if value else None
 
 
 def efficiency(row: dict[str, Any]) -> dict[str, float | None]:
