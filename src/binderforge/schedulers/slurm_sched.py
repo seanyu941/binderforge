@@ -173,6 +173,82 @@ def _dependency_flag(deps: list[Dependency]) -> str | None:
     return ",".join(f"{kind}:{':'.join(jids)}" for kind, jids in by_kind.items())
 
 
+#: How a pending reason should be read, worst first. Slurm has dozens of
+#: reason codes and they are not equally interesting: most runs sit at
+#: Priority, which is the system working. The three that matter are the ones
+#: that will never resolve on their own.
+#:
+#:   blocked   it will not start until somebody changes something
+#:   limited   an account, QOS or partition limit is holding it back
+#:   waiting   normal queueing; it will start
+#:
+#: Matched as a prefix, because Slurm appends detail to several of these
+#: ("ReqNodeNotAvail, UnavailableNodes:a1132u18n03").
+PENDING_REASONS: tuple[tuple[str, str, str], ...] = (
+    # (prefix, severity, what to do about it)
+    ("DependencyNeverSatisfied", "blocked",
+     "an earlier stage failed, so this one can never run. Cancel the run."),
+    ("JobHeldUser", "blocked",
+     "held by you: `scontrol release <jobid>`."),
+    ("JobHeldAdmin", "blocked",
+     "held by an administrator; ask the cluster's support desk why."),
+    ("launch failed requeued held", "blocked",
+     "the launch failed and Slurm held it. Check the node, then "
+     "`scontrol release <jobid>`."),
+    ("BadConstraints", "blocked",
+     "no node satisfies the constraint asked for; check the site profile."),
+    ("PartitionTimeLimit", "blocked",
+     "the time limit exceeds what this partition allows. Lower it."),
+    ("PartitionNodeLimit", "blocked",
+     "more nodes requested than this partition allows."),
+    ("PartitionConfig", "blocked",
+     "the request cannot be satisfied by this partition as configured."),
+    ("PartitionDown", "blocked", "the partition is down."),
+    ("InvalidAccount", "blocked",
+     "the account is not valid here; set BINDERFORGE_CLUSTER_ACCOUNT."),
+    ("InvalidQOS", "blocked", "the QOS is not valid for this account."),
+    ("ReqNodeNotAvail", "limited",
+     "the nodes it needs are unavailable -- usually a maintenance "
+     "reservation. It will start when the window ends."),
+    ("QOSMax", "limited",
+     "a QOS limit is capping you; it will start as your other jobs finish."),
+    ("QOSGrp", "limited", "a QOS group limit is capping this account."),
+    ("AssocMax", "limited",
+     "an association limit is capping you; it will start as others finish."),
+    ("AssocGrp", "limited",
+     "an account-level limit is capping this group -- often an exhausted "
+     "allocation. `sshare -U -u $USER` shows which accounts you may use."),
+    ("Dependency", "waiting",
+     "an earlier stage has not finished. Expected: every stage is queued at "
+     "once, so only the first competes for a slot."),
+    ("Resources", "waiting",
+     "waiting for nodes to free up."),
+    ("Priority", "waiting",
+     "queued behind higher-priority work."),
+)
+
+#: Ranked so an array whose tasks give different reasons reports the one worth
+#: acting on, rather than whichever row squeue printed first.
+_SEVERITY_RANK = {"waiting": 0, "limited": 1, "blocked": 2}
+
+
+def classify_pending(reason: str) -> tuple[str, str]:
+    """``(severity, advice)`` for a squeue reason. Unknown reasons are safe.
+
+    An unrecognised code is reported as ``waiting`` with no advice rather
+    than guessed at: Slurm's reason list grows, and inventing a diagnosis for
+    a code this table has never seen would be worse than saying nothing.
+    """
+    for prefix, severity, advice in PENDING_REASONS:
+        if reason.startswith(prefix):
+            return severity, advice
+    return "waiting", ""
+
+
+def _reason_rank(reason: str) -> int:
+    return _SEVERITY_RANK[classify_pending(reason)[0]]
+
+
 class SlurmScheduler:
     name = "slurm"
 
@@ -257,6 +333,67 @@ class SlurmScheduler:
             m = _ARRAY_TASK_RE.match(k)
             if m and m.group(1) == job_id:
                 out[int(m.group(2))] = v
+        return out
+
+    def pending(self, job_ids: list[str]) -> dict[str, dict]:
+        """Why each still-queued job has not started, from ``squeue``.
+
+        ``sacct`` says a job is PENDING and stops there, which is the whole
+        of what ``status`` could previously report. A run can then sit for
+        days looking identical to one submitted a minute ago -- the episode
+        this exists for cost four days and had to be diagnosed by hand on the
+        cluster, when ``squeue`` had the answer the entire time.
+
+        Only queued and running jobs appear: ``squeue`` forgets a job once it
+        finishes, and the absence of a row is not an error.
+
+        Best effort, exactly as accounting is. No ``squeue`` on this host, a
+        non-zero exit, unreadable output -- all return what was gathered so
+        far. A status query must not fail because the scheduler was briefly
+        unreachable; being unable to explain a wait is not itself a failure.
+        """
+        if not job_ids:
+            return {}
+        try:
+            proc = self._run(
+                # %r is the reason alone; %R is the reason OR the node list,
+                # depending on state, which would need parsing back apart.
+                ["squeue", "--jobs", ",".join(job_ids), "--noheader",
+                 "--array", "--format=%i|%T|%r|%S|%E"],
+                capture_output=True, text=True,
+            )
+        except OSError:
+            return {}
+        if proc.returncode != 0:
+            return {}
+
+        out: dict[str, dict] = {}
+        for line in (proc.stdout or "").splitlines():
+            parts = [p.strip() for p in line.split("|")]
+            if len(parts) < 5:
+                continue
+            jid, state, reason, start, dependency = parts[:5]
+            if state != "PENDING":
+                continue
+            # An array's queued tasks arrive collapsed as 38383163_[0-3%10]
+            # and a single one as 38383163_7. expand_job_id already knows how
+            # to read both -- its docstring notes that two callers used to
+            # carry their own copy of this, so this is not a third.
+            pairs = expand_job_id(jid)
+            base = pairs[0][0]
+            slot = out.setdefault(base, {
+                "reason": reason, "start_time": "", "dependency": "",
+                "n_pending": 0,
+            })
+            slot["n_pending"] = int(slot["n_pending"]) + len(pairs)
+            if start and start not in ("N/A", "Unknown"):
+                slot["start_time"] = start
+            if dependency:
+                slot["dependency"] = dependency
+            # Across an array's rows, the reason that needs acting on wins
+            # over the one that only means "waiting its turn".
+            if _reason_rank(reason) > _reason_rank(str(slot["reason"])):
+                slot["reason"] = reason
         return out
 
     def details(self, job_ids: list[str]) -> dict[str, dict]:

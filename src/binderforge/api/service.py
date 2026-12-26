@@ -243,6 +243,11 @@ class Service:
                     out["corrections"] = notes
                 if hasattr(sched, "details"):
                     out["scheduler_detail"] = sched.details(job_ids)
+                # Why anything still queued has not started. Separate from
+                # `details`, which reads sacct: sacct says PENDING and stops,
+                # and the reason lives only in squeue.
+                if hasattr(sched, "pending"):
+                    out["scheduler_pending"] = sched.pending(job_ids)
             except Exception as e:
                 out["scheduler_states_error"] = f"{type(e).__name__}: {e}"
 
