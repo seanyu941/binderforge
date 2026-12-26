@@ -98,6 +98,8 @@ def status(
                         fg=typer.colors.YELLOW)
             _diagnose(info, stage, out, raw)
 
+    _report_queued(out, jobs)
+
     failures = out.get("failures") or {}
     if failures:
         typer.echo("")
@@ -219,6 +221,55 @@ def _rss_is_tiny(text: str | None) -> bool:
     job we know nothing about is never diagnosed as "died before loading".
     """
     return 0 < parse_size(text) < _TRIVIAL_RSS_BYTES
+
+
+def _report_queued(out: dict, jobs: dict) -> None:
+    """Say why anything still queued has not started.
+
+    Without this a run wedged for four days looks exactly like one submitted
+    a minute ago: `sacct` reports PENDING and the reason lives only in
+    `squeue`. The stage lines above already show PENDING; this says why.
+
+    Stages merely waiting on an earlier stage are summarised in one line
+    rather than listed. In a seven-stage run six of them are always waiting
+    on a dependency, and printing six identical paragraphs would bury the one
+    stage that is actually stuck.
+    """
+    from binderforge.schedulers.slurm_sched import classify_pending
+
+    pending = out.get("scheduler_pending") or {}
+    if not pending:
+        return
+
+    rows = []
+    for stage in out.get("stages", []):
+        jid = next((v for k, v in jobs.items() if f"-{stage}-" in k), None)
+        info = pending.get(jid) if jid else None
+        if info:
+            rows.append((stage, jid, info, *classify_pending(str(info.get("reason", "")))))
+
+    if not rows:
+        return
+    interesting = [r for r in rows if r[3] != "waiting" or r[2].get("reason") != "Dependency"]
+    waiting_on_deps = [r[0] for r in rows if r[2].get("reason") == "Dependency"]
+
+    typer.echo("")
+    n = len(rows)
+    typer.secho(f"  queued: {n} stage{'' if n == 1 else 's'} not started yet",
+                bold=True)
+    for stage, jid, info, severity, advice in interesting:
+        colour = {"blocked": typer.colors.RED,
+                  "limited": typer.colors.YELLOW}.get(severity)
+        n = int(info.get("n_pending") or 1)
+        tasks = f" ({n} tasks)" if n > 1 else ""
+        typer.secho(f"    {stage} [{jid}]{tasks}: {info.get('reason') or 'unknown'}",
+                    fg=colour)
+        if advice:
+            typer.echo(f"      {advice}")
+        if info.get("start_time"):
+            typer.echo(f"      scheduler estimates a start at {info['start_time']}")
+    if waiting_on_deps:
+        typer.echo(f"    waiting on an earlier stage: {', '.join(waiting_on_deps)}")
 
 
 def _diagnose(info: dict, stage: str, out: dict, raw: str) -> None:

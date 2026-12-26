@@ -72,6 +72,15 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **`binderforge status` says why a queued run has not started.** `sacct`
+  reports `PENDING` and stops there, so a run wedged for days looked exactly
+  like one submitted a minute ago. Status now reads `squeue` for each queued
+  stage and reports the reason, what to do about it, and the scheduler's
+  estimated start. Reasons are graded: `blocked` will not start until you
+  change something, `limited` is an account or reservation cap, `waiting` is
+  the system working. Best effort -- no `squeue`, or a failing one, leaves
+  status exactly as it was.
+
 - **`docs/results-schema.md`**: a data dictionary for everything a run writes
   to `results/` -- every column, its units, its direction, and the conventions
   that are easy to get wrong (ångströms and lower-is-better for

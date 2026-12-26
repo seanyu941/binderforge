@@ -24,6 +24,55 @@ tail -40 <run_dir>/logs/*design*_0.err
 A `MaxRSS` in the low megabytes against a large request is not a memory
 problem — it is a process that exited before loading a model.
 
+## Nothing is running and nothing has failed
+
+`binderforge status` says a stage is `PENDING` and nothing is moving. Run it
+again and read the **queued** block: it reports each queued stage's reason
+from `squeue`, what to do about it, and when Slurm expects it to start.
+
+```
+  queued: 4 stages not started yet
+    msa [38383159]: Priority
+      queued behind higher-priority work.
+      scheduler estimates a start at 2026-12-27T02:40:00
+    waiting on an earlier stage: prepare, fold, score
+```
+
+**Only the first stage competes for a slot.** Every stage is submitted at
+once with Slurm dependencies, so `prepare`, `fold` and `score` waiting on a
+dependency is the design working, not three problems. There is one question:
+why has the head of the graph not started?
+
+The reasons fall into three kinds.
+
+| kind | meaning |
+|---|---|
+| waiting | `Priority`, `Resources`, `Dependency` — it will start |
+| limited | an account, QOS or reservation limit is holding it back |
+| blocked | it will not start until you change something |
+
+A **blocked** reason is the one to act on now: `DependencyNeverSatisfied`
+(an earlier stage failed, so cancel the run), `PartitionTimeLimit` (the time
+limit exceeds what the partition allows), `InvalidAccount`, or a held job.
+
+If the reason is `Priority` and the estimated start is days away, two things
+are usually worth checking before you wait:
+
+- **The time limit.** A job asking for a partition's exact `MaxTime` can
+  never be backfilled, because backfill only fills a gap the job is
+  guaranteed to finish inside. Compare them:
+  `scontrol show partition <name> | tr ' ' '\n' | grep MaxTime`.
+- **The memory request.** A large memory request is as hard to schedule as a
+  long time limit. `results/resources.json` from a previous run reports what
+  each stage actually used, and flags a request that is far larger than
+  needed.
+- **The account.** `sshare -U -u $USER` lists every account you may charge,
+  with its shares. They are often not equivalent, and the default is not
+  necessarily the strongest. Set `BINDERFORGE_CLUSTER_ACCOUNT`.
+
+An unrecognised reason is shown as-is with no advice: Slurm's list grows, and
+a guessed diagnosis would be worse than none.
+
 ## Out of memory
 
 ```
