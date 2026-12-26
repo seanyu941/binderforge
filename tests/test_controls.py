@@ -17,12 +17,16 @@ Each of those is a test below.
 
 from __future__ import annotations
 
+import tempfile
 from collections import Counter
+from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from binderforge.design import controls
 from binderforge.ledger import CONTROL_SOURCE, SOURCES, Candidate
+from binderforge.units import is_missing
 
 pytestmark = pytest.mark.unit
 
@@ -304,3 +308,62 @@ def test_one_arm_is_not_summarised():
 
     df = pd.DataFrame({"source": ["design"] * 3, "interface_iptm": [0.4, 0.3, 0.2]})
     assert _summarise_arms(df) == []
+
+
+# ------------------------------------------------- the control link in results
+
+def test_scores_carry_the_parent_of_each_control():
+    """A control is only interpretable next to the design it scrambles.
+
+    `source` supports comparing arm medians, which is the weaker claim. The
+    paired comparison -- this design against its own scramble, same length and
+    same composition -- needs the link, and needs it in the table people read
+    rather than only in screen/candidates.json.
+    """
+    import json
+
+    from binderforge.fold import scoring
+    from binderforge.ledger import Candidate, ScreenLedger
+
+    parent = Candidate(candidate_id="d_abc12345_s00_000", sequence="DEADBEEF",
+                       source="design", seed=0)
+    control = Candidate(candidate_id="c_abc12345_000", sequence="EDBAEFDB",
+                        source="control-scramble", seed=0,
+                        control_of="d_abc12345_s00_000")
+    ledger = ScreenLedger(run_id="r_abc12345", target_id="t",
+                          entries=[parent, control])
+
+    with tempfile.TemporaryDirectory() as tmp:
+        fold = Path(tmp)
+        for cid, iptm in ((parent.candidate_id, 0.54), (control.candidate_id, 0.08)):
+            d = fold / cid
+            d.mkdir(parents=True)
+            (d / f"{cid}_summary_confidences.json").write_text(json.dumps(
+                {"ranking_score": iptm, "iptm": iptm,
+                 "chain_pair_iptm": [[0.9, iptm], [iptm, 0.9]]}))
+        scores, _failures = scoring.collect(fold, ledger)
+
+    assert "control_of" in scores.columns, (
+        "scores.csv must say which design each control was scrambled from"
+    )
+    by_id = scores.set_index("candidate_id")["control_of"].to_dict()
+    assert by_id["c_abc12345_000"] == "d_abc12345_s00_000"
+    # is_missing, not `is None`: this column is string-or-absent, and pandas
+    # represents the absent half as NaN or None depending on the inferred
+    # dtype and the pandas version. It reaches a CSV as an empty cell either
+    # way, which is what a reader has to handle.
+    assert is_missing(by_id["d_abc12345_s00_000"]), "a design is nobody's control"
+
+
+def test_the_control_link_survives_ranking():
+    """rank() reorders and truncates; the column must come through intact."""
+    from binderforge.fold import scoring
+
+    df = pd.DataFrame([
+        {"candidate_id": "d_1", "interface_iptm": 0.5, "control_of": None},
+        {"candidate_id": "c_1", "interface_iptm": 0.1, "control_of": "d_1"},
+    ])
+    ranked = scoring.rank(df, sort_by="interface_iptm")
+    assert list(ranked["candidate_id"]) == ["d_1", "c_1"], "best first"
+    linked = list(ranked["control_of"])
+    assert is_missing(linked[0]) and linked[1] == "d_1"

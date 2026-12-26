@@ -63,6 +63,18 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **`docs/results-schema.md`**: a data dictionary for everything a run writes
+  to `results/` -- every column, its units, its direction, and the conventions
+  that are easy to get wrong (ångströms and lower-is-better for
+  `min_pae_interface`; why `interface_iptm` and not `iptm`; why `design_score`
+  and the AF3 metrics are not comparable).
+
+- **`scores.csv` carries `control_of`**, the design each control was scrambled
+  from. It was in the ledger but not in the results table, so the paired
+  comparison a composition-matched control exists for -- a design against its
+  own scramble -- meant re-reading `screen/candidates.json` and joining by
+  hand.
+
 - **`BINDERFORGE_DESIGN_ENGINE_PATH`**: a Python file exposing a
   `DesignEngine`, loaded by stage 3 instead of the vendored ESMFold2 engine.
   The path travels in `design.env` as `DESIGN_ENGINE`, so a run records which
