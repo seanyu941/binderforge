@@ -10,7 +10,10 @@ from __future__ import annotations
 
 import math
 
-_UNITS = {"K": 1e3, "M": 1e6, "G": 1e9, "T": 1e12, "P": 1e15}
+#: Slurm's size suffixes are BINARY: 96G in ReqMem is 96 GiB, not 96 GB.
+#: This was decimal until 2026-12-26, which understated every G value by 6.9%.
+_UNITS = {"K": 1024.0, "M": 1024.0**2, "G": 1024.0**3,
+          "T": 1024.0**4, "P": 1024.0**5}
 
 
 def is_missing(value) -> bool:
@@ -35,10 +38,20 @@ def parse_size(text: str | None) -> float:
     arrive bare. Returning 0.0 rather than raising is deliberate: these values
     are used for reporting, and a malformed field should not abort a status
     query.
+
+    **The suffixes are binary.** ``96G`` is 96 GiB. This read them as decimal
+    until 2026-12-26, which understated a ``G`` value by 6.9% and disagreed
+    with ``accounting``, which had its own correct parser for the same format.
+
+    **``ReqMem`` carries a trailing ``n`` or ``c``** -- per node, or per CPU --
+    on most Slurm versions. That tag used to make the whole string
+    unparseable, so every real ``ReqMem`` returned 0.0 silently. It is
+    stripped; which of the two it is does not change the size, only what the
+    size is *per*, and no caller here divides by anything.
     """
     if not text:
         return 0.0
-    text = text.strip()
+    text = text.strip().rstrip("nNcC")
     if not text:
         return 0.0
     suffix = text[-1].upper()
@@ -50,12 +63,3 @@ def parse_size(text: str | None) -> float:
         return float(number) * multiplier
     except ValueError:
         return 0.0
-
-
-def format_size(num_bytes: float) -> str:
-    """Human-readable size, for messages that quote a measured value."""
-    for unit in ("B", "KB", "MB", "GB", "TB"):
-        if abs(num_bytes) < 1000 or unit == "TB":
-            return f"{num_bytes:.1f} {unit}" if unit != "B" else f"{int(num_bytes)} B"
-        num_bytes /= 1000
-    return f"{num_bytes:.1f} TB"
