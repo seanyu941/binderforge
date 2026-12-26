@@ -197,3 +197,34 @@ def test_scoring_still_succeeds_when_accounting_raises(tmp_path, monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(RuntimeError("sacct ate it")))
     assert score_cli.main(["--run-dir", str(rd.path)]) == 0
     assert (rd.results_dir / "report.json").is_file()
+
+
+def test_a_stage_still_running_is_labelled_incomplete():
+    """The score stage writes this file while running, so its own row is
+    partial by construction. Unlabelled, "scoring used 0% CPU" reads as a
+    measurement -- and these numbers are what the next run is sized from."""
+    acct = {"jobs": {
+        "100": {"State": "COMPLETED", "elapsed_seconds": 60.0,
+                "max_rss_bytes": 1024, "efficiency": {"cpu": 0.5}},
+        "101": {"State": "RUNNING", "elapsed_seconds": 4.0,
+                "max_rss_bytes": None, "efficiency": {"cpu": 0.0}},
+    }}
+    out = accounting.by_stage(
+        {"bforge-fold-abc": "100", "bforge-score-abc": "101"}, acct)
+
+    assert "incomplete" not in out["fold"], "a finished stage is final"
+    assert "running" in out["score"]["incomplete"]
+    assert "score stage" in out["score"]["incomplete"], (
+        "the label has to say this is expected for score, or every run looks "
+        "broken"
+    )
+
+
+def test_every_terminal_state_counts_as_finished():
+    """A failed or out-of-memory job is finished: its numbers are real, and
+    labelling them 'partial' would hide the evidence of how it died."""
+    for state in ("COMPLETED", "FAILED", "TIMEOUT", "OUT_OF_MEMORY", "CANCELLED"):
+        acct = {"jobs": {"1": {"State": state, "elapsed_seconds": 1.0,
+                               "max_rss_bytes": 2048, "efficiency": {"cpu": 0.1}}}}
+        out = accounting.by_stage({"bforge-design-abc": "1"}, acct)
+        assert "incomplete" not in out["design"], state
