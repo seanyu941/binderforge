@@ -34,6 +34,18 @@ default, a moved path, a new required step — not every commit.
 
 ### Changed
 
+- **`design.mem` rises from 96G to 128G, and Bouchet's profile asks for
+  192G.** A measured design task peaked at 95.94 GiB against a 96 GiB
+  request -- 60 MiB from being killed after six minutes of H200 time. Its
+  sibling task in the same job used 53.5 GiB, so the spread is about 2x and
+  the old value had no margin for it. If you pinned `[design] mem` in your own
+  profile, check it against `results/resources.json`.
+
+- **`results/resources.json` flags a memory request that is too tight or too
+  loose.** Above 90% of the request it says to raise it; below 15% it says
+  lowering it would shorten the queue wait. The near-miss above was in this
+  file all along, as two numbers eleven lines apart.
+
 - **`results/resources.json` labels a stage whose accounting is partial.** The
   file is written by the score stage, so score's own row has always been
   whatever `sacct` knew while score was still running -- `State: RUNNING`, no

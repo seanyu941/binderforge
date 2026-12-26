@@ -313,13 +313,32 @@ class DesignStage:
     of them being resident at once.
 
     ``use_scaling_critics=False`` is the lever if you need to fit in less.
+
+    **Measured 2026-12-25 on Bouchet (H200), and the reason this default
+    moved from 96G to 128G.** One array task peaked at 95.94 GiB against a
+    96 GiB request -- 60 MiB of headroom, which is a completed run by luck.
+    Its sibling task in the same job, on the same node, peaked at 53.5 GiB:
+
+        task 0   batch_size=6   53.50 GiB
+        task 1   batch_size=2   95.94 GiB
+
+    Note the direction. The *smaller* batch used nearly twice the memory, so
+    whatever drives peak RSS here, it is not batch size -- consistent with the
+    critics being the consumer. Two points do not explain it, so the margin is
+    sized for the variance seen rather than for a model of it.
+
+    128G is a starting point, not a measurement of your site. Run once, read
+    ``results/resources.json``, and set ``[design] mem`` in your site profile
+    from the peak: a stage above 90% of its request is flagged there. Bouchet
+    uses 192G, which is still inside the per-GPU fair share of a node with
+    1996 GiB and 8 cards.
     """
     backend: str = "slurm"  # slurm | modal | local
     partition: str = ""
     gpus: str = "1"
     time: str = "06:00:00"
     cpus: int = 8
-    mem: str = "96G"  # HOST RAM. See the class docstring before lowering this.
+    mem: str = "128G"  # HOST RAM. See the class docstring before lowering this.
     constraint: str = ""
     max_concurrent: int = 8
     # Designs generated per array task. Higher amortises model loading, which

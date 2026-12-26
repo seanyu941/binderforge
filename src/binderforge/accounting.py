@@ -258,6 +258,9 @@ def by_stage(jobs_by_name: dict[str, str], accounting: dict[str, Any]) -> dict[s
                                     if cpu_eff else None),
             "tasks": tasks,
         }
+        note = memory_note(out[stage]["max_rss_bytes"], out[stage]["req_mem_bytes"])
+        if note:
+            out[stage]["memory_note"] = note
         unfinished = sorted({t.get("State", "") for t in tasks.values()}
                             - TERMINAL_STATES)
         if unfinished:
@@ -268,6 +271,39 @@ def by_stage(jobs_by_name: dict[str, str], accounting: dict[str, Any]) -> dict[s
                 "other stage it means accounting was read early."
             )
     return out
+
+
+#: Above this fraction of the memory request, a stage is one unlucky task away
+#: from being killed. 0.9 and not 0.95: the two design tasks of one Bouchet job
+#: differed by 2x, so the gap between "fine" and "dead" is wider than 5%.
+MEMORY_TIGHT = 0.9
+#: Below this, the request is costing queue time for nothing. A large memory
+#: request is as hard to backfill as a long time limit.
+MEMORY_LOOSE = 0.15
+
+
+def memory_note(peak: int | None, requested: int | None) -> str | None:
+    """Flag a memory request that is dangerously tight, or wastefully loose.
+
+    This closes the loop the accounting was built for. The 96 GiB design
+    request that a Bouchet task missed by 60 MiB was visible in this file the
+    whole time -- as two numbers eleven lines apart, which nobody compares
+    unless they already suspect something. Saying it in words is the
+    difference between a measurement and a warning.
+    """
+    if not peak or not requested:
+        return None
+    used = peak / requested
+    if used >= MEMORY_TIGHT:
+        return (f"used {used:.1%} of its memory request ({peak / 1024**3:.1f} "
+                f"of {requested / 1024**3:.0f} GiB). Raise it: a task that "
+                "peaks higher is killed, losing the whole stage.")
+    if used <= MEMORY_LOOSE:
+        return (f"used {used:.1%} of its memory request ({peak / 1024**3:.1f} "
+                f"of {requested / 1024**3:.0f} GiB). Lowering it would shorten "
+                "the queue wait; measure a larger target first, since this is "
+                "one run's peak and not the worst case.")
+    return None
 
 
 def write(results_dir: Path, jobs_by_name: dict[str, str], *, run=subprocess.run

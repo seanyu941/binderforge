@@ -8,6 +8,8 @@ docs/hpc.md	Site-neutral guidance. For Yale Bouchet specifically, see
 docs/hpc.md	[sites/yale-bouchet.md](sites/yale-bouchet.md).
 docs/modal.md	Bouchet". That is a reasonable hybrid when the GPU queue is long and you have
 docs/modal.md	submit-and-log-off and violates YCRC policy on login-node processes.
+src/binderforge/accounting.py	#: from being killed. 0.9 and not 0.95: the two design tasks of one Bouchet job
+src/binderforge/accounting.py	request that a Bouchet task missed by 60 MiB was visible in this file the
 src/binderforge/design/emit.py	* Output is chunked, not one file per candidate. YCRC asks users to avoid
 src/binderforge/design/modal_proxy.py	and YCRC asks people not to run long processes on login nodes anyway. Wrapping
 src/binderforge/design/worker.py	Not per candidate: YCRC asks users to avoid workflows that create thousands
@@ -20,3 +22,5 @@ src/binderforge/runs.py	Note the aggregation in ``design/``: YCRC asks users to 
 src/binderforge/schedulers/slurm_sched.py	**Arrays, never submit loops.** YCRC rate-limits job submission (roughly 190
 src/binderforge/settings.py	# YCRC rate-limits submissions (~190/hour). We only ever submit ~7 jobs per
 src/binderforge/settings.py	# independent defaults that each hardcoded $HOME/project/binderforge, so
+src/binderforge/settings.py	**Measured 2026-12-25 on Bouchet (H200), and the reason this default
+src/binderforge/settings.py	from the peak: a stage above 90% of its request is flagged there. Bouchet

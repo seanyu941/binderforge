@@ -662,7 +662,7 @@ Measured 2026-12-22 on a login node.
 | databases | `DB_DIR=/apps/data/alphafold-3`, exported by the module |
 | contents | eight FASTA/`.fa` files (~420 GB) plus `mmcif_files/` holding **195,859** entries |
 | the module also sets | `XLA_FLAGS=--xla_gpu_enable_triton_gemm=false`, `XLA_PYTHON_CLIENT_PREALLOCATE=false`, `XLA_CLIENT_MEM_FRACTION=3.2` |
-| CPUs per GPU | `gpu_h200` allows at most **6 CPUs per GPU**. A submit plugin enforces it, so no `scontrol show partition` field reports it -- `sbatch` rejecting the job is the only signal. Recorded as `[cluster].max_cpus_per_gpu` and checked before the first submit. The `gpu` partition has no such cap at this size: the fold stage ran there with 8 CPUs and 1 GPU on 2026-12-23. |
+| CPUs per GPU | `gpu_h200` allows at most **6 CPUs per GPU**. A submit plugin enforces it, so no `scontrol show partition` field reports it -- `sbatch` rejecting the job is the only signal. It is not an arbitrary policy: an H200 node has `CPUTot=48` and `gpu:h200:8`, and 48/8 = 6, so the cap is your fair share of the node's CPUs. Recorded as `[cluster].max_cpus_per_gpu` and checked before the first submit. The `gpu` partition has no such cap at this size: the fold stage ran there with 8 CPUs and 1 GPU on 2026-12-23. |
 | GPU partitions | `gpu_h200` (9 nodes, 8 H200 each), `gpu` (l40s/a5000/a40/rtx_5000_ada), `gpu_h100`, `gpu_b200`, `gpu_rtx6000`, `gpu_devel`, `scavenge_gpu` — every partition the profile names exists |
 | storage | `~/project` is a symlink to project space on a **different fileset** (device 53 vs 57), so `doctor`'s device-number test is right here |
 | conda | `module load miniconda` gives conda 26.9.4 on Python 3.14; `Miniforge3/24.11.3-0` gives Python 3.12 |
@@ -687,11 +687,18 @@ From `results/resources.json` of `1mkc_20261225_233246_c51565b0` -- a
 
 Four things to read off it.
 
-**`design.mem` is dangerously tight.** Task 1 peaked 60 MiB under a 96 GiB
-request -- it completed on luck. The two tasks of one job differed by almost
-2x (53.5 GiB and 95.94 GiB) and the *smaller* batch used more, which matches
-the `DesignStage` docstring: host RAM is driven by the resident critics, not
-by the design loop. Size this from the peak, not the mean.
+**`design.mem` was dangerously tight; it is now 192G.** Task 1 peaked 60 MiB
+under a 96 GiB request -- it completed on luck. The two tasks of one job
+differed by almost 2x (53.5 GiB and 95.94 GiB) and the *smaller* batch used
+more, which matches the `DesignStage` docstring: host RAM is driven by the
+resident critics, not by the design loop. Size this from the peak, not the
+mean.
+
+An H200 node carries **1996 GiB across 8 cards**, so the fair share is about
+249 GiB per GPU and the old request was using 39% of it while running out.
+192G is twice the observed peak and leaves 460 GiB spare with all eight GPUs
+busy. `resources.json` now flags any stage above 90% of its request, so the
+next near-miss reports itself.
 
 **The MSA number is not a measurement.** `Submit`, `Start` and `End` are the
 same second: the cache hit against an earlier 1mkc run. A cold target has not
@@ -699,9 +706,11 @@ been timed on this cluster, so `msa_time` stays at its conservative value.
 
 **`fold` and the CPU stages are over-provisioned by roughly 10x on memory.**
 That is not free -- a large memory request is as hard to schedule as a long
-one. Before tightening it, measure a *larger* target: AF3's pair
-representation grows with the square of the token count, and this complex
-(~180 aa target plus a 90 aa binder) is at the small end.
+one, and `resources.json` now says so in words. Before tightening it, measure
+a *larger* target: AF3's pair representation grows with the square of the
+token count, and this complex (~180 aa target plus a 90 aa binder) is at the
+small end. Left as it is deliberately: a fold job killed on a real target
+costs more than the queue time.
 
 **CPU efficiency is 16-17% on both GPU stages**, which is expected -- the GPU
 is the bottleneck and the CPUs are feeding it -- but it means `cpus` is a
