@@ -206,11 +206,30 @@ def collect(job_ids: list[str], *, run=subprocess.run, timeout: int = 60
     return {"available": True, "fields": fields, "jobs": parse(proc.stdout or "", fields)}
 
 
+#: Slurm states in which a job is finished and its accounting is final.
+#: Anything else means sacct was asked before the job stopped, so its elapsed
+#: time, peak RSS and efficiency are partial -- see ``incomplete`` below.
+TERMINAL_STATES = frozenset({
+    "COMPLETED", "FAILED", "CANCELLED", "TIMEOUT", "OUT_OF_MEMORY",
+    "NODE_FAIL", "PREEMPTED", "BOOT_FAIL", "DEADLINE", "REVOKED",
+})
+
+
 def by_stage(jobs_by_name: dict[str, str], accounting: dict[str, Any]) -> dict[str, Any]:
     """Re-key accounting from job id to stage name, as the manifest names them.
 
     An array's tasks are kept under the stage, because "how long did folding
     take" is a question about 128 tasks, not about one.
+
+    **One stage is always incomplete: the one doing the asking.** This file is
+    written by the score stage, so score's own row is whatever sacct knew
+    while score was still running -- `State: RUNNING`, a few seconds elapsed,
+    and `MaxRSS` absent because Slurm records it when the step ends. That is
+    not a defect to fix by waiting (the writer cannot outlive itself), so it
+    is labelled instead: any stage not in a terminal state carries
+    ``incomplete`` saying so. Without the label the row reads as a measurement
+    -- "scoring used 0% CPU" -- and the first use listed above is sizing the
+    next run from exactly these numbers.
     """
     rows = accounting.get("jobs") or {}
     out: dict[str, Any] = {}
@@ -239,6 +258,15 @@ def by_stage(jobs_by_name: dict[str, str], accounting: dict[str, Any]) -> dict[s
                                     if cpu_eff else None),
             "tasks": tasks,
         }
+        unfinished = sorted({t.get("State", "") for t in tasks.values()}
+                            - TERMINAL_STATES)
+        if unfinished:
+            out[stage]["incomplete"] = (
+                f"still {', '.join(unfinished).lower()} when this file was "
+                "written, so the numbers above are partial. Expected for the "
+                "score stage, which writes this file while running; for any "
+                "other stage it means accounting was read early."
+            )
     return out
 
 

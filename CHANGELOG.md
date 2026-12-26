@@ -34,6 +34,14 @@ default, a moved path, a new required step — not every commit.
 
 ### Changed
 
+- **`results/resources.json` labels a stage whose accounting is partial.** The
+  file is written by the score stage, so score's own row has always been
+  whatever `sacct` knew while score was still running -- `State: RUNNING`, no
+  `MaxRSS`, 0% CPU. It now carries an `incomplete` field saying so. The writer
+  cannot outlive itself, so this is a label, not a fix; without it the row
+  read as a measurement, and these numbers are what the next run is sized
+  from.
+
 - **Bouchet's MSA stage asks for 12 hours instead of 24.** The `day` partition
   has `MaxTime=1-00:00:00` and the default asked for exactly that, which made
   the job ineligible for backfill -- it could only start when a node had a full

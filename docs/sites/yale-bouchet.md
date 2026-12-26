@@ -670,6 +670,52 @@ Measured 2026-12-22 on a login node.
 Counting `mmcif_files` takes about 4 seconds, which is why the MSA cache
 fingerprint reads the top level rather than stat-ing every file.
 
+## Measured run cost
+
+From `results/resources.json` of `1mkc_20261225_233246_c51565b0` -- a
+`--pilot --controls 2` run: 8 designs in 2 tasks, 4 selected, 2 controls,
+6 folded. Every stage COMPLETED.
+
+| stage | tasks | elapsed (max) | peak RSS | requested | used | CPU eff. |
+|---|---|---|---|---|---|---|
+| msa | 1 | 0 s *(cache hit)* | 27 MB | 80 GiB | 0.03% | -- |
+| design | 2 | 6 m 27 s | **95.94 GiB** | 96 GiB | **99.94%** | 17% |
+| triage | 1 | 6 s | 207 MiB | 16 GiB | 1.3% | 26% |
+| prepare | 1 | 0 s | 29 MiB | 16 GiB | 0.2% | -- |
+| fold | 6 | 1 m 24 s | 6.66 GiB | 80 GiB | 8.3% | 16% |
+| score | 1 | *(incomplete)* | -- | 16 GiB | -- | -- |
+
+Four things to read off it.
+
+**`design.mem` is dangerously tight.** Task 1 peaked 60 MiB under a 96 GiB
+request -- it completed on luck. The two tasks of one job differed by almost
+2x (53.5 GiB and 95.94 GiB) and the *smaller* batch used more, which matches
+the `DesignStage` docstring: host RAM is driven by the resident critics, not
+by the design loop. Size this from the peak, not the mean.
+
+**The MSA number is not a measurement.** `Submit`, `Start` and `End` are the
+same second: the cache hit against an earlier 1mkc run. A cold target has not
+been timed on this cluster, so `msa_time` stays at its conservative value.
+
+**`fold` and the CPU stages are over-provisioned by roughly 10x on memory.**
+That is not free -- a large memory request is as hard to schedule as a long
+one. Before tightening it, measure a *larger* target: AF3's pair
+representation grows with the square of the token count, and this complex
+(~180 aa target plus a 90 aa binder) is at the small end.
+
+**CPU efficiency is 16-17% on both GPU stages**, which is expected -- the GPU
+is the bottleneck and the CPUs are feeding it -- but it means `cpus` is a
+scheduling cost rather than a throughput gain, and `gpu_h200`'s 6-CPU cap
+costs nothing.
+
+### Run ids are UTC; sacct is local
+
+The run above is `1mkc_20261225_233246_...` and its `sacct` rows say
+`Submit 2026-12-25T18:32:51`. Both are right: `ids.new_run_id` stamps UTC,
+and Slurm reports the cluster's local time (EST, UTC-5). Subtract five hours
+-- four during daylight saving -- when matching a run id against `sacct`,
+`squeue` or a log timestamp.
+
 ## Queue time: accounts and backfill
 
 Measured 2026-12-25, from a pilot that sat `PENDING (Priority)` for two days.
