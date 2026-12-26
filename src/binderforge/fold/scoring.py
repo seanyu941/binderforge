@@ -89,6 +89,13 @@ def collect(fold_dir: Path, ledger: ScreenLedger,
             "seed": c.seed,
             "design_score": c.design_score,
             "is_antibody": c.is_antibody,
+            # The design this candidate was scrambled from, for a control; None
+            # otherwise. Carried into the results table and not left in the
+            # ledger alone: a composition-matched control exists to be compared
+            # with ITS OWN parent, and `source` alone only supports comparing
+            # arm medians. Without this column that paired comparison means
+            # re-reading screen/candidates.json and joining by hand.
+            "control_of": c.control_of,
             **metrics,
         })
 

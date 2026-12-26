@@ -115,13 +115,20 @@ runs/1mkc_20260822_141203_a3f21b9c/
 │   ├── candidates.json   array index → candidate identifier
 │   └── jobs/             one AlphaFold 3 input per candidate
 ├── results/
-│   ├── design_triage.csv cheap scores for every design
-│   ├── scores.csv        AlphaFold 3 scores, ranked, with sequences
-│   ├── failures.csv      candidates that produced no output
+│   ├── design_triage.csv   cheap scores for every design
+│   ├── triage_summary.json what triage selected, and what it skipped
+│   ├── scores.csv          AlphaFold 3 scores, ranked, with sequences
+│   ├── failures.csv        candidates that produced no output
+│   ├── report.json         the headline: counts, sort key, top 10
+│   ├── resources.json      what each stage cost, from sacct
 │   └── top_hits.fasta
 ├── logs/
 └── status/               msa.ok, fold.failed, score.running, …
 ```
+
+Every column of every one of those files, with its units and the conventions
+that are easy to get wrong, is in
+[docs/results-schema.md](results-schema.md).
 
 Design output is aggregated per array task rather than per candidate. Shared
 filesystems penalise large file counts, and a 500-design run writing per-design
