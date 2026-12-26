@@ -8,6 +8,7 @@ docs/hpc.md	Site-neutral guidance. For Yale Bouchet specifically, see
 docs/hpc.md	[sites/yale-bouchet.md](sites/yale-bouchet.md).
 docs/modal.md	Bouchet". That is a reasonable hybrid when the GPU queue is long and you have
 docs/modal.md	submit-and-log-off and violates YCRC policy on login-node processes.
+docs/results-schema.md	[sites/yale-bouchet.md](sites/yale-bouchet.md) for the five-hour trap that
 src/binderforge/accounting.py	#: from being killed. 0.9 and not 0.95: the two design tasks of one Bouchet job
 src/binderforge/accounting.py	request that a Bouchet task missed by 60 MiB was visible in this file the
 src/binderforge/design/emit.py	* Output is chunked, not one file per candidate. YCRC asks users to avoid

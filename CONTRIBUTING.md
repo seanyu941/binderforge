@@ -74,8 +74,15 @@ skipped locally is covered by the ubuntu CI job.
 Before opening a pull request:
 
 ```bash
+git add -A                        # see the note below
 python tests/test_repo_invariants.py
 ```
+
+**Stage new files before running the suite.** `tests/test_site_tokens.py`
+enumerates what to scan with `git ls-files`, which lists *tracked* files only.
+A brand-new doc or module is therefore invisible to it until you `git add` it
+— the suite passes locally and CI fails on the same commit. Staging costs
+nothing and removes the whole class of surprise.
 
 ## Changing a dependency
 

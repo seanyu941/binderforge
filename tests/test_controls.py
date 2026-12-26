@@ -26,6 +26,7 @@ import pytest
 
 from binderforge.design import controls
 from binderforge.ledger import CONTROL_SOURCE, SOURCES, Candidate
+from binderforge.units import is_missing
 
 pytestmark = pytest.mark.unit
 
@@ -347,7 +348,11 @@ def test_scores_carry_the_parent_of_each_control():
     )
     by_id = scores.set_index("candidate_id")["control_of"].to_dict()
     assert by_id["c_abc12345_000"] == "d_abc12345_s00_000"
-    assert by_id["d_abc12345_s00_000"] is None, "a design is nobody's control"
+    # is_missing, not `is None`: this column is string-or-absent, and pandas
+    # represents the absent half as NaN or None depending on the inferred
+    # dtype and the pandas version. It reaches a CSV as an empty cell either
+    # way, which is what a reader has to handle.
+    assert is_missing(by_id["d_abc12345_s00_000"]), "a design is nobody's control"
 
 
 def test_the_control_link_survives_ranking():
@@ -359,4 +364,6 @@ def test_the_control_link_survives_ranking():
         {"candidate_id": "c_1", "interface_iptm": 0.1, "control_of": "d_1"},
     ])
     ranked = scoring.rank(df, sort_by="interface_iptm")
-    assert list(ranked["control_of"]) == [None, "d_1"]
+    assert list(ranked["candidate_id"]) == ["d_1", "c_1"], "best first"
+    linked = list(ranked["control_of"])
+    assert is_missing(linked[0]) and linked[1] == "d_1"
