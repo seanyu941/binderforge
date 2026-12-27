@@ -30,6 +30,9 @@ import pytest
 from _platform import BASH, requires_posix_shell, sh_path
 from binderforge import runs
 
+# Integration, not unit, for the whole file: most of it runs a real shell, and
+# tests/test_markers.py requires exactly one kind per file. tests/test_runs.py
+# makes the same call for the same subject.
 pytestmark = pytest.mark.integration
 
 JOBS = Path(__file__).resolve().parent.parent / "jobs"
@@ -162,7 +165,6 @@ def test_an_interrupted_task_is_not_marked_failed(tmp_path):
 
 # ------------------------------------------------------- what resume reads
 
-@pytest.mark.unit
 def test_unfinished_tasks_counts_absence_as_unfinished(tmp_path):
     """An index that never started leaves no marker at all -- the common case
     after a cancelled run -- so the array's size cannot come from the markers.
@@ -173,7 +175,6 @@ def test_unfinished_tasks_counts_absence_as_unfinished(tmp_path):
     assert rd.unfinished_tasks("fold", 5) == [1, 2, 3, 4]
 
 
-@pytest.mark.unit
 def test_a_finished_array_has_nothing_to_resume(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     for i in range(4):
@@ -181,14 +182,12 @@ def test_a_finished_array_has_nothing_to_resume(tmp_path):
     assert rd.unfinished_tasks("fold", 4) == []
 
 
-@pytest.mark.unit
 def test_a_stage_that_never_ran_is_entirely_unfinished(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     assert rd.unfinished_tasks("fold", 3) == [0, 1, 2]
     assert rd.task_states("fold") == {}
 
 
-@pytest.mark.unit
 def test_task_markers_do_not_show_up_as_a_stage(tmp_path):
     """`status/tasks` is a directory inside `status/`, which all_states()
     walks. A stage called "tasks" would appear in every run's status table."""
@@ -198,7 +197,6 @@ def test_task_markers_do_not_show_up_as_a_stage(tmp_path):
     assert set(rd.all_states()) == {"fold"}
 
 
-@pytest.mark.unit
 def test_a_task_marker_records_when_and_why(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     p = rd.mark_task("fold", 1, "failed", "out of memory on node a1")
@@ -207,7 +205,6 @@ def test_a_task_marker_records_when_and_why(tmp_path):
     assert second == "out of memory on node a1"
 
 
-@pytest.mark.unit
 @pytest.mark.parametrize("bad", ["running", "interrupted", "", "OK"])
 def test_a_task_is_ok_or_failed_and_nothing_else(tmp_path, bad):
     """`running` is deliberately absent: a task with no marker is one with no
@@ -218,7 +215,6 @@ def test_a_task_is_ok_or_failed_and_nothing_else(tmp_path, bad):
         rd.mark_task("fold", 0, bad)
 
 
-@pytest.mark.unit
 def test_an_unsafe_stage_name_cannot_escape_the_status_directory(tmp_path):
     rd = runs.allocate(tmp_path, "x")
     with pytest.raises(ValueError, match="unsafe stage name"):
