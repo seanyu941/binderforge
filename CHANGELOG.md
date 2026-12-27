@@ -72,6 +72,13 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **A test that the fold array's surplus tasks arise the way they do in
+  production.** The existing coverage hand-built a two-candidate ledger and
+  passed `BF_TASK_COUNT=3`, so both numbers were the test's own. This one
+  takes the array size from the real submit path and the shortfall from the
+  real triage filters, with the stub design engine and the stub AF3 standing
+  in for the GPU work. Verified by reverting the fix: it fails.
+
 - **`binderforge status` says why a queued run has not started.** `sacct`
   reports `PENDING` and stops there, so a run wedged for days looked exactly
   like one submitted a minute ago. Status now reads `squeue` for each queued
