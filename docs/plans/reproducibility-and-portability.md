@@ -1185,33 +1185,62 @@ uninstallable. esm retired that fork at 3.4.2 and publishes to PyPI.
   rebuild and a design task are the acceptance, and need a Bouchet GPU node.
 
 ### Phase 8 — efficiency
-- **Spike:** does the site's `run_alphafold.py` accept multiple inputs in one
-  process, and at which AF3 version? Done condition: recorded in
-  `docs/decisions/0005-af3-batching.md`, or cancelled. **If cancelled, this
-  phase's acceptance is the ADR plus the resume clause alone** — revision 3
-  left the first half of its acceptance unreachable in that branch.
-- Then `fold_batch_size`, with the weight-load instrumentation specified
-  above. Blast radius stated: one failed complex costs K.
-- `binderforge resume <run_id>`: needs `JobSpec.array_indices: tuple[int,...]`
-  and per-task markers at `status/tasks/<stage>/<index>.<ok|failed>`, written
-  through the existing `bf_mark`. Markers are not contracts, so this neither
-  violates the preserve-list nor bumps `schema_version`. Kubernetes indexed
-  Jobs run `0..completions-1`, so resume there needs index remapping.
-- Symlink, not hard link, on cache hits — cache and run root are routinely on
-  different filesystems, and copying bought nothing the symlink loses, since
-  entries are immutable once `DONE` is written.
-- Collapse CPU stages only where median queue latency exceeds the stage's own
-  runtime over **≥20 submissions drawn from the Phase 6 `sacct` capture**,
-  recorded in `docs/decisions/0006-cpu-stage-merge.md`. **"Merge nothing" is a
-  valid recorded outcome.** `prepare` cannot merge upward: it needs the MSA.
-- `sacctmgr` QOS discovery in `doctor` (defect 34).
-- Stage 2 and `load_target_msa` read a path recorded in a contract at submit
-  time.
-- **Acceptance:** a 128-candidate screen reports fewer `af3_weight_loads` than
-  candidates; `resume` on a deliberately failed array re-queues only the
-  missing indices. **Both need a cluster** — this is a fourth cluster
-  dependency, larger than the three revision 3 listed, though the resume half
-  can run on `LocalScheduler` against the Phase 5 stub.
+
+**Done, except what needs a cluster or data this repository does not have.**
+ADR numbering shifted by one: 0005 is the minted candidate id, so batching is
+[0006](../decisions/0006-af3-batching.md) and the CPU-stage merge is
+[0007](../decisions/0007-cpu-stage-merge.md). Both are written, both are
+**Proposed** rather than Accepted, and each states the measurement that would
+settle it — which is the done condition for a decision that cannot yet be
+taken.
+
+- **Done — `binderforge resume <run_id>`.** `JobSpec.array_indices` carries a
+  sparse set, per-task markers live at `status/tasks/<stage>/<index>.<ok|failed>`
+  written by `bf_mark_task`, and a stage is complete when every task has
+  recorded ok — *counted*, because `TASK_ID + 1 == BF_TASK_COUNT` can never
+  fire for a sparse array. Kubernetes remaps: the pod gets the original index
+  from an annotation, since an Indexed Job always runs `0..completions-1`.
+  Resume also repairs a stage marker left `failed` by an attempt whose tasks
+  all later succeeded, and clears the sticky verdict of a stage it re-queues.
+- **Done — symlink, not copy, on cache hits.** `BINDERFORGE_FOLD_MSA_CACHE_LINK=0`
+  restores the copy for a run that has to stand on its own; a platform that
+  refuses symlinks falls back without being asked. Documented, because the run
+  directory now depends on the cache.
+- **Done — AF3 weight-load instrumentation.** One `bf_log` line and one file
+  under `status/af3_loads/` per AF3 process that loads the parameters
+  (`--norun_inference` excluded: stage 1 never touches them), surfaced as
+  `af3_weight_loads` in `report.json`. Counted from files rather than from log
+  lines because the backend names the log files, and one file per load rather
+  than lines appended to one file because fold tasks run concurrently.
+- **Done — `sacctmgr` discovery in `doctor`** (defect 34). The submitting
+  user's association under the account being charged, plus the QOS it carries,
+  tighter of the two per field. Reports a `max_concurrent` above the GPU limit
+  and a `--screen-top` above `MaxSubmitJobs` — which Slurm counts per array
+  *task*. Never fatal: Slurm holds the surplus. An unset cell is reported as
+  nothing, never as "unlimited".
+- **Done — stage 2 and `load_target_msa` read a recorded path** (defect 35).
+  `run.env` carries `MSA_DATA_JSON`, written at submit; `RunDir.msa_data_json`
+  is now the only place that knows AF3's naming. The fallbacks stay, because
+  the contract says where the file *should* land and AF3 is what writes it.
+- **Blocked on a cluster — the batching spike.** Does the site's
+  `run_alphafold.py` load the parameters once per multi-input invocation or
+  once per input, and at which AF3 version? Measured, not read: the same N
+  complexes as N single invocations against one multi-input invocation,
+  compared on wall-clock and on `af3_weight_loads`. Recorded in ADR 0006, which
+  is explicit that a "once per input regardless" answer **cancels** it. Then
+  `fold_batch_size`, blast radius stated: one failed task costs K candidates.
+- **Blocked on data — the CPU-stage merge.** Merge only where median queue
+  latency exceeds the stage's own runtime over **≥20 submissions**; the Phase 6
+  capture has nowhere near that, and the pilots so far queued at quiet times.
+  `prepare` cannot merge upward regardless: it needs the MSA. Recorded in ADR
+  0007 with "merge nothing" named as a valid outcome.
+- **Acceptance, partially met.** `resume` on a deliberately failed array
+  re-queues only the missing indices — verified on `LocalScheduler` in
+  `tests/test_resume_acceptance.py`, which fails one candidate mid-array,
+  resumes, and asserts the re-queued job has exactly one task. The other half
+  — a 128-candidate screen reporting fewer `af3_weight_loads` than candidates
+  — cannot be met until batching exists, and batching waits on the spike. The
+  counter it would be measured with is in place.
 
 ### Phase 9 — scientific record
 

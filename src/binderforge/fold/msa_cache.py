@@ -8,6 +8,20 @@ two-second copy instead of a multi-hour CPU job.
 Writes are atomic in the way that matters: the payload is assembled under a
 temporary name and the ``DONE`` marker is written last, so a concurrent reader
 sees either nothing or a complete entry, never a half-copied one.
+
+A hit is served by **symlink**, not a copy. An alignment for a large target is
+gigabytes, and copying it writes those gigabytes onto a shared filesystem to
+produce a second copy of data that is already there and can never change --
+an entry is immutable once ``DONE`` is written, which is what makes the link
+safe. Not a hard link: the cache and the run root are routinely on different
+filesystems, and a hard link cannot cross one.
+
+The cost is that a restored run directory now *refers* to the cache instead of
+containing it, so deleting a cache entry breaks any run still reading it. That
+is the trade the plan chose; set ``BINDERFORGE_FOLD_MSA_CACHE_LINK=0`` for a
+run that has to be self-contained -- archiving one, say -- and the copy comes
+back. Platforms that refuse symlinks (Windows without the privilege) fall back
+to copying on their own.
 """
 
 from __future__ import annotations
@@ -58,7 +72,12 @@ def store(cache_dir: Path, key: str, source: Path) -> CacheEntry:
     return e
 
 
-def restore(cache_dir: Path, key: str, dest: Path) -> Path:
+def restore(cache_dir: Path, key: str, dest: Path, *, link: bool = True) -> Path:
+    """Materialise a cache entry at ``dest``.
+
+    ``link`` symlinks each item rather than copying it. Pass False for a run
+    directory that has to stand on its own after the cache is gone.
+    """
     e = entry(cache_dir, key)
     if not e.complete:
         raise FileNotFoundError(f"no complete cache entry for {key} under {cache_dir}")
@@ -68,10 +87,29 @@ def restore(cache_dir: Path, key: str, dest: Path) -> Path:
         if item.name == DONE:
             continue
         target = dest / item.name
-        if target.exists():
+        # exists() follows symlinks, so a dangling one would look absent and
+        # then collide on create. Both have to be asked about.
+        if target.exists() or target.is_symlink():
+            continue
+        if link and _symlink(item, target):
             continue
         if item.is_dir():
             shutil.copytree(item, target)
         else:
             shutil.copy2(item, target)
     return dest
+
+
+def _symlink(item: Path, target: Path) -> bool:
+    """Link ``target`` to ``item``; False if this platform will not.
+
+    Absolute, because the run directory and the cache are not at a fixed
+    relative distance -- the cache root is a setting and may be anywhere.
+    """
+    try:
+        target.symlink_to(item.resolve(), target_is_directory=item.is_dir())
+    except (OSError, NotImplementedError, AttributeError):
+        # Windows without the symlink privilege, a filesystem that has none,
+        # or a race with another task restoring the same entry.
+        return False
+    return True

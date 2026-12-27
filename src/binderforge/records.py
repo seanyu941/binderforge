@@ -176,6 +176,8 @@ class _Af3(_Strict):
 class RunEnv(_Common, _Af3):
     MSA_DB_VERSION: Scalar
     MSA_CACHE_DIR: Scalar
+    MSA_CACHE_LINK: Scalar
+    MSA_DATA_JSON: Scalar
 
 
 class DesignEnv(_Common):

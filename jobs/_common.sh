@@ -445,6 +445,21 @@ bf_load_af3() {
     export AF3_DB_DIR
 }
 
+bf_count_af3_load() {
+    # One file per AF3 process that loads the model parameters, so stage 7 can
+    # report how many times a run paid that cost. A file rather than a line in
+    # a shared log: fold tasks run concurrently, and ten of them appending to
+    # one file is a question nobody should have to think about. A file rather
+    # than counting lines in the stage logs: the backend names those files, so
+    # only the backend knows where they are.
+    #
+    # Not a marker -- nothing reads it to decide anything. It is a tally.
+    local stage="${BF_STAGE:-unknown}" d
+    d="$RUN_DIR/status/af3_loads"
+    mkdir -p "$d" 2>/dev/null || return 0
+    : > "$d/${stage}.${BF_TASK_ID:-0}.$$" 2>/dev/null || return 0
+}
+
 bf_run_af3() {
     # Stage scripts call this, never run_alphafold.py by name, so a site that
     # reaches AF3 some other way -- an apptainer exec line, a wrapper script --
@@ -453,5 +468,11 @@ bf_run_af3() {
     local -a cmd
     read -r -a cmd <<< "${AF3_EXEC:-run_alphafold.py}"
     bf_log "AF3: ${cmd[*]}"
+    # --norun_inference is stage 1: it builds an alignment and never touches
+    # the parameters, so counting it would overstate the thing being measured.
+    if [[ " $* " != *" --norun_inference "* ]]; then
+        bf_log "af3 weight load: stage=${BF_STAGE:-unknown} task=${BF_TASK_ID:-0}"
+        bf_count_af3_load
+    fi
     bf_step "${cmd[@]}" "$@"
 }

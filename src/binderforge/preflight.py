@@ -579,6 +579,74 @@ def check_scheduler(s: Settings, scheduler) -> list[Problem]:
             for p in scheduler.preflight()]
 
 
+def check_concurrency_caps(s: Settings, plan: Plan, scheduler) -> list[Problem]:
+    """Compare our concurrency caps against what the site actually allows.
+
+    The caps in `settings.py` are ours, not the site's: `%8` on a fold array is
+    a number someone chose. The site has real limits in its accounting
+    database, and a submission that exceeds one is rejected or parked after
+    everything has already been built. Reading them is cheap and asking is the
+    only way to know, so `doctor` asks.
+
+    Never fatal. A cap above the site's limit is not a broken run -- Slurm
+    simply holds the surplus -- and a check that blocks work it needn't block
+    is one people learn to bypass. It is also not a certainty: the limits come
+    from `sacctmgr`, which reports nothing for a field a site never set, and
+    nothing is reported as silence rather than as permission.
+    """
+    discover = getattr(scheduler, "limits", None)
+    if discover is None:
+        return []
+    limits = discover()
+    if limits is None or getattr(limits, "empty", True):
+        return []
+
+    out: list[Problem] = []
+    where = ", ".join(limits.sources) or "the accounting database"
+
+    # GPU concurrency: the two stages that ask for one. Which of them is live
+    # depends on the plan, and reporting a cap for a stage that will not run
+    # is noise.
+    gpu_caps: list[tuple[str, int, str]] = []
+    if plan.includes(Stage.DESIGN) and s.design.backend != "modal":
+        gpu_caps.append(("design.max_concurrent", s.design.max_concurrent,
+                         "BINDERFORGE_DESIGN_MAX_CONCURRENT"))
+    if plan.includes(Stage.FOLD):
+        gpu_caps.append(("fold.fold.max_concurrent", s.fold.fold.max_concurrent,
+                         "BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT"))
+    if limits.max_gpus is not None:
+        for label, value, var in gpu_caps:
+            if value > limits.max_gpus:
+                out.append(Problem(
+                    f"{label} is {value}, but {where} allows "
+                    f"{limits.max_gpus} GPU(s) at once. The surplus tasks will "
+                    "queue rather than fail, so this costs wall-clock, not the "
+                    "run.",
+                    f"set {var}={limits.max_gpus} to make the cap match the "
+                    "site, or leave it and let Slurm hold the rest.",
+                    fatal=False))
+
+    # Submission count. An array costs one submission to make but counts as one
+    # job per task against MaxSubmitJobs, which is the limit a large screen
+    # meets first.
+    # screen_top and not --n: the design array is ceil(n / batch_size) tasks and
+    # n is not known until a run is requested, while the fold array is
+    # screen_top tasks and that IS a setting. The fold array is also the larger
+    # of the two in every configuration we ship.
+    if limits.max_submit is not None and plan.includes(Stage.FOLD):
+        biggest = s.triage.screen_top
+        if biggest > limits.max_submit:
+            out.append(Problem(
+                f"the fold array is up to {biggest} tasks, but {where} "
+                f"allows {limits.max_submit} submitted job(s) -- Slurm counts "
+                "an array task as a job, so sbatch will refuse the array "
+                "outright rather than trim it.",
+                f"lower --screen-top below {limits.max_submit}, or ask the "
+                "site to raise MaxSubmitJobs.",
+                fatal=False))
+    return out
+
+
 def check_kubernetes(s: Settings, plan: Plan) -> list[Problem]:
     """Settings that cannot work inside a pod, refused before anything queues.
 
@@ -873,6 +941,7 @@ def run(s: Settings, plan: Plan, scheduler=None,
         problems += check_layout(s, jobs_dir)
     if scheduler is not None:
         problems += check_scheduler(s, scheduler)
+        problems += check_concurrency_caps(s, plan, scheduler)
         if getattr(scheduler, "name", "") == "kubernetes":
             problems += check_kubernetes(s, plan)
     if plan.includes(Stage.DESIGN):

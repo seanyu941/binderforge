@@ -42,6 +42,12 @@ reports contamination before you queue anything.
   cache/msa/                      the alignment cache
 ```
 
+`runs/` is not self-contained: a run that hit the alignment cache symlinks
+`msa/` into `cache/msa/` instead of copying gigabytes of it. Archive or move
+the two together, or re-run the one job with
+`BINDERFORGE_FOLD_MSA_CACHE_LINK=0`. Pruning `cache/msa/` while a fold is
+still reading it breaks that fold.
+
 Keep the checkout and the data root apart. `.gitignore` lists `runs/`,
 `models/` and `cache/`, and `git clean -fdx` removes ignored files — a
 checkout placed on top of a data root turns one routine clean into the loss of

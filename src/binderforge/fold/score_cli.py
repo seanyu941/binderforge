@@ -43,6 +43,11 @@ def main(argv: list[str] | None = None) -> int:
         "n_expected": ledger.n,
         "n_scored": len(scores),
         "n_failed": len(failures),
+        # How many times this run loaded the AF3 parameters. Equal to
+        # n_expected while one fold task is one AF3 process; the point of
+        # recording it is that batching has to make it smaller, and a claim
+        # that it did needs a number that was measured rather than argued.
+        "af3_weight_loads": rd.af3_weight_loads(),
         "sort_by": args.sort_by,
         "top": (ranked.head(10).to_dict("records") if not ranked.empty else []),
     }

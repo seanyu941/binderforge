@@ -221,6 +221,40 @@
         }
       ],
       "title": "Msa Cache Dir"
+    },
+    "MSA_CACHE_LINK": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Msa Cache Link"
+    },
+    "MSA_DATA_JSON": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "Msa Data Json"
     }
   },
   "required": [
@@ -236,7 +270,9 @@
     "BF_PROVIDER",
     "BF_SRUN",
     "MSA_DB_VERSION",
-    "MSA_CACHE_DIR"
+    "MSA_CACHE_DIR",
+    "MSA_CACHE_LINK",
+    "MSA_DATA_JSON"
   ],
   "title": "RunEnv",
   "type": "object",

@@ -40,6 +40,7 @@ Layout::
       logs/
       status/           <stage>.ok / .failed / .running marker files
         tasks/<stage>/  one <index>.ok / .failed per array task, for resume
+        af3_loads/      one file per AF3 run that loaded the weights; a tally
 
 Note the aggregation in ``design/``: YCRC asks users to avoid workflows that
 create thousands of files on the shared filesystem, and a 500-design run with
@@ -332,6 +333,46 @@ class RunDir:
         """
         done = {i for i, state in self.task_states(stage).items() if state == OK}
         return [i for i in range(n_tasks) if i not in done]
+
+    @property
+    def msa_data_json(self) -> Path:
+        """Where stage 1's alignment lands.
+
+        AF3 derives its output directory and file prefix from the ``name`` in
+        its input JSON, and stage 1 sets that to the run id precisely so this
+        path can be *stated* instead of searched for. Stating it once, here, is
+        the point: two callers reconstructing the same convention is how the
+        two drift apart, and they did -- `jobs/02_apo_predict.sh` spelled it
+        out in shell while `screening.load_target_msa` spelled it out in
+        Python.
+
+        Recorded in ``run.env`` as ``MSA_DATA_JSON`` at submit, so a job reads
+        a decided path rather than rebuilding it.
+        """
+        return self.path / "msa" / self.run_id / f"{self.run_id}_data.json"
+
+    @property
+    def af3_load_dir(self) -> Path:
+        """``status/af3_loads/``: one file per AF3 run that loaded the weights.
+
+        A tally, not a marker -- nothing reads it to decide anything. It exists
+        because the question "did batching help?" has no other answer: AF3
+        loads ~1 GiB of parameters per process, and today one fold task is one
+        process, so a 128-candidate screen pays for 128 loads.
+        """
+        return self.path / "status" / "af3_loads"
+
+    def af3_weight_loads(self) -> int:
+        """How many times this run has loaded the AF3 parameters.
+
+        Zero for a run that has not folded yet, and zero for one submitted
+        before this was recorded -- which is indistinguishable here, and why
+        stage 7 reports the number beside ``n_scored`` rather than alone.
+        """
+        d = self.af3_load_dir
+        if not d.is_dir():
+            return 0
+        return sum(1 for f in d.iterdir() if f.is_file())
 
     def require_stage(self, stage: str) -> None:
         state = self.stage_state(stage)

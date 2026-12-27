@@ -17,9 +17,11 @@ missing".
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
+from dataclasses import dataclass
 from pathlib import Path
 
 from binderforge.errors import ExternalError
@@ -49,6 +51,61 @@ STATE_MAP = {
     "CANCELLED": State.CANCELLED,
     "PREEMPTED": State.CANCELLED,
 }
+
+#: `gres/gpu=8` inside a TRES list such as `cpu=48,gres/gpu=8,mem=200G`.
+_TRES_GPU_RE = re.compile(r"(?:^|,)gres/gpu=(\d+)(?:,|$)")
+
+
+@dataclass(frozen=True)
+class Limits:
+    """What the site will let one user have in flight, as `sacctmgr` says.
+
+    Each field is None when nothing was discovered, which is not the same as
+    "no limit": `sacctmgr` may be absent, the association may not be readable,
+    or the field may be empty because the site never set it. A None is
+    therefore reported as nothing at all, never as "unlimited".
+
+    `max_submit` counts array *tasks*, not array jobs -- Slurm charges
+    MaxSubmitJobs per task, which is the limit a 500-design screen meets first.
+    """
+    max_submit: int | None = None   # MaxSubmitJobs / MaxSubmitJobsPU
+    max_jobs: int | None = None     # MaxJobs / MaxJobsPU: running at once
+    max_gpus: int | None = None     # gres/gpu from GrpTRES / MaxTRESPU
+    sources: tuple[str, ...] = ()   # which records these came from
+
+    @property
+    def empty(self) -> bool:
+        return (self.max_submit, self.max_jobs, self.max_gpus) == (None, None, None)
+
+
+def _tightest(a: int | None, b: int | None) -> int | None:
+    """The binding one of two limits, ignoring the absent."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return min(a, b)
+
+
+def _limit(raw: str) -> int | None:
+    """One sacctmgr cell to an int, or None for "nothing said here".
+
+    Slurm prints an unset limit as an empty cell. It never prints 0 for "no
+    limit" -- 0 means nothing may run -- so a 0 is passed through as itself.
+    """
+    raw = raw.strip()
+    if not raw:
+        return None
+    try:
+        return int(raw)
+    except ValueError:
+        return None
+
+
+def _gpus_in_tres(raw: str) -> int | None:
+    m = _TRES_GPU_RE.search(raw.strip())
+    return int(m.group(1)) if m else None
+
 
 _ARRAY_RANGE_RE = re.compile(r"^(\d+)_\[(.+?)\]$")
 _ARRAY_TASK_RE = re.compile(r"^(\d+)_(\d+)$")
@@ -500,6 +557,93 @@ class SlurmScheduler:
                 "BINDERFORGE_CLUSTER_ACCOUNT.",
                 self.account_hint))))
         return problems
+
+    # --------------------------------------------------------- site limits
+    def limits(self) -> Limits:
+        """Ask Slurm what this user may have in flight at once.
+
+        The concurrency caps in `settings.py` were guesses -- someone's idea of
+        a polite number. The site knows the real one, and will reject or queue
+        a submission that exceeds it after the work of building it. So read it:
+        the user's association (account-level) and the QOS it carries, taking
+        the tighter of the two for each field.
+
+        Never raises. A site with no accounting database, a `sacctmgr` that is
+        not installed, or an association nobody may read all return an empty
+        `Limits`, and an empty one is reported as silence rather than as
+        permission.
+        """
+        if not shutil.which("sacctmgr"):
+            return Limits()
+        assoc = self._assoc()
+        if assoc is None:
+            return Limits()
+        max_submit, max_jobs, max_gpus, qos_names = assoc
+        sources = ["association"]
+        for name in qos_names:
+            q = self._qos(name)
+            if q is None:
+                continue
+            max_submit = _tightest(max_submit, q[0])
+            max_jobs = _tightest(max_jobs, q[1])
+            max_gpus = _tightest(max_gpus, q[2])
+            sources.append(f"QOS {name}")
+        out = Limits(max_submit=max_submit, max_jobs=max_jobs, max_gpus=max_gpus,
+                     sources=tuple(sources))
+        return Limits() if out.empty else out
+
+    def _sacctmgr(self, *args: str) -> list[list[str]]:
+        """`sacctmgr -nP`, split into cells. [] on any trouble at all."""
+        try:
+            proc = self._run(["sacctmgr", "-nP", "show", *args],
+                             capture_output=True, text=True, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return []
+        if proc.returncode != 0:
+            return []
+        return [line.split("|") for line in (proc.stdout or "").splitlines() if line]
+
+    def _assoc(self) -> tuple[int | None, int | None, int | None, tuple[str, ...]] | None:
+        """This user's association under the account being charged.
+
+        Several rows come back when the account has per-partition
+        associations. The tightest cell of each column wins, because the
+        binding limit is whichever one the next submission meets.
+        """
+        user = os.environ.get("USER") or os.environ.get("USERNAME") or ""
+        if not user:
+            return None
+        args = ["assoc", f"user={user}",
+                "format=MaxSubmitJobs,MaxJobs,GrpTRES,MaxTRESPerUser,QOS"]
+        if self.account:
+            args.insert(2, f"account={self.account}")
+        rows = self._sacctmgr(*args)
+        if not rows:
+            return None
+        submit = jobs = gpus = None
+        qos: list[str] = []
+        for r in rows:
+            if len(r) < 5:
+                continue
+            submit = _tightest(submit, _limit(r[0]))
+            jobs = _tightest(jobs, _limit(r[1]))
+            gpus = _tightest(gpus, _tightest(_gpus_in_tres(r[2]),
+                                             _gpus_in_tres(r[3])))
+            qos += [q for q in r[4].split(",") if q.strip()]
+        # Deduplicated, order kept: the message names them and a repeat reads
+        # as two different limits.
+        return submit, jobs, gpus, tuple(dict.fromkeys(q.strip() for q in qos))
+
+    def _qos(self, name: str) -> tuple[int | None, int | None, int | None] | None:
+        rows = self._sacctmgr(
+            "qos", f"name={name}",
+            "format=MaxSubmitJobsPerUser,MaxJobsPerUser,MaxTRESPerUser,GrpTRES")
+        for r in rows:
+            if len(r) < 4:
+                continue
+            return (_limit(r[0]), _limit(r[1]),
+                    _tightest(_gpus_in_tres(r[2]), _gpus_in_tres(r[3])))
+        return None
 
 
 #: Which raw Slurm state to surface when tasks disagree. Ordered by how much

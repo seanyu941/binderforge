@@ -485,6 +485,12 @@ class FoldStage:
     # the escape hatch for databases too slow to walk, or for making two
     # staging paths share one cache deliberately.
     db_version: str = "auto"
+    # Serve a cache hit by symlinking the entry into the run directory instead
+    # of copying it. An alignment is gigabytes and a complete entry can never
+    # change, so the copy only duplicates data that is already on the same
+    # shared filesystem. Set it false for a run that must survive the cache
+    # being pruned -- one being archived, say.
+    msa_cache_link: bool = True
     # Refuse larger screens without an explicit override. Stage 6 dominates
     # the cost of the whole pipeline.
     max_candidates: int = 2000

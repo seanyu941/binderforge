@@ -6,6 +6,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from binderforge import runs
 from binderforge.fold import screening
 
 
@@ -18,7 +19,12 @@ def main(argv: list[str] | None = None) -> int:
 
     run_dir = Path(args.run_dir)
     if args.command == "materialize":
-        paths = screening.materialize(run_dir)
+        # Where stage 1's alignment is was decided at submit and written into
+        # run.env. Read, not rebuilt: see screening.load_target_msa.
+        recorded = runs.read_env_file(run_dir / "run.env").get("MSA_DATA_JSON") \
+            if (run_dir / "run.env").exists() else None
+        paths = screening.materialize(
+            run_dir, msa_data_json=Path(recorded) if recorded else None)
         print(f"wrote {len(paths)} complex inputs", file=sys.stderr)
         print(len(paths))
     elif args.command == "path":
