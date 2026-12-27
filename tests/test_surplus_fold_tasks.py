@@ -173,6 +173,11 @@ def test_a_run_with_surplus_tasks_finishes_clean(submitted):
         "one idle task must not turn the stage FAILED -- markers are sticky, "
         "so this is the defect that took out a real pilot"
     )
+    assert rd.unfinished_tasks("fold", n_tasks) == [], (
+        "including the surplus: an index resume keeps re-queueing because "
+        "nothing ever marks it is an index resume never finishes"
+    )
+    assert set(rd.task_states("fold").values()) == {"ok"}
 
     _bash(rd, "07_score.sh")
     scores = pd.read_csv(rd.results_dir / "scores.csv")

@@ -19,6 +19,9 @@ JOB_JSON="$(bf_py -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --ind
 # joblist still fails, inside screen_cli.
 if [[ -z "$JOB_JSON" ]]; then
     bf_log "task ${TASK_ID}: no candidate at this index (triage kept fewer than the array was sized for); nothing to fold"
+    # Marked ok, not skipped: there is nothing here for a resume to retry, and
+    # a surplus index left unmarked would be re-queued on every resume forever.
+    bf_mark_task ok "no candidate at this index"
     if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
         bf_mark fold ok
     fi
@@ -34,6 +37,8 @@ bf_run_af3 \
     --db_dir="${AF3_DB_DIR}" \
     --model_dir="${AF3_MODEL_DIR}" \
     --norun_data_pipeline
+
+bf_mark_task ok
 
 if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
     bf_mark fold ok
