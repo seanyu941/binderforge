@@ -89,6 +89,7 @@ Full command reference: [docs/usage.md](docs/usage.md).
 | [usage.md](docs/usage.md) | commands, targets, scaffolds, run directories |
 | [configuration.md](docs/configuration.md) | every setting and its environment variable |
 | [architecture.md](docs/architecture.md) | how the stages fit together, and why |
+| [decisions/](docs/decisions/) | architecture decision records |
 | [results-schema.md](docs/results-schema.md) | every column a run writes, with units |
 | [design-engine.md](docs/design-engine.md) | the vendored ESMFold2 code and its modifications |
 | [troubleshooting.md](docs/troubleshooting.md) | diagnosing failed runs |

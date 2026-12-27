@@ -70,6 +70,17 @@ default, a moved path, a new required step — not every commit.
   Anything below the cap restores backfill. If you run elsewhere, check your
   partition's `MaxTime` against what your stages request.
 
+### Added
+
+- **Four architecture decision records**, in
+  [docs/decisions/](docs/decisions/), for the choices that read as mistakes
+  without them: the bespoke orchestrator rather than Snakemake or Nextflow
+  (0002), design not waiting for the MSA (0003), arrays rather than submit
+  loops (0004), and the minted candidate id rather than a sequence match
+  (0005). Each names the alternative that looks obvious from the code, and
+  what it would cost. ADR 0002 states plainly what the decision costs us:
+  resume is ours to build and does not exist yet.
+
 ### Changed
 
 - **The design stage writes mmCIF, not PDB.** Per-task structure archives now

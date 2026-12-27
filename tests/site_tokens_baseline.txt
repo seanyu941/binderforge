@@ -4,6 +4,7 @@
 # omitted because they move on every edit. Shrinking this file is the goal.
 docs/configuration.md	(`bouchet` today).
 docs/configuration.md	| `bouchet` | Yale Bouchet; the default |
+docs/decisions/0004-fan-out-is-an-array-never-a-submit-loop.md	* **Submission is rate-limited.** YCRC caps submissions at roughly 190 per
 docs/hpc.md	Site-neutral guidance. For Yale Bouchet specifically, see
 docs/hpc.md	[sites/yale-bouchet.md](sites/yale-bouchet.md).
 docs/modal.md	Bouchet". That is a reasonable hybrid when the GPU queue is long and you have
