@@ -19,6 +19,8 @@ from pathlib import Path
 
 from binderforge import ids, records, runs
 from binderforge.design import emit, planner
+from binderforge.design import known_binder as kb_mod
+from binderforge.design.known_binder import KnownBinder
 from binderforge.design.scaffold import Scaffold
 from binderforge.errors import NotReadyError, UserError
 from binderforge.ledger import DesignPlan
@@ -52,6 +54,12 @@ class RunRequest:
     #: arm. Part of the request, not a setting, because it changes the fold
     #: array's size and so has to be known at submit time.
     n_controls: int = 0
+    #: The positive control, already resolved. Resolved by the caller rather
+    #: than here because a PDB route needs the network, which a compute node
+    #: may not have -- so it happens where the target is resolved, at submit,
+    #: on a login node. Like the scrambles, it occupies a fold array slot and
+    #: so has to be known before the array is sized.
+    known_binder: KnownBinder | None = None
     batch_size: int | None = None
     candidates_dir: Path | None = None
     apo: bool = False
@@ -71,6 +79,7 @@ class RunResult:
     design_plan: DesignPlan | None = None
     n_candidates_expected: int = 0
     n_controls: int = 0
+    n_known: int = 0
     estimate: dict = field(default_factory=dict)
     warnings: list[str] = field(default_factory=list)
     scripts: dict[str, str] = field(default_factory=dict)
@@ -86,6 +95,7 @@ class RunResult:
             "n_designs": self.design_plan.n_designs if self.design_plan else 0,
             "n_candidates_expected": self.n_candidates_expected,
             "n_controls": self.n_controls,
+            "n_known": self.n_known,
             "estimate": self.estimate,
             "warnings": self.warnings,
         }
@@ -127,6 +137,16 @@ def submit(
     screen_top = request.screen_top or settings.triage.screen_top
     n_controls = request.n_controls or settings.triage.n_controls
     result.n_controls = n_controls
+    # Written before the array is sized, and read back by triage. One slot:
+    # a positive control is a single named sequence, not a population.
+    binder = request.known_binder
+    n_known = 1 if binder is not None else 0
+    result.n_known = n_known
+    if binder is not None:
+        rd.known_binder_path.parent.mkdir(parents=True, exist_ok=True)
+        binder.write(rd.known_binder_path)
+        result.warnings.extend(
+            kb_mod.warnings_for(binder, request.target.length))
     if design:
         dp = planner.plan_designs(
             run_id=rd.run_id, target=request.target, scaffold=request.scaffold,
@@ -142,7 +162,8 @@ def submit(
         )
         # Controls are built by triage, from sequences that do not exist yet,
         # but the array is sized now -- so the room for them is reserved here.
-        result.n_candidates_expected = min(screen_top, dp.n_designs) + n_controls
+        result.n_candidates_expected = (
+            min(screen_top, dp.n_designs) + n_controls + n_known)
         if screen_top > dp.n_designs:
             result.warnings.append(
                 f"--screen-top {screen_top} exceeds --n {dp.n_designs}; every design "
@@ -160,6 +181,8 @@ def submit(
                 cands, n_controls, run_id=rd.run_id)
             result.warnings.extend(notes)
             cands = cands + made
+        if binder is not None:
+            cands = [*cands, kb_mod.as_candidate(binder, rd.run_id)]
         emit.write_candidates(rd.candidates_dir, cands)
         emit.build_ledger(rd.run_id, request.target.id, cands).write(rd.screen_ledger_path)
         result.n_candidates_expected = len(cands)
@@ -179,7 +202,7 @@ def submit(
     db_version, db_fingerprint = db_fingerprint_mod.resolve(
         settings.fold.db_version, settings.paths.af3_db_dir, settings.paths.cache_dir / "msa")
     _write_contracts(rd, request, settings, screen_top, design, db_version,
-                     n_controls=n_controls)
+                     n_controls=n_controls, n_known=n_known)
 
     from binderforge import manifest as manifest_schema
     from binderforge import provenance
@@ -332,7 +355,7 @@ def _build_plan(request: RunRequest, design: bool) -> Plan:
 
 def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
                      screen_top: int, design: bool, db_version: str = "",
-                     *, n_controls: int = 0) -> None:
+                     *, n_controls: int = 0, n_known: int = 0) -> None:
     common = {
         "BINDERFORGE_RUN_ID": rd.run_id,
         "BINDERFORGE_RUN_DIR": str(rd.path),
@@ -380,6 +403,7 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "MODAL_ENVIRONMENT_NAME": s.modal.environment_name or "",
         "SCREEN_TOP": screen_top,
         "N_CONTROLS": n_controls,
+        "N_KNOWN": n_known,
     }))
     runs.write_env_file(rd.screen_env, records.check_contract('screen.env', {
         **common,

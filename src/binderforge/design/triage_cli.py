@@ -67,6 +67,18 @@ def main(argv: list[str] | None = None) -> int:
                          "to scramble; no controls were built"]
         print(f"[triage] control: {control_notes[0]}", file=sys.stderr)
 
+    # The positive control, resolved at submit and waiting in the run
+    # directory. Appended last, after the designs and the scrambles, so both
+    # of those keep the array indices the submit path reserved for them.
+    n_known = 0
+    if int(env.get("N_KNOWN") or 0) and rd.known_binder_path.exists():
+        from binderforge.design import known_binder as kb_mod
+
+        kb = kb_mod.KnownBinder.read(rd.known_binder_path)
+        candidates = [*candidates, kb_mod.as_candidate(kb, rd.run_id)]
+        n_known = 1
+        print(f"[triage] positive control: {kb.summary()}", file=sys.stderr)
+
     files = emit.write_candidates(rd.candidates_dir, candidates)
     emit.build_ledger(rd.run_id, target.id, candidates).write(rd.screen_ledger_path)
 
@@ -76,7 +88,8 @@ def main(argv: list[str] | None = None) -> int:
         "dead_tasks": dead,
         "n_selected": n_designs_selected,
         "n_controls_requested": n_controls,
-        "n_controls": len(candidates) - n_designs_selected,
+        "n_controls": len(candidates) - n_designs_selected - n_known,
+        "n_known": n_known,
         "control_notes": control_notes,
         "fasta_files": [str(f) for f in files],
     }

@@ -181,6 +181,14 @@ class RunDir:
         return self.path / "design" / "candidates"
 
     @property
+    def known_binder_path(self) -> Path:
+        """The positive control, resolved at submit. Absent when none was asked
+        for. A file rather than a contract value because it carries provenance
+        -- which PDB entry, which entity, which deposition revision -- and a
+        bare sequence in design.env would record none of it."""
+        return self.path / "design" / "known_binder.json"
+
+    @property
     def results_dir(self) -> Path:
         return self.path / "results"
 

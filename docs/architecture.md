@@ -104,6 +104,7 @@ with the ledger.
 | `target.json` | the resolved target | pipeline |
 | `run.env` / `design.env` / `screen.env` | stage contracts | pipeline |
 | `design/plan.json` | task -> seed, prompt | pipeline (submit time) |
+| `design/known_binder.json` | the positive control, with provenance | pipeline (submit time) |
 | `screen/candidates.json` | array index -> candidate | stage 4 |
 | `status/<stage>.<state>` | progress markers | job scripts |
 | `results/*.csv`, `report.json` | output | stages 4 and 7 |

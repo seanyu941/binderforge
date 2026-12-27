@@ -103,6 +103,21 @@ class Service:
         t = resolver.resolve(spec)
         return {"target": t.to_dict(), "summary": t.summary(), "warnings": t.warnings()}
 
+    def resolve_known_binder(self, spec: str) -> dict:
+        """Resolve a positive control, for showing before a run is queued.
+
+        Separate from ``create_run`` so the CLI can print what it found and
+        what worries it, the same way it does for the target, before anything
+        is spent. ``create_run`` resolves again; a PDB fetch twice is the same
+        trade the target already makes, and the alternative -- threading a
+        resolved object through the CLI -- would put network types in the
+        argument list of an API that otherwise takes strings.
+        """
+        from binderforge.design import known_binder as kb_mod
+
+        kb = kb_mod.resolve_known_binder(spec)
+        return {"known_binder": kb.to_dict(), "summary": kb.summary()}
+
     def resolve_scaffold(self, spec: str) -> dict:
         s = scaffold_mod.parse(spec)
         return {
@@ -143,6 +158,7 @@ class Service:
         stop_after: str | None = None, design_backend: str | None = None,
         force: bool = False, dry_run: bool = False, notes: str | None = None,
         skip_preflight: bool = False, deterministic: bool = False,
+        known_binder: str | None = None,
     ) -> RunResult:
         s = self.settings
         if design_backend:
@@ -155,11 +171,18 @@ class Service:
 
         t = resolver.resolve(target)
         sc = scaffold_mod.parse(scaffold) if scaffold and not candidates_dir else None
+        kb = None
+        if known_binder:
+            from binderforge.design import known_binder as kb_mod
+
+            # Resolved here, on whatever machine submits, because the PDB
+            # route needs the network and a compute node may not have it.
+            kb = kb_mod.resolve_known_binder(known_binder)
         req = RunRequest(
             target=t, scaffold=sc, n_designs=n, screen_top=screen_top,
             n_controls=n_controls or 0, batch_size=batch_size,
             candidates_dir=Path(candidates_dir) if candidates_dir else None,
-            apo=apo, validate=validate,
+            apo=apo, validate=validate, known_binder=kb,
             stop_after=parse_stage(stop_after) if stop_after else None,
             force=force, dry_run=dry_run, notes=notes,
         )

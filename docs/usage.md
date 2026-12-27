@@ -108,6 +108,7 @@ runs/1mkc_20260822_141203_a3f21b9c/
 ├── screen.env            contract for stages 5–7   ─┘
 ├── design/
 │   ├── plan.json         task → seed, scaffold, prompt
+│   ├── known_binder.json the positive control and its provenance (if asked for)
 │   ├── tasks/            one parquet per array task
 │   ├── structures/       one archive per array task
 │   └── candidates/       FASTA; the input to the folding half
@@ -160,6 +161,58 @@ without materially changing the bill.
 **Why it matters.** A design arm that does not beat its controls has not been
 shown to bind. Without a null arm there is nothing to compare a confidence
 score against, and AF3 will report a number for any pair of chains you hand it.
+
+## Positive control
+
+`--known-binder` folds one sequence that is already known to bind this target,
+as a third arm:
+
+```bash
+binderforge run 1mkc --n 500 --screen-top 128 --controls 16 \
+  --known-binder 7x9y:2
+```
+
+The scrambles answer "is this score better than noise?". They cannot answer
+"could this run have recognised a binder at all?" -- and if the answer to the
+second question is no, the first one is meaningless. If AF3 scored *everything*
+on this target poorly, a design arm beating the scrambles looks exactly like
+success while the run measured nothing.
+
+Both readings are useful:
+
+* the positive control scores **well** -- the assay works on this target, so a
+  design arm below it is a statement about the designs;
+* the positive control scores **badly** -- this pipeline could not recognise a
+  binder for this target, and no other arm in the run means anything. That is a
+  result about the method, and it is the one you would otherwise miss.
+
+Four routes to the sequence, resolved by the same code as a target, because a
+known binder is just a protein sequence from one of the places targets come
+from:
+
+| spec | what it is |
+|---|---|
+| `--known-binder 7x9y:2` | polymer entity 2 of PDB entry 7x9y |
+| `--known-binder ./binder.fa` | a FASTA file |
+| `--known-binder pembro=QVQL...` | a labelled sequence |
+| `--known-binder QVQLVQSGAE...` | a bare sequence |
+
+The PDB route is the one with provenance worth having. It records the entry,
+the entity and the deposition revision in
+`<run>/design/known_binder.json`, so the run says exactly which deposited chain
+it was compared against rather than "some sequence someone pasted". The bare
+sequence is tried last, after aliases, PDB ids and paths, because several of
+those are spellable in residue letters.
+
+It costs one AF3 fold. The arm appears as `source=known-binder` in
+`scores.csv`, with no `design_score` -- it was never triaged, and a number
+there would invite a comparison with the designs' selection scores that means
+nothing. `binderforge results` prints it beside the other arms.
+
+Two things are checked before the run is queued, because both are easy to get
+wrong and expensive to notice later: a binder under 20 aa is a peptide rather
+than a miniprotein, which AF3 treats differently; and a "binder" longer than
+the target is usually entity 1 of a complex, which is the target itself.
 
 ## Reading the results
 
