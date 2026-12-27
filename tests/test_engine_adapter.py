@@ -14,8 +14,12 @@ pytestmark = pytest.mark.unit
 
 
 class FakeComplex:
+    """An esm ProteinComplex as of the pinned version: mmCIF and PDB both."""
     def __init__(self, tag):
         self.tag = tag
+
+    def to_mmcif_string(self):
+        return f"data_{self.tag}\n_atom_site.id {self.tag}\n"
 
     def to_pdb_string(self):
         return f"ATOM  {self.tag}\nEND\n"
@@ -84,17 +88,54 @@ def test_regroup_drops_tensors_and_complex_objects():
             assert all(not isinstance(v, FakeTensor) for v in critic.values())
 
 
-def test_regroup_converts_structures_to_pdb_text():
+def test_regroup_converts_structures_to_text():
     out = regroup(["T|B0", "T|B1"], make_critic_rows(2), "T")
-    assert out[0]["pdb"].startswith("ATOM")
-    assert "0" in out[0]["pdb"] and "1" in out[1]["pdb"]
+    assert out[0]["structure"].startswith("data_")
+    assert "0" in out[0]["structure"] and "1" in out[1]["structure"]
+
+
+def test_regroup_prefers_mmcif():
+    """AF3 writes mmCIF for the same complex downstream. A design stage that
+    emits PDB leaves one run carrying two formats."""
+    out = regroup(["T|B0"], make_critic_rows(1), "T")
+    assert out[0]["structure_format"] == "mmcif"
+
+
+def test_regroup_falls_back_to_pdb_and_says_so():
+    """Whether the installed esm has an mmCIF writer is a property of the
+    pinned version, so the format is probed and reported, never assumed."""
+    class PdbOnly(FakeComplex):
+        to_mmcif_string = None       # not callable: the probe must skip it
+
+    rows = make_critic_rows(1)
+    for r in rows:
+        if r.get("complex") is not None:
+            r["complex"] = PdbOnly("0")
+    out = regroup(["T|B0"], rows, "T")
+    assert out[0]["structure_format"] == "pdb"
+    assert out[0]["structure"].startswith("ATOM")
+
+
+def test_regroup_skips_a_serialiser_that_raises():
+    class Broken(FakeComplex):
+        def to_mmcif_string(self):
+            raise RuntimeError("no entity records for a designed chain")
+
+    rows = make_critic_rows(1)
+    for r in rows:
+        if r.get("complex") is not None:
+            r["complex"] = Broken("0")
+    out = regroup(["T|B0"], rows, "T")
+    assert out[0]["structure_format"] == "pdb", \
+        "a failed mmCIF write must cost the format, not the structure"
 
 
 def test_regroup_handles_no_structure():
-    """Scaling critics return complex=None; a design with only those has no PDB."""
+    """Scaling critics return complex=None; a design with only those has none."""
     rows = [r for r in make_critic_rows(2) if r["is_scaling_critic"]]
     out = regroup(["T|B0", "T|B1"], rows, "T")
-    assert all(d["pdb"] is None for d in out)
+    assert all(d["structure"] is None for d in out)
+    assert all(d["structure_format"] is None for d in out)
     assert all(len(d["critics"]) == 1 for d in out)
 
 

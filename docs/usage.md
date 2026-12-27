@@ -110,7 +110,7 @@ runs/1mkc_20260822_141203_a3f21b9c/
 │   ├── plan.json         task → seed, scaffold, prompt
 │   ├── known_binder.json the positive control and its provenance (if asked for)
 │   ├── tasks/            one parquet per array task
-│   ├── structures/       one archive per array task
+│   ├── structures/       one archive per array task; mmCIF, named for the candidate
 │   └── candidates/       FASTA; the input to the folding half
 ├── screen/
 │   ├── candidates.json   array index → candidate identifier

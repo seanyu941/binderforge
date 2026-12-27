@@ -46,8 +46,20 @@ binderforge doctor
 
 `design()` returns one entry per (design × critic) pair, carrying `complex`
 objects and `logits` tensors. The worker wants one dict per *design*, critics
-nested, no tensors, structures as PDB text. The adapter regroups and converts
-on the GPU node so the large objects are built once and never travel further.
+nested, no tensors, structures as text. The adapter regroups and converts on
+the GPU node so the large objects are built once and never travel further.
+
+It asks the `complex` object for mmCIF first (`to_mmcif_string`), then PDB
+(`to_pdb_string`, `to_pdb`), and records which it got as `structure_format`.
+mmCIF is preferred because AlphaFold 3 writes its models as mmCIF, so a design
+stage emitting PDB would leave one run carrying two formats. Which methods
+exist depends on your installed `esm`, so the adapter probes rather than
+assumes; a PDB-only engine still works and the archive says `.pdb`.
+
+The pre-mmCIF spelling of this field was `"pdb": "<PDB text>"`. The worker
+still reads it, as PDB, so an engine written against the older interface keeps
+producing structures — but new code should set `structure` and
+`structure_format`.
 
 If your function names differ, change the adapter, not your file. Keeping your
 code byte-identical to what you ran elsewhere is the point of this split.

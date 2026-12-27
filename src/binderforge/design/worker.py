@@ -191,8 +191,13 @@ def write_task_output(rd: runs.RunDir, run_id: str, task, results) -> tuple[int,
     """One parquet and one tarball per ARRAY TASK.
 
     Not per candidate: YCRC asks users to avoid workflows that create thousands
-    of files on the shared filesystem, and a 500-design run writing a PDB and a
-    table each would produce exactly that.
+    of files on the shared filesystem, and a 500-design run writing a structure
+    and a table each would produce exactly that.
+
+    Each member is named for the format the engine actually produced, so a
+    reader never has to guess: ``<candidate_id>.cif`` for mmCIF, which is what
+    AlphaFold 3 writes for the same complex downstream, and ``.pdb`` only when
+    the engine could offer nothing better.
     """
     import pandas as pd
 
@@ -202,8 +207,9 @@ def write_task_output(rd: runs.RunDir, run_id: str, task, results) -> tuple[int,
     for index, design in enumerate(results):
         cid = ids.new_candidate_id(run_id, task.seed, index)
         seq = design["binder_sequence"]
-        if design.get("pdb"):
-            structures[f"{cid}.pdb"] = design["pdb"]
+        text, fmt = _structure_of(design)
+        if text:
+            structures[f"{cid}.{_EXTENSION.get(fmt or '', 'pdb')}"] = text
         for critic in design.get("critics", []):
             rows.append({
                 "candidate_id": cid,
@@ -233,6 +239,28 @@ def write_task_output(rd: runs.RunDir, run_id: str, task, results) -> tuple[int,
     with _atomic(rd.task_parquet(task.task_id)) as tmp:
         df.to_parquet(tmp, index=False)
     return len(df), len(structures)
+
+
+#: Format name -> archive member extension. ``.cif`` rather than ``.mmcif``
+#: because that is what AlphaFold 3 names its own models, and a run should not
+#: spell the same format two ways.
+_EXTENSION = {"mmcif": "cif", "pdb": "pdb"}
+
+
+def _structure_of(design: dict) -> tuple[str | None, str | None]:
+    """The design's structure text and its format.
+
+    ``pdb`` is the pre-mmCIF spelling of this field. It is still read, because
+    docs/porting.md published it as the interface a third-party engine has to
+    present and a plugin written against it should not silently stop producing
+    structures -- it reports no format, so it is taken as PDB, which is what it
+    always was.
+    """
+    text = design.get("structure")
+    if text:
+        return text, design.get("structure_format") or "pdb"
+    legacy = design.get("pdb")
+    return (legacy, "pdb") if legacy else (None, None)
 
 
 @contextlib.contextmanager

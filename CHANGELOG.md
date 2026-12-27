@@ -70,6 +70,24 @@ default, a moved path, a new required step — not every commit.
   Anything below the cap restores backfill. If you run elsewhere, check your
   partition's `MaxTime` against what your stages request.
 
+### Changed
+
+- **The design stage writes mmCIF, not PDB.** Per-task structure archives now
+  hold `<candidate_id>.cif`. AlphaFold 3 already writes its models as mmCIF,
+  so a design stage emitting PDB left one run carrying two formats for the
+  same kind of object, with the reader converting one of them; PDB also caps a
+  file at 99,999 atoms and chain ids at one character, and the wwPDB has
+  treated it as legacy since 2014.
+
+  Whether the installed `esm` can write mmCIF depends on its version, so the
+  adapter probes (`to_mmcif_string`, then `to_pdb_string`, then `to_pdb`) and
+  records what it got. A PDB-only engine still works and its archive still
+  says `.pdb` — the format is reported, never assumed.
+
+  **If you wrote your own `DESIGN_ENGINE` plugin:** the dict key is now
+  `structure` plus `structure_format`. The old `pdb` key is still read, as
+  PDB, so nothing breaks; see [docs/porting.md](docs/porting.md).
+
 ### Added
 
 - **`--known-binder`: a positive control arm.** `binderforge run <target>

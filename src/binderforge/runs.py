@@ -32,7 +32,7 @@ Layout::
       design/
         plan.json       design ledger: task -> seed, scaffold, prompt
         tasks/          one parquet per ARRAY TASK, not per candidate
-        structures/     one tar per array task, not per structure
+        structures/     one tar per array task, not per structure; mmCIF
         candidates/     *.fasta -- the seam the fold half consumes
       screen/
         candidates.json screen ledger: array index -> candidate id
