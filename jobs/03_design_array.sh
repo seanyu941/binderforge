@@ -37,6 +37,10 @@ if ! bf_python -m binderforge.design.worker \
     bf_fail design "design worker failed on task ${TASK_ID} ($(hostname)). log: $(bf_logfile)"
 fi
 
+# This task is done. Per-index, so `binderforge resume` can re-queue the
+# tasks that are missing and only those.
+bf_mark_task ok
+
 # Only the last task marks the stage complete; the scheduler's afterok on the
 # array already means "every task succeeded", so this is for `status`.
 if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then

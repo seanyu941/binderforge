@@ -39,6 +39,7 @@ Layout::
       results/
       logs/
       status/           <stage>.ok / .failed / .running marker files
+        tasks/<stage>/  one <index>.ok / .failed per array task, for resume
 
 Note the aggregation in ``design/``: YCRC asks users to avoid workflows that
 create thousands of files on the shared filesystem, and a 500-design run with
@@ -271,6 +272,66 @@ class RunDir:
             if state in (OK, FAILED, RUNNING) and stage:
                 out[stage] = state
         return out
+
+    # -- per-task status, for resume -------------------------------------
+    def task_status_dir(self, stage: str) -> Path:
+        """``status/tasks/<stage>/``, holding one marker per array index.
+
+        Markers, not contracts, so writing them per task breaks no invariant;
+        the preserve-list draws exactly this line.
+        """
+        ids.require_safe(stage, what="stage name")
+        return self.path / "status" / "tasks" / stage
+
+    def mark_task(self, stage: str, index: int, state: str,
+                  reason: str = "") -> Path:
+        """The Python-side twin of ``bf_mark_task``. Used by the local
+        scheduler's tests and by nothing in production -- the job scripts own
+        these files."""
+        if state not in (OK, FAILED):
+            raise ValueError(f"a task is {OK} or {FAILED}, not {state!r}")
+        if index < 0:
+            raise ValueError(f"task index must be non-negative, got {index}")
+        d = self.task_status_dir(stage)
+        d.mkdir(parents=True, exist_ok=True)
+        for other in (OK, FAILED):
+            if other != state:
+                (d / f"{index}.{other}").unlink(missing_ok=True)
+        p = d / f"{index}.{state}"
+        p.write_text(_now() + "\n" + (reason.strip() + "\n" if reason else ""))
+        return p
+
+    def task_states(self, stage: str) -> dict[int, str]:
+        """``{index: ok|failed}`` for every task that recorded an outcome.
+
+        An index that is absent has no outcome -- it never ran, or it is
+        still running, or it was stopped by a signal. Resume treats absence
+        and ``failed`` alike, because both mean "no result from this index";
+        the distinction matters to a reader, not to what has to be re-queued.
+        """
+        d = self.task_status_dir(stage)
+        if not d.is_dir():
+            return {}
+        out: dict[int, str] = {}
+        for f in d.iterdir():
+            index, _, state = f.name.rpartition(".")
+            if state not in (OK, FAILED):
+                continue
+            try:
+                out[int(index)] = state
+            except ValueError:
+                continue
+        return out
+
+    def unfinished_tasks(self, stage: str, n_tasks: int) -> list[int]:
+        """Which of ``0..n_tasks-1`` have no recorded success.
+
+        The array's size comes from the caller -- the plan or the ledger --
+        and not from the markers, because the markers cannot report an index
+        that never started, which is the common case after a cancelled run.
+        """
+        done = {i for i, state in self.task_states(stage).items() if state == OK}
+        return [i for i in range(n_tasks) if i not in done]
 
     def require_stage(self, stage: str) -> None:
         state = self.stage_state(stage)

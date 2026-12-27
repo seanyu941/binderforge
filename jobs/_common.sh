@@ -103,10 +103,45 @@ bf_mark() {
     return 0
 }
 
+bf_mark_task() {
+    # bf_mark_task <ok|failed> [reason...]
+    # Per-ARRAY-TASK marker: status/tasks/<stage>/<index>.<ok|failed>, where
+    # <stage> is BF_STAGE and <index> is BF_TASK_ID. A no-op outside an array.
+    #
+    # This is what `binderforge resume` reads. The stage marker cannot serve:
+    # it is one file for the whole array, so it says "something failed", never
+    # which index -- and re-queueing a 128-task fold because one task died is
+    # the expense resume exists to avoid.
+    #
+    # NOT STICKY, unlike bf_mark, and the inversion is deliberate. bf_mark is
+    # sticky because every task of an array writes to the SAME file, so a late
+    # task marking ok would erase an earlier task's failure. Here each index
+    # has its own file with one writer per attempt, so stickiness buys nothing
+    # and costs the whole feature: a task re-queued by resume could never
+    # record the success that clears it.
+    local state="$1" idx="${BF_TASK_ID:-}" stage="${BF_STAGE:-}"
+    shift || true
+    [[ -n "$idx" && -n "$stage" ]] || return 0
+    local d="$RUN_DIR/status/tasks/$stage"
+    mkdir -p "$d"
+    local other
+    for other in ok failed; do
+        [[ "$other" == "$state" ]] || rm -f "$d/$idx.$other"
+    done
+    {
+        date -Iseconds
+        if [[ $# -gt 0 ]]; then
+            printf '%s\n' "$*"
+        fi
+    } > "$d/$idx.$state"
+    return 0
+}
+
 bf_fail() {
     # bf_fail <stage> <message...>  -- record, print, and exit non-zero.
     local stage="$1"; shift
     bf_mark "$stage" failed "$*"
+    bf_mark_task failed "$*"
     echo "[binderforge] $*" >&2
     # Always EX_SOFTWARE: bf_fail means the stage's own program failed. ($2 is
     # the second WORD of the message, not a code -- do not read it as one.)
@@ -159,6 +194,11 @@ bf_trap() {
     # signal is recorded as an interruption, not a failure, and `binderforge
     # status` asks the scheduler how the job actually ended.
     local stage="$1"
+    # Every stage script calls bf_trap as one of its first lines, so this is
+    # where BF_STAGE comes from: bf_mark_task can then take the stage from the
+    # environment instead of from an argument each call site has to remember.
+    BF_STAGE="$stage"
+    export BF_STAGE
     BF_INTERRUPTED=""
     local sig
     for sig in TERM INT HUP; do
@@ -166,6 +206,14 @@ bf_trap() {
         trap "bf_interrupted '$stage' $sig" "$sig"
     done
     trap 'rc=$?; if [[ $rc -ne 0 && -z "${BF_INTERRUPTED:-}" ]]; then
+              # The per-task marker: THIS index failed whatever its
+              # siblings did, and resume needs to know precisely that.
+              # Guarded the same way as the stage marker below, and for the
+              # same reason -- bf_fail has already recorded why, and "exit 70"
+              # is a worse answer than "design worker failed on task 4".
+              if [[ ! -s "$RUN_DIR/status/tasks/'"$stage"'/${BF_TASK_ID:-none}.failed" ]]; then
+                  bf_mark_task failed "exit $rc on $(hostname). log: $(bf_logfile)"
+              fi
               if [[ ! -s "$RUN_DIR/status/'"$stage"'.failed" ]]; then
                   bf_mark '"$stage"' failed                       "exit $rc on $(hostname)${BF_TASK_ID:+ (task $BF_TASK_ID)}. log: $(bf_logfile)"
               fi

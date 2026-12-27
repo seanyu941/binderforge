@@ -72,6 +72,21 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **Per-task status markers**, at `status/tasks/<stage>/<index>.<ok|failed>`,
+  written by a new `bf_mark_task` in `jobs/_common.sh`. The stage marker is one
+  file for a whole array and is sticky *because* it is shared, so it can say
+  "something failed" but never which index. `binderforge resume` needs
+  per-index truth to re-queue only what is missing instead of a whole
+  128-task fold.
+
+  Markers are not contracts, so this bumps no `schema_version`. Unlike the
+  stage marker, a task marker is **not** sticky: each index has one writer per
+  attempt, so stickiness would only stop a re-queued task from recording the
+  success that clears its earlier failure.
+
+  Read from Python with `RunDir.task_states(stage)` and
+  `RunDir.unfinished_tasks(stage, n_tasks)`.
+
 - **Four architecture decision records**, in
   [docs/decisions/](docs/decisions/), for the choices that read as mistakes
   without them: the bespoke orchestrator rather than Snakemake or Nextflow
