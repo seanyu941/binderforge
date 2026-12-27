@@ -55,6 +55,30 @@ binderforge results <run_id>
 `--pilot` exercises every stage in one queue cycle. It is the recommended
 first run on a new system.
 
+### Controls
+
+A confidence score means nothing on its own, so a run can fold two control arms
+alongside the designs:
+
+```bash
+binderforge run 1mkc --n 500 --screen-top 128 \
+  --controls 16 --known-binder 7x9y:2
+```
+
+`--controls n` is the **negative** arm: `n` scrambled designs, same length and
+same amino-acid composition, differing only in residue order. A design arm that
+does not beat it has not been shown to bind.
+
+`--known-binder` is the **positive** arm: one sequence already known to bind
+this target — a PDB entity, a FASTA file, `name=SEQUENCE`, or a bare sequence.
+It answers the question the scrambles cannot: whether this run could have
+recognised a binder at all. If it scores badly, nothing else in the run means
+anything.
+
+Each control is one more AF3 fold, which is the dominant cost of a run, so both
+are off by default. See [negative controls](docs/usage.md#negative-controls)
+and [positive control](docs/usage.md#positive-control).
+
 Full command reference: [docs/usage.md](docs/usage.md).
 
 ## Documentation

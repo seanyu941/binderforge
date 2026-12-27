@@ -72,6 +72,23 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **`--known-binder`: a positive control arm.** `binderforge run <target>
+  --known-binder <spec>` folds one sequence already known to bind this target,
+  alongside the designs and the scrambles, and reports it as a third arm
+  (`source=known-binder`). The scrambles answer "is this better than noise?";
+  they cannot answer "could this run have recognised a binder at all?" -- and
+  if AF3 scored everything on a target poorly, a design arm beating the
+  scrambles looks exactly like success while the run measured nothing.
+
+  Four routes to the sequence, resolved by the same code as a target:
+  `7x9y:2` (a PDB polymer entity), `./binder.fa`, `pembro=QVQL...`, or a bare
+  sequence. The PDB route records the entry, the entity and the deposition
+  revision in `<run>/design/known_binder.json`, so the run says which
+  deposited chain it was compared against. Costs one AF3 fold; off by default.
+
+  `binderforge results` prints the arm beside the others and says to read it
+  first: a positive control that scores badly invalidates the rest of the run.
+
 - **A test that the fold array's surplus tasks arise the way they do in
   production.** The existing coverage hand-built a two-candidate ledger and
   passed `BF_TASK_COUNT=3`, so both numbers were the test's own. This one

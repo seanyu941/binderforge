@@ -391,6 +391,23 @@
         }
       ],
       "title": "N Controls"
+    },
+    "N_KNOWN": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        }
+      ],
+      "title": "N Known"
     }
   },
   "required": [
@@ -416,7 +433,8 @@
     "MODAL_CLS_NAME",
     "MODAL_ENVIRONMENT_NAME",
     "SCREEN_TOP",
-    "N_CONTROLS"
+    "N_CONTROLS",
+    "N_KNOWN"
   ],
   "title": "DesignEnv",
   "type": "object",

@@ -21,6 +21,11 @@ def run(
                                  help="Fold this many scrambled designs as a "
                                       "null arm. Same length and composition, "
                                       "shuffled order. Costs AF3 time."),
+    known_binder: str = typer.Option(
+        None, "--known-binder",
+        help="Fold a binder that is already known to bind this target, as a "
+             "positive arm. PDB entity (7x9y:2), FASTA path, name=SEQUENCE, "
+             "or a bare sequence. Costs one AF3 task."),
     batch_size: int = typer.Option(None, help="Designs per array task."),
     candidates: Path = typer.Option(None, "--candidates", "-c",
                                     help="Skip design; fold these FASTAs instead."),
@@ -84,6 +89,15 @@ def run(
     else:
         typer.echo(f"candidates: {candidates}")
 
+    if known_binder:
+        try:
+            kb = svc.resolve_known_binder(known_binder)
+        except BinderforgeError as e:
+            typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)
+            raise typer.Exit(e.exit_code) from None
+        typer.echo(f"positive:  {kb['summary']}  (folded alongside as a "
+                   "positive arm)")
+
     if not yes and not dry_run:
         typer.confirm("Queue this run?", abort=True)
 
@@ -94,7 +108,7 @@ def run(
             candidates_dir=str(candidates) if candidates else None,
             apo=apo, validate=not no_validate, stop_after=stop_after,
             design_backend=design_on, force=force, dry_run=dry_run, notes=notes,
-            deterministic=deterministic,
+            deterministic=deterministic, known_binder=known_binder,
         )
     except NotReadyError as e:
         typer.secho(f"error: {e}", fg=typer.colors.RED, err=True)

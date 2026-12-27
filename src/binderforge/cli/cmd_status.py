@@ -175,9 +175,16 @@ def results(
     typer.echo("\ninterface_iptm is the sort key: global ipTM is skewed by size "
                "asymmetry, which is the minibinder case.")
     if arms:
-        typer.echo("A design arm that does not beat control-scramble has not "
-                   "been shown to bind: the controls hold length and "
-                   "composition fixed and vary only the residue order.")
+        names = {a["source"] for a in arms}
+        if "control-scramble" in names:
+            typer.echo("A design arm that does not beat control-scramble has "
+                       "not been shown to bind: the controls hold length and "
+                       "composition fixed and vary only the residue order.")
+        if "known-binder" in names:
+            typer.echo("known-binder is the positive arm. If it scores badly, "
+                       "this run could not recognise a binder for this target "
+                       "and no other arm here means anything -- read that "
+                       "before reading the designs.")
 
 
 def list_runs(limit: int = typer.Option(25, help="How many runs to show."),

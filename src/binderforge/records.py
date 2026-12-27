@@ -196,6 +196,7 @@ class DesignEnv(_Common):
     MODAL_ENVIRONMENT_NAME: Scalar
     SCREEN_TOP: Scalar
     N_CONTROLS: Scalar
+    N_KNOWN: Scalar
 
 
 class ScreenEnv(_Common, _Af3):

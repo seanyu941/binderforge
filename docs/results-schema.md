@@ -58,10 +58,10 @@ Sorted best-first by `--sort-by` (default `interface_iptm`).
 | `candidate_id` | string | the join key; unique in this file |
 | `sequence` | string | the binder only, not the target |
 | `length` | int | residues in `sequence` |
-| `source` | enum | `design`, `byo`, or `control-scramble` |
+| `source` | enum | `design`, `byo`, `control-scramble` (negative arm), or `known-binder` (positive arm) |
 | `control_of` | string \| empty | for a control, the `candidate_id` it was scrambled from; empty for everything else |
 | `seed` | int \| empty | the design task's seed |
-| `design_score` | float \| empty | the stage-4 `selection_score` that got it here — **not** an AF3 number |
+| `design_score` | float \| empty | the stage-4 `selection_score` that got it here — **not** an AF3 number. Empty for `byo` and `known-binder`, which were never triaged |
 | `is_antibody` | bool | affects which triage filters applied upstream |
 | `sample` | string | which diffusion sample this row is, e.g. `seed-1_sample-3`, or `top` for AF3's copy of the best |
 | `n_samples` | int | how many diffusion samples the candidate was scored from |
@@ -193,6 +193,7 @@ exist only downstream of it.
 | `n_selected` | designs that passed filters and the `screen_top` cap |
 | `n_controls_requested` | what `--controls` asked for |
 | `n_controls` | what was actually built |
+| `n_known` | 1 if a positive control was folded, 0 otherwise. Counted apart from `n_controls`: it is the opposite arm |
 | `control_notes` | why any control could not be built |
 | `fasta_files` | the per-candidate FASTA files written for stage 5 |
 
@@ -261,8 +262,8 @@ metrics were present. Controls are included if they ranked — check `source` in
 
 ## Reading a run with controls
 
-A run submitted with `--controls n` has two arms in one `scores.csv`,
-distinguished by `source`. `binderforge results` prints the arm comparison
+A run submitted with `--controls n`, `--known-binder`, or both has several arms
+in one `scores.csv`, distinguished by `source`. `binderforge results` prints the arm comparison
 above the per-candidate table, because with controls present that comparison
 *is* the headline:
 
@@ -270,6 +271,7 @@ above the per-candidate table, because with controls present that comparison
 arm                   n     best   median   (interface_iptm)
 control-scramble      2   0.0800   0.0650
 design                4   0.5400   0.2700
+known-binder          1   0.7100   0.7100
 ```
 
 A control holds length and amino-acid composition fixed and varies only the
@@ -283,5 +285,21 @@ residue order. So:
   compared with its own composition-matched null rather than with the other
   arm's average.
 
-Controls cost AF3 time, which dominates the run, which is why they are off by
+`known-binder` is the positive arm: one sequence already shown to bind this
+target, folded in the same batch under the same settings. Read it **first**:
+
+- If the positive control scores **badly**, this run could not recognise a
+  binder for this target, and no other arm in it means anything — including a
+  design arm that beats the scrambles. A negative arm alone cannot detect this,
+  because a pipeline that scores everything poorly still scores scrambles
+  poorly.
+- If it scores **well**, the assay works here, and a design arm below it is a
+  statement about the designs rather than about the method.
+
+Its `design_score` is empty by construction, and `control_of` does not apply:
+it is nobody's scramble. Provenance for where the sequence came from — the PDB
+entry, the entity and the deposition revision — is in
+`<run>/design/known_binder.json`, not in `scores.csv`.
+
+Both arms cost AF3 time, which dominates the run, which is why they are off by
 default.
