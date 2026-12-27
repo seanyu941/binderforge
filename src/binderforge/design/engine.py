@@ -13,7 +13,8 @@ What it reconciles:
   entry per (design x critic) pair, plus ``complex`` objects and ``logits``
   tensors.
 * The worker wants one dict per *design*, with its critics nested, no tensors,
-  and structures as PDB text.
+  and structures as text in whichever format the engine can serialise -- mmCIF
+  for preference, PDB if that is all it has.
 
 Regrouping happens here, on the GPU node, so the large objects are converted
 once and never travel further.
@@ -162,7 +163,8 @@ def regroup(sequences: list[str], critic_results: list[dict],
             "binder_sequence": full.split("|")[-1],
             "designed_sequence": full,
             "target_sequence": target_sequence,
-            "pdb": None,
+            "structure": None,
+            "structure_format": None,
             "critics": [],
         })
 
@@ -175,8 +177,9 @@ def regroup(sequences: list[str], critic_results: list[dict],
         # Structures: convert once here, then drop the object. A ProteinComplex
         # pickled back to the caller would be tens of MB per design.
         complex_obj = row.get("complex")
-        if complex_obj is not None and design["pdb"] is None:
-            design["pdb"] = _to_pdb(complex_obj)
+        if complex_obj is not None and design["structure"] is None:
+            text, fmt = _serialise(complex_obj)
+            design["structure"], design["structure_format"] = text, fmt
 
         critic = {
             k: v for k, v in row.items()
@@ -189,12 +192,33 @@ def regroup(sequences: list[str], critic_results: list[dict],
     return designs
 
 
-def _to_pdb(complex_obj: Any) -> str | None:
-    for attr in ("to_pdb_string", "to_pdb"):
+#: Serialisers to try, best format first, as ``(attribute, format)``.
+#:
+#: mmCIF before PDB because mmCIF is what the rest of the run is already in:
+#: AlphaFold 3 writes its models as mmCIF, so a design stage emitting PDB
+#: leaves one run carrying two formats and the reader converting one of them.
+#: PDB is also not a format a prediction should be pinned to -- its ATOM
+#: records are fixed-column, which caps a file at 99,999 atoms and chain ids
+#: at one character, and the wwPDB has treated it as legacy since 2014.
+#:
+#: Probed by attribute rather than assumed, because which of these exists
+#: depends on the installed ``esm`` version, and the engine may not be esm at
+#: all. Whatever is found is *reported* as ``structure_format`` rather than
+#: inferred downstream, so a run says which format it actually wrote.
+_SERIALISERS = (("to_mmcif_string", "mmcif"), ("to_pdb_string", "pdb"),
+                ("to_pdb", "pdb"))
+
+
+def _serialise(complex_obj: Any) -> tuple[str | None, str | None]:
+    """The best serialisation this object offers, and what format it is."""
+    for attr, fmt in _SERIALISERS:
         fn = getattr(complex_obj, attr, None)
-        if callable(fn):
-            try:
-                return fn()
-            except Exception:
-                continue
-    return None
+        if not callable(fn):
+            continue
+        try:
+            text = fn()
+        except Exception:
+            continue
+        if text:
+            return text, fmt
+    return None, None

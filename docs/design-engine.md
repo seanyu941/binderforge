@@ -147,7 +147,7 @@ loaded on demand to avoid needing this large amount of RAM."* When that lands,
 | `design(target_name=…, binder_name=…, …)` | argument mapping |
 | returns `(sequences, trajectory, critic_results)` | unpacked |
 | one row per design × critic | regrouped to one dict per design |
-| rows carry `complex` objects and `logits` tensors | PDB text extracted, tensors dropped |
+| rows carry `complex` objects and `logits` tensors | structure text extracted (mmCIF if the engine can write it, else PDB), tensors dropped |
 | module globals `STEPS`, `LEARNING_RATE`, `COMPILE` | set from `design.env` |
 
 That last row is how configuration reaches code that was written with
@@ -169,7 +169,8 @@ class DesignEngine:
 
             {"binder_sequence": "MKT...",
              "target_sequence": "...",
-             "pdb": "<PDB text>",        # optional
+             "structure": "<mmCIF or PDB text>",   # optional
+             "structure_format": "mmcif",           # or "pdb"
              "critics": [{"critic_name": ..., "iptm": ...,
                           "distogram_iptm_proxy": ...,
                           "cdr_distogram_iptm_proxy": ...}]}

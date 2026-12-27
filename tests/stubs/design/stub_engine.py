@@ -106,16 +106,35 @@ def _score(kind: str, sequence: str, seed: int, index: int, critic: str,
     return round(low + (high - low) * stream.unit(), 4)
 
 
-def _pdb_for(sequence: str) -> str:
-    """A syntactically valid CA-only PDB, so the worker's tarball path runs."""
-    lines = ["REMARK   1 BINDERFORGE DESIGN STUB -- NOT A PREDICTED STRUCTURE"]
+def _mmcif_for(sequence: str) -> str:
+    """A syntactically valid CA-only mmCIF, so the worker's tarball path runs.
+
+    mmCIF rather than PDB because that is what the real engine produces and
+    what AlphaFold 3 writes downstream; a stub that emitted PDB would exercise
+    only the fallback leg of the worker's naming.
+    """
+    lines = [
+        "data_binderforge_design_stub",
+        "# NOT A PREDICTED STRUCTURE",
+        "loop_",
+        "_atom_site.group_PDB",
+        "_atom_site.id",
+        "_atom_site.label_atom_id",
+        "_atom_site.label_comp_id",
+        "_atom_site.label_asym_id",
+        "_atom_site.label_seq_id",
+        "_atom_site.Cartn_x",
+        "_atom_site.Cartn_y",
+        "_atom_site.Cartn_z",
+        "_atom_site.occupancy",
+        "_atom_site.B_iso_or_equiv",
+        "_atom_site.type_symbol",
+    ]
     for i, _residue in enumerate(sequence, start=1):
-        x = i * 3.8
         lines.append(
-            f"ATOM  {i:5d}  CA  GLY B{i:4d}    {x:8.3f}{0.0:8.0f}{0.0:8.0f}"
-            f"  1.00  0.00           C"
+            f"ATOM {i} CA GLY B {i} {i * 3.8:.3f} 0.000 0.000 1.00 0.00 C"
         )
-    lines.append("END")
+    lines.append("#")
     return "\n".join(lines) + "\n"
 
 
@@ -175,7 +194,8 @@ class DesignEngine:
                 "binder_sequence": seq,
                 "designed_sequence": f"{target_sequence}|{seq}",
                 "target_sequence": target_sequence,
-                "pdb": _pdb_for(seq),
+                "structure": _mmcif_for(seq),
+                "structure_format": "mmcif",
                 "critics": critics,
             })
         return designs
