@@ -62,20 +62,81 @@ class JobSpec:
     directives: list[str] = field(default_factory=list)
     #: (first, last, max_concurrent) -> --array=first-last%max
     array: tuple[int, int, int] | None = None
+    #: An explicit, possibly sparse list of task indices, for a RESUMED array:
+    #: --array=0,3,7%max. Mutually exclusive with ``array`` -- a spec says
+    #: either "this range" or "exactly these", never both, because a reader
+    #: reconciling the two would have to guess which one the backend obeyed.
+    #:
+    #: The indices are the ORIGINAL ones, not a renumbering. A task derives its
+    #: work from its index by reading the ledger, so re-queueing index 7 as
+    #: task 0 would fold the wrong candidate.
+    array_indices: tuple[int, ...] = ()
+    #: Throttle for ``array_indices``; ``array`` carries its own as the third
+    #: element. 0 means no limit.
+    array_concurrency: int = 0
     depends_on: list[Dependency] = field(default_factory=list)
     log_dir: Path | None = None
     account: str | None = None
     mail_user: str | None = None
     mail_type: str | None = None
 
+    def __post_init__(self) -> None:
+        if self.array and self.array_indices:
+            raise ValueError(
+                f"{self.name}: give either array or array_indices, not both"
+            )
+        if any(i < 0 for i in self.array_indices):
+            raise ValueError(f"{self.name}: task indices must be non-negative")
+        if len(set(self.array_indices)) != len(self.array_indices):
+            raise ValueError(f"{self.name}: duplicate task index")
+
+    def task_indices(self) -> list[int]:
+        """The concrete indices this job will run, or ``[]`` if it is not an
+        array.
+
+        Every backend wants this rather than the range arithmetic, and each
+        one having its own copy of ``last - first + 1`` is how a sparse array
+        would get counted wrong in exactly one of them.
+        """
+        if self.array_indices:
+            return sorted(self.array_indices)
+        if self.array:
+            return list(range(self.array[0], self.array[1] + 1))
+        return []
+
+    @property
+    def is_array(self) -> bool:
+        return bool(self.array or self.array_indices)
+
+    @property
+    def n_tasks(self) -> int:
+        return len(self.task_indices()) or 1
+
+    @property
+    def concurrency(self) -> int:
+        """Max tasks at once; 0 for no limit."""
+        if self.array_indices:
+            return max(0, self.array_concurrency)
+        return max(0, self.array[2]) if self.array else 0
+
     def array_spec(self) -> str | None:
-        if not self.array:
+        """The ``--array=`` value: a range, or an explicit list for a resume.
+
+        Slurm accepts both forms, and a comma list is how a resumed array asks
+        for its original indices back -- ``--array=3,17,90%8`` re-queues three
+        tasks that still read joblist positions 3, 17 and 90.
+        """
+        if self.array_indices:
+            base = ",".join(str(i) for i in sorted(self.array_indices))
+        elif self.array:
+            first, last, _ = self.array
+            if last < first:
+                raise ValueError(f"{self.name}: empty array range {first}-{last}")
+            base = f"{first}-{last}"
+        else:
             return None
-        first, last, conc = self.array
-        if last < first:
-            raise ValueError(f"{self.name}: empty array range {first}-{last}")
-        base = f"{first}-{last}"
-        return f"{base}%{conc}" if conc and conc > 0 else base
+        conc = self.concurrency
+        return f"{base}%{conc}" if conc else base
 
 
 @dataclass(frozen=True)
