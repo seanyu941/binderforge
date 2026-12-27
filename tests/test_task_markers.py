@@ -221,5 +221,5 @@ def test_a_task_is_ok_or_failed_and_nothing_else(tmp_path, bad):
 @pytest.mark.unit
 def test_an_unsafe_stage_name_cannot_escape_the_status_directory(tmp_path):
     rd = runs.allocate(tmp_path, "x")
-    with pytest.raises(Exception):
+    with pytest.raises(ValueError, match="unsafe stage name"):
         rd.task_status_dir("../../etc")
