@@ -71,11 +71,52 @@ mtime while the content is identical. Any other value is used literally --
 the escape hatch for databases too slow to walk, or for making two staging
 paths share one cache deliberately.
 
+A cache hit is served by **symlink**, not a copy. An alignment for a large
+target is gigabytes, and a complete entry can never change, so copying it only
+writes a second copy of the same bytes onto the same shared filesystem. Not a
+hard link: the cache and `BINDERFORGE_PATHS_ROOT` are routinely on different
+filesystems, and a hard link cannot cross one.
+
+Files are linked; directories are recreated. `rglob` and `os.walk` do not
+descend into a symlinked directory, so a linked `msa/<run_id>/` would hide the
+alignment from every path walk over the run. A directory entry costs nothing.
+
+The cost is that the run directory now *refers* to the cache: deleting a cache
+entry breaks any run still reading it, and archiving `runs/<id>/` alone copies
+the links rather than the alignment. Set
+`BINDERFORGE_FOLD_MSA_CACHE_LINK=0` for a run that has to stand on its own and
+the copy comes back. A platform that refuses symlinks falls back to copying
+without being asked, so nothing has to be set for one.
+
 `config/sites/site-profile.schema.json` describes every table and key, and
 each built-in profile points at it on its first line, so an editor with TOML
 schema support (Taplo, Even Better TOML) flags a misspelling as you type.
 It is generated from the settings themselves -- `make schema`, or
 `binderforge settings --schema` -- and a test fails if it is stale.
+
+## Concurrency caps and the site's own limits
+
+`BINDERFORGE_DESIGN_MAX_CONCURRENT` and `BINDERFORGE_FOLD_FOLD_MAX_CONCURRENT`
+are the `%N` in `--array=0-N%M`: how many of an array's tasks may run at once.
+The defaults (8 and 10) are ours, not any site's.
+
+`doctor` reads the site's real limits from `sacctmgr` — the submitting user's
+association under the account being charged, and the QOS that association
+carries, taking the tighter of the two — and reports a cap that exceeds them.
+The report is never fatal: Slurm holds the surplus tasks rather than failing
+them, so an over-wide cap costs wall-clock, not the run.
+
+Two limits matter, and they are different things:
+
+| limit | what it bounds |
+|---|---|
+| `GrpTRES` / `MaxTRESPerUser` `gres/gpu=N` | GPUs in flight — compare to `max_concurrent` |
+| `MaxSubmitJobs` | submitted jobs — Slurm counts an **array task** as a job, so compare to `--screen-top` |
+
+An unset limit is reported as nothing at all, never as "unlimited": Slurm
+prints an empty cell for a field a site never configured, and reading that as
+permission would be the wrong way to be wrong. A site without an accounting
+database, or one where the association is not readable, gets silence too.
 
 ## Storage
 
@@ -261,6 +302,7 @@ settings; `binderforge settings` shows the values in effect for you.
 | `BINDERFORGE_FOLD_AF3_EXEC` | str | unset |
 | `BINDERFORGE_FOLD_SIF_PATH` | path | unset |
 | `BINDERFORGE_FOLD_DB_VERSION` | str | `auto` |
+| `BINDERFORGE_FOLD_MSA_CACHE_LINK` | bool | `true` |
 | `BINDERFORGE_FOLD_MAX_CANDIDATES` | int | `2000` |
 | `BINDERFORGE_FOLD_MSA_PARTITION` | str | unset |
 | `BINDERFORGE_FOLD_MSA_TIME` | str | `1-00:00:00` |

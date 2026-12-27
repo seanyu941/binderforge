@@ -5,6 +5,11 @@ exists, because those are two different facts. Slurm needs the array size up
 front, and the candidate count is known as soon as triage finishes; only the
 file contents are blocked on stage 1.
 
+Where stage 1's alignment is does not get reconstructed here. The run id is
+AF3's job name, so the path is deterministic -- which is exactly why it is
+*recorded* in ``run.env`` as ``MSA_DATA_JSON`` at submit and read from there,
+rather than rebuilt by every stage that wants it.
+
 One subtlety that will otherwise crash every task in the array identically:
 under ``--norun_data_pipeline`` AF3 rejects any chain with no MSA fields. So
 "blank the candidate's MSA" and "skip the data pipeline" must agree. The mode
@@ -24,19 +29,32 @@ TARGET_CHAIN = "A"
 BINDER_CHAIN = "B"
 
 
-def load_target_msa(msa_dir: Path, run_id: str) -> dict:
-    """Read stage 1's output. Path is deterministic because AF3's job name is
-    the run id."""
-    path = Path(msa_dir) / run_id / f"{run_id}_data.json"
-    if not path.exists():
-        matches = sorted(Path(msa_dir).rglob("*_data.json"))
-        if not matches:
-            raise StateError(
-                f"no MSA output under {msa_dir}. Stage 1 has not finished, or it "
-                "failed -- check status/msa.* and the msa log."
-            )
-        path = matches[0]
-    return json.loads(path.read_text())
+def load_target_msa(msa_dir: Path, run_id: str, *,
+                    recorded: Path | None = None) -> dict:
+    """Read stage 1's output.
+
+    ``recorded`` is ``MSA_DATA_JSON`` from ``run.env``: the path decided at
+    submit, which is the one to use. Reconstructing AF3's naming here as well
+    is how two spellings of the same convention drift apart, and they had --
+    this function and ``jobs/02_apo_predict.sh`` each spelled it out.
+
+    The fallbacks remain, in order, because the contract is a statement of
+    where the file *should* be and AF3 is the one that writes it: a version
+    that cases the directory differently would otherwise take down every task
+    in the array identically, with a message naming a path that looks right.
+    """
+    candidates = [Path(recorded)] if recorded else []
+    candidates.append(Path(msa_dir) / run_id / f"{run_id}_data.json")
+    for path in candidates:
+        if path.exists():
+            return json.loads(path.read_text())
+    matches = sorted(Path(msa_dir).rglob("*_data.json"))
+    if not matches:
+        raise StateError(
+            f"no MSA output under {msa_dir}. Stage 1 has not finished, or it "
+            "failed -- check status/msa.* and the msa log."
+        )
+    return json.loads(matches[0].read_text())
 
 
 def target_protein_block(msa_doc: dict) -> dict:
@@ -70,11 +88,18 @@ def complex_input(run_id: str, candidate: Candidate, target_block: dict,
     }
 
 
-def materialize(run_dir: Path, *, seeds: list[int] | None = None) -> list[Path]:
-    """Write one JSON per candidate. Returns paths in array-index order."""
+def materialize(run_dir: Path, *, seeds: list[int] | None = None,
+                msa_data_json: Path | None = None) -> list[Path]:
+    """Write one JSON per candidate. Returns paths in array-index order.
+
+    ``msa_data_json`` is the contract's ``MSA_DATA_JSON``; the CLI reads it
+    from ``run.env`` and passes it in, so this function is not the second
+    place that knows how AF3 names its output.
+    """
     run_dir = Path(run_dir)
     ledger = ScreenLedger.read(run_dir / "screen" / "candidates.json")
-    msa_doc = load_target_msa(run_dir / "msa", run_dir.name)
+    msa_doc = load_target_msa(run_dir / "msa", run_dir.name,
+                              recorded=msa_data_json)
     block = target_protein_block(msa_doc)
 
     out_dir = run_dir / "screen" / "jobs"

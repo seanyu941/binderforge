@@ -144,6 +144,7 @@ The run's headline, and what `binderforge results` reads.
 | `n_expected` | candidates in the screen ledger |
 | `n_scored` | candidates AF3 produced output for |
 | `n_failed` | rows in `failures.csv` |
+| `af3_weight_loads` | AF3 processes that loaded the model parameters |
 | `sort_by` | which metric ordered the table |
 | `top` | the first 10 rows of `scores.csv`, inline |
 | `resources` | path to `resources.json`, absent if accounting could not be read |
@@ -154,6 +155,15 @@ output or is a failure.
 **`n_scored` is not necessarily the row count of `scores.csv`.** It counts what
 was scored, before `--top` and `--min-ranking-score` trim the table. With
 neither flag — the default — the two agree.
+
+**`af3_weight_loads` is the cost metric, not a result.** AF3 loads about a
+gigabyte of parameters per process, and today one fold task is one process, so
+this equals `n_expected` on a healthy run and exceeds it after a resume (a
+retried task loads them again). It is here because the case for batching
+several complexes into one AF3 process rests on making this number smaller,
+and that claim needs a measurement. Counted from `status/af3_loads/`, one file
+per load; `0` for a run submitted before this was recorded, which is why it is
+read beside `n_scored` rather than on its own.
 
 ---
 

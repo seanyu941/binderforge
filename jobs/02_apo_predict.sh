@@ -8,7 +8,7 @@ bf_mark apo running
 bf_load_af3
 
 bf_run_af3 \
-    --json_path="$RUN_DIR/msa/${BINDERFORGE_RUN_ID}/${BINDERFORGE_RUN_ID}_data.json" \
+    --json_path="${MSA_DATA_JSON}" \
     --output_dir="$RUN_DIR/predict" \
     --db_dir="${AF3_DB_DIR}" \
     --model_dir="${AF3_MODEL_DIR}" \

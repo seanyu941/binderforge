@@ -383,6 +383,10 @@ def _write_contracts(rd: runs.RunDir, request: RunRequest, s: Settings,
         "AF3_DB_DIR": str(s.paths.af3_db_dir) if s.paths.af3_db_dir else "",
         "MSA_DB_VERSION": db_version,
         "MSA_CACHE_DIR": str(s.paths.cache_dir / "msa"),
+        "MSA_CACHE_LINK": int(s.fold.msa_cache_link),
+        # Decided here, at submit, so stages 2 and 5 are told where stage 1's
+        # alignment is instead of each rebuilding AF3's naming convention.
+        "MSA_DATA_JSON": str(rd.msa_data_json),
     }))
     runs.write_env_file(rd.design_env, records.check_contract('design.env', {
         **common,

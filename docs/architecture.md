@@ -174,4 +174,6 @@ was the bug.
 Why each of these, and what the obvious alternative was, is in
 [docs/decisions/](decisions/). Four of them have their own record: the bespoke
 orchestrator, design not waiting for the MSA, arrays over submit loops, and
-the minted candidate id.
+the minted candidate id. Two further records are **Proposed** rather than
+Accepted — AF3 batching and merging the cheap CPU stages — because each waits
+on a measurement rather than on an opinion; each names the measurement.

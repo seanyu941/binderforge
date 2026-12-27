@@ -6,7 +6,7 @@ script calls them at different points and must not carry state between them.
 The cache exists because an alignment depends only on the sequence and the
 database version -- not on the user, the run, or the PDB id. Key by
 sha256(sorted(sequences) + db_version) and a repeat lookup becomes a two-second
-copy instead of a multi-hour job. Writes are atomic with a DONE marker written
+link instead of a multi-hour job. Writes are atomic with a DONE marker written
 last, so a concurrent reader sees either nothing or a complete entry.
 """
 
@@ -57,8 +57,8 @@ def store(rd: runs.RunDir, cache_dir: Path, key: str) -> Path:
     return msa_cache.store(cache_dir, key, rd.path / "msa").path
 
 
-def restore(rd: runs.RunDir, cache_dir: Path, key: str) -> Path:
-    return msa_cache.restore(cache_dir, key, rd.path / "msa")
+def restore(rd: runs.RunDir, cache_dir: Path, key: str, *, link: bool = True) -> Path:
+    return msa_cache.restore(cache_dir, key, rd.path / "msa", link=link)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -80,7 +80,10 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "store":
         print(store(rd, cache_dir, key))
     elif args.command == "restore":
-        print(restore(rd, cache_dir, key))
+        # Absent from an older run's contract, the default is the one the
+        # setting has: link.
+        print(restore(rd, cache_dir, key,
+                      link=env.get("MSA_CACHE_LINK", "1") != "0"))
     return 0
 
 

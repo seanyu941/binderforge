@@ -462,6 +462,18 @@
           "default": "auto",
           "description": "Overridden per run by BINDERFORGE_FOLD_DB_VERSION."
         },
+        "msa_cache_link": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "default": true,
+          "description": "Overridden per run by BINDERFORGE_FOLD_MSA_CACHE_LINK."
+        },
         "max_candidates": {
           "anyOf": [
             {

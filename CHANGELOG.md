@@ -365,6 +365,49 @@ default, a moved path, a new required step — not every commit.
 ### Changed
 
 
+- **`doctor` reads the site's concurrency limits instead of trusting ours.**
+  `design.max_concurrent = 8` and `fold.fold.max_concurrent = 10` were numbers
+  someone chose; the site keeps the real ones in its accounting database.
+  `doctor` now asks `sacctmgr` for the submitting user's association under the
+  account being charged and for the QOS that association carries, takes the
+  tighter of the two, and reports a cap that exceeds them — plus a
+  `--screen-top` above `MaxSubmitJobs`, which Slurm counts per **array task**.
+
+  Never fatal: Slurm holds surplus tasks rather than failing them, so an
+  over-wide cap costs wall-clock, not the run. An unset limit is reported as
+  nothing at all rather than as "unlimited", and a site with no accounting
+  database, no `sacctmgr`, or an unreadable association gets silence.
+
+- **Where stage 1's alignment is now comes from the contract.** `run.env`
+  carries `MSA_DATA_JSON`, written at submit. Stage 2 and stage 5 had each
+  spelled out AF3's naming convention themselves — once in shell, once in
+  Python — which is two things to keep in step and two different failures if
+  AF3 ever names its output differently. The fallbacks stay: the contract says
+  where the file *should* land, and AF3 is the one that writes it.
+
+- **An MSA cache hit is served by symlink, not a copy.** An alignment for a
+  large target is gigabytes, and a cache entry can never change once its `DONE`
+  marker is written, so the copy only wrote a second copy of the same bytes
+  onto the same shared filesystem. A hard link would not do: the cache and
+  `BINDERFORGE_PATHS_ROOT` are routinely on different filesystems. Files are
+  linked and directories recreated, because `rglob` does not descend into a
+  symlinked directory and a linked `msa/<run_id>/` would hide the alignment
+  from every path walk over the run.
+
+  What this costs you: `runs/<id>/` is no longer self-contained. Pruning a
+  cache entry breaks any run still reading it, and archiving a run directory
+  alone copies links rather than the alignment. Set
+  `BINDERFORGE_FOLD_MSA_CACHE_LINK=0` for a run that has to stand on its own.
+  A platform that refuses symlinks falls back to copying on its own.
+
+- **`report.json` records `af3_weight_loads`.** AF3 loads about a gigabyte of
+  model parameters per process, and today one fold task is one process, so a
+  128-candidate screen pays that cost 128 times. The case for batching several
+  complexes into one process rests on making the number smaller, and that
+  claim needs a measurement rather than an argument. Counted from
+  `status/af3_loads/`, one file per load, and `0` for a run submitted before
+  this was recorded.
+
 - **An array stage is complete when every task has recorded ok, counted** --
   not when the highest index finishes. The old test was `TASK_ID + 1 ==
   BF_TASK_COUNT`, which a resumed array breaks twice over: `--array=3,17,90`
