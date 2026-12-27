@@ -9,6 +9,10 @@ bf_mark fold running
 bf_load_af3
 
 TASK_ID="${BF_TASK_ID:-0}"
+# The whole stage's task count, not this submission's: a resumed array covers
+# only the indices that were missing, so BF_TASK_COUNT would be smaller and no
+# task would ever conclude the stage was done.
+N_CANDIDATES="$(bf_py -m binderforge.fold.screen_cli count --run-dir "$RUN_DIR")"
 JOB_JSON="$(bf_py -m binderforge.fold.screen_cli path --run-dir "$RUN_DIR" --index "$TASK_ID")"
 
 # No candidate for this task. The array size is fixed at submit time, before
@@ -22,9 +26,7 @@ if [[ -z "$JOB_JSON" ]]; then
     # Marked ok, not skipped: there is nothing here for a resume to retry, and
     # a surplus index left unmarked would be re-queued on every resume forever.
     bf_mark_task ok "no candidate at this index"
-    if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
-        bf_mark fold ok
-    fi
+    bf_stage_done_when_all_tasks_are "$N_CANDIDATES"
     trap - EXIT
     exit 0
 fi
@@ -39,8 +41,5 @@ bf_run_af3 \
     --norun_data_pipeline
 
 bf_mark_task ok
-
-if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
-    bf_mark fold ok
-fi
+bf_stage_done_when_all_tasks_are "$N_CANDIDATES"
 trap - EXIT

@@ -163,6 +163,69 @@ def test_an_interrupted_task_is_not_marked_failed(tmp_path):
     assert rd.interruptions("fold"), "but it is still recorded"
 
 
+# ------------------------------------------- when is the STAGE complete
+
+# "The highest index marks the stage ok" was index arithmetic:
+# TASK_ID + 1 == BF_TASK_COUNT. A resumed array breaks it twice -- an array of
+# 3,17,90 has a count of 3 and no index 2, so no task ever satisfies it, and a
+# stage that finished would report failed forever. Counting markers works for
+# a dense array, a sparse one, and tasks finishing in any order.
+
+
+@requires_posix_shell
+def test_the_stage_is_not_done_until_every_task_is(tmp_path):
+    rd = runs.allocate(tmp_path, "x")
+    for i in (0, 1):
+        _sh(rd.path, "bf_trap fold\nbf_mark_task ok\n"
+                     "bf_stage_done_when_all_tasks_are 3\ntrap - EXIT",
+            BF_TASK_ID=str(i))
+        assert rd.stage_state("fold") is None, f"only {i + 1} of 3 are done"
+
+    _sh(rd.path, "bf_trap fold\nbf_mark_task ok\n"
+                 "bf_stage_done_when_all_tasks_are 3\ntrap - EXIT",
+        BF_TASK_ID="2")
+    assert rd.stage_state("fold") == "ok"
+
+
+@requires_posix_shell
+def test_the_stage_completes_whatever_order_the_tasks_finish_in(tmp_path):
+    """Tasks finish in any order; the last one to finish is not the highest."""
+    rd = runs.allocate(tmp_path, "x")
+    for i in (2, 0, 1):
+        _sh(rd.path, "bf_trap fold\nbf_mark_task ok\n"
+                     "bf_stage_done_when_all_tasks_are 3\ntrap - EXIT",
+            BF_TASK_ID=str(i))
+    assert rd.stage_state("fold") == "ok"
+
+
+@requires_posix_shell
+def test_a_resumed_sparse_array_can_still_complete_the_stage(tmp_path):
+    """The case the old arithmetic could not express. Index 1 of a 3-task
+    stage is re-queued alone: BF_TASK_COUNT is 1, and the expected total is
+    still 3."""
+    rd = runs.allocate(tmp_path, "x")
+    for i in (0, 2):
+        rd.mark_task("fold", i, "ok")
+    rd.mark_task("fold", 1, "failed")
+
+    _sh(rd.path, "bf_trap fold\nbf_mark_task ok\n"
+                 "bf_stage_done_when_all_tasks_are 3\ntrap - EXIT",
+        BF_TASK_ID="1", BF_TASK_COUNT="1")
+    assert rd.stage_state("fold") == "ok", \
+        "a sparse resume that fixes the last gap has to finish the stage"
+
+
+@requires_posix_shell
+def test_a_failed_sibling_still_blocks_the_stage(tmp_path):
+    """Counting .ok markers must not count a .failed one."""
+    rd = runs.allocate(tmp_path, "x")
+    rd.mark_task("fold", 0, "failed")
+    _sh(rd.path, "bf_trap fold\nbf_mark_task ok\n"
+                 "bf_stage_done_when_all_tasks_are 2\ntrap - EXIT",
+        BF_TASK_ID="1")
+    assert rd.stage_state("fold") != "ok"
+
+
 # ------------------------------------------------------- what resume reads
 
 def test_unfinished_tasks_counts_absence_as_unfinished(tmp_path):

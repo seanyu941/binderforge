@@ -137,6 +137,31 @@ bf_mark_task() {
     return 0
 }
 
+bf_stage_done_when_all_tasks_are() {
+    # bf_stage_done_when_all_tasks_are <expected>
+    # Mark the stage ok once every one of <expected> indices has recorded ok.
+    #
+    # This replaces "the highest index marks the stage complete". That was
+    # index arithmetic -- TASK_ID + 1 == BF_TASK_COUNT -- and a RESUMED array
+    # breaks it twice over: --array=3,17,90 has a count of 3 and no index 2,
+    # so no task ever satisfies it, and the stage would stay failed forever
+    # after a successful resume. Counting markers works for a dense array, a
+    # sparse one, and tasks finishing in any order.
+    #
+    # <expected> is the whole stage's task count, which is not BF_TASK_COUNT
+    # on a resume: that is how many tasks THIS submission has.
+    local expected="$1" stage="${BF_STAGE:-}" d
+    [[ -n "$stage" && -n "$expected" ]] || return 0
+    d="$RUN_DIR/status/tasks/$stage"
+    local have
+    have="$(find "$d" -maxdepth 1 -name '*.ok' 2>/dev/null | wc -l | tr -d ' ')"
+    if (( have >= expected )); then
+        bf_log "stage ${stage}: ${have} of ${expected} tasks ok"
+        bf_mark "$stage" ok
+    fi
+    return 0
+}
+
 bf_fail() {
     # bf_fail <stage> <message...>  -- record, print, and exit non-zero.
     local stage="$1"; shift

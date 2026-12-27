@@ -20,6 +20,7 @@ naming it rather than quietly producing a different answer.
 | `runs` | none | list recent runs |
 | `status <run_id>` | one `sacct` call | stage states, and why a stage failed |
 | `results <run_id>` | none | ranked hits |
+| `resume <run_id>` | GPU hours, but only for what is missing | re-queue a run's unfinished work |
 | `cancel <run_id>` | none | cancel every queued job for a run |
 
 The first five spend nothing. Use them before committing GPU time.
@@ -96,6 +97,79 @@ different questions. The ESMFold2 critics are cheap and correlated with the
 generator that produced the designs; AlphaFold 3 is expensive and orthogonal,
 and that orthogonality is the reason to spend on it. Folding everything would
 be the largest available waste of GPU time.
+
+## Resuming a run
+
+Stage 6 dominates the cost of a run. A screen that died with 126 of 128 folds
+done has already spent nearly all of its bill, and re-running it from the top
+spends that bill again to recompute results that are sitting in the run
+directory.
+
+```bash
+binderforge resume <run_id>
+```
+
+It prints what it intends to do before asking:
+
+```
+msa      skip      already ok
+design   skip      already ok
+triage   skip      already ok
+prepare  skip      already ok
+fold     2 of 128 tasks  37,91
+score    rerun     an upstream stage is being redone
+```
+
+Three rules decide that list:
+
+- a stage marked `ok` is not re-queued;
+- an array stage is re-queued as a **sparse array** over the indices that
+  recorded no success -- `--array=37,91` under Slurm. Both a failed index and
+  an index that never started count as missing: after a cancel, most indices
+  have no marker at all;
+- every stage **downstream** of one being redone runs again, because its input
+  is about to change. `score` above has to re-read a fold directory that is
+  gaining two more results.
+
+The indices are the original ones, never renumbered. A task reads its work
+from the joblist by position, so task 37 must stay task 37 or it would fold a
+different candidate.
+
+**Contracts are not rewritten.** `design.env` and `screen.env` are written once
+at submit time and never edited, and a resumed stage reads the same file its
+siblings read. Resume can only run a stage again -- it cannot change what the
+stage does.
+
+**Resources come from the settings in force now**, not from the manifest. That
+is deliberate and usually the point: the common reason a fold task dies is
+memory, so
+
+```bash
+BINDERFORGE_FOLD_MEM=120G binderforge resume <run_id>
+```
+
+is how that gets fixed. The resubmitted jobs ask for the new figure.
+
+`--stage <name>` forces one stage to run again whatever its markers say, for
+the cases the markers cannot see -- a corrupted output that still exited zero,
+say. `--dry-run` prints the plan and the generated scripts and submits
+nothing; it also makes no repair (below).
+
+### Stale markers
+
+A stage marker is a summary of its tasks, and it is **sticky**: `failed` wins,
+so that one array task starting up cannot erase a sibling's failure. The side
+effect is that after a successful resume the stage marker can still read
+`failed` when every task has since succeeded.
+
+Resume repairs that rather than recomputing it:
+
+```
+fold     repair    all 128 tasks succeeded; the stage marker says failed
+```
+
+Nothing is re-queued. Re-running 128 folds to rewrite one marker file is the
+expense `resume` exists to avoid.
 
 ## Run directories
 

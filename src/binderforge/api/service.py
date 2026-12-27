@@ -196,6 +196,36 @@ class Service:
             problems = preflight.run(s, plan, sched, jobs_dir=self.jobs_dir)
         return submit(req, s, sched, jobs_dir=self.jobs_dir, problems=problems)
 
+    def resume_run(self, run_id: str, *, stage: str | None = None,
+                   stop_after: str | None = None, dry_run: bool = False):
+        """Re-queue a run's unfinished work.
+
+        Takes no settings overrides: a resumed stage reads the contract its
+        siblings read, so the only thing a caller can change is the resources
+        the new jobs ask for, which come from this Service's settings.
+        """
+        from binderforge import resume as resume_mod
+
+        rd = runs.open_run(self.settings.paths.runs_dir, run_id)
+        return resume_mod.resume(
+            rd, self.settings, self._scheduler(), jobs_dir=self.jobs_dir,
+            stop_after=parse_stage(stop_after) if stop_after else None,
+            only=parse_stage(stage) if stage else None,
+            dry_run=dry_run,
+        )
+
+    def resume_plan(self, run_id: str, *, stage: str | None = None,
+                    stop_after: str | None = None) -> dict:
+        """What a resume would do, without submitting anything."""
+        from binderforge import resume as resume_mod
+
+        rd = runs.open_run(self.settings.paths.runs_dir, run_id)
+        return resume_mod.plan_resume(
+            rd,
+            stop_after=parse_stage(stop_after) if stop_after else None,
+            only=parse_stage(stage) if stage else None,
+        ).to_dict()
+
     def list_runs(self, limit: int = 25) -> list[dict]:
         out = []
         for rd in runs.list_runs(self.settings.paths.runs_dir, limit=limit):

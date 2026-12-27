@@ -22,7 +22,13 @@ app = typer.Typer(
 )
 
 # Commands live in sibling modules to keep each file small and uniquely named.
-from binderforge.cli import cmd_doctor, cmd_inspect, cmd_run, cmd_status  # noqa: E402
+from binderforge.cli import (  # noqa: E402
+    cmd_doctor,
+    cmd_inspect,
+    cmd_resume,
+    cmd_run,
+    cmd_status,
+)
 
 app.command("doctor")(cmd_doctor.doctor)
 app.command("run")(cmd_run.run)
@@ -30,6 +36,7 @@ app.command("status")(cmd_status.status)
 app.command("results")(cmd_status.results)
 app.command("runs")(cmd_status.list_runs)
 app.command("cancel")(cmd_status.cancel)
+app.command("resume")(cmd_resume.resume)
 app.command("target")(cmd_inspect.target)
 app.command("scaffold")(cmd_inspect.scaffold)
 app.command("vocab")(cmd_inspect.vocab)
