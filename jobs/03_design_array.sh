@@ -41,9 +41,13 @@ fi
 # tasks that are missing and only those.
 bf_mark_task ok
 
-# Only the last task marks the stage complete; the scheduler's afterok on the
-# array already means "every task succeeded", so this is for `status`.
-if (( TASK_ID + 1 == ${BF_TASK_COUNT:-$((TASK_ID + 1))} )); then
-    bf_mark design ok
-fi
+# The stage is complete once every task has recorded ok -- counted, not
+# inferred from this task's index, because a resumed array runs a sparse set
+# of indices and BF_TASK_COUNT is then how many THIS submission runs. The
+# scheduler's afterok on the array already means "every task succeeded"; the
+# marker is for `status` and for resume.
+# The whole plan's task count, read in the design environment because that is
+# the only interpreter this script has. jq is not assumed to exist.
+N_TASKS="$(bf_python -c 'import sys, json; print(len(json.load(open(sys.argv[1]))["tasks"]))' "$RUN_DIR/design/plan.json")"
+bf_stage_done_when_all_tasks_are "$N_TASKS"
 trap - EXIT

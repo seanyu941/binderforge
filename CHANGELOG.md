@@ -32,45 +32,23 @@ default, a moved path, a new required step — not every commit.
 > fails at start with "No such file or directory". Runs submitted after the
 > pull are unaffected.
 
-### Changed
-
-- **Slurm size strings are parsed as binary, and `ReqMem`'s tag no longer
-  breaks them.** `units.parse_size` read `K`/`M`/`G` as powers of 1000, so it
-  understated a `G` value by 6.9% and disagreed with `accounting`, which had
-  its own correct parser for the same format. It also returned `0.0` for any
-  `ReqMem` carrying the per-node/per-cpu suffix (`80Gn`) that most Slurm
-  versions emit -- silently, not as an error. There is now one parser;
-  `accounting` delegates to it. No printed number changes: both callers used
-  it for comparisons, not for display.
-
-- **`design.mem` rises from 96G to 128G, and Bouchet's profile asks for
-  192G.** A measured design task peaked at 95.94 GiB against a 96 GiB
-  request -- 60 MiB from being killed after six minutes of H200 time. Its
-  sibling task in the same job used 53.5 GiB, so the spread is about 2x and
-  the old value had no margin for it. If you pinned `[design] mem` in your own
-  profile, check it against `results/resources.json`.
-
-- **`results/resources.json` flags a memory request that is too tight or too
-  loose.** Above 90% of the request it says to raise it; below 15% it says
-  lowering it would shorten the queue wait. The near-miss above was in this
-  file all along, as two numbers eleven lines apart.
-
-- **`results/resources.json` labels a stage whose accounting is partial.** The
-  file is written by the score stage, so score's own row has always been
-  whatever `sacct` knew while score was still running -- `State: RUNNING`, no
-  `MaxRSS`, 0% CPU. It now carries an `incomplete` field saying so. The writer
-  cannot outlive itself, so this is a label, not a fix; without it the row
-  read as a measurement, and these numbers are what the next run is sized
-  from.
-
-- **Bouchet's MSA stage asks for 12 hours instead of 24.** The `day` partition
-  has `MaxTime=1-00:00:00` and the default asked for exactly that, which made
-  the job ineligible for backfill -- it could only start when a node had a full
-  24-hour window free, so a one-hour alignment waited days on raw priority.
-  Anything below the cap restores backfill. If you run elsewhere, check your
-  partition's `MaxTime` against what your stages request.
-
 ### Added
+
+
+- **`binderforge resume <run_id>`.** Re-queues a run's unfinished work and
+  nothing else: an array stage comes back as a sparse array over the indices
+  that recorded no success, plus every stage downstream of one being redone.
+  Stage 6 dominates the cost of a run, so a screen that died with 126 of 128
+  folds done has already spent nearly all of its bill.
+
+  No contract is rewritten -- a resumed stage reads the same `design.env` and
+  `screen.env` its siblings read -- so resume can run a stage again but cannot
+  change what it does. Resources, by contrast, come from the settings in force
+  now, which is how `BINDERFORGE_FOLD_MEM=120G binderforge resume <run_id>`
+  fixes an out-of-memory task.
+
+  `--stage` forces one stage whatever its markers say; `--dry-run` prints the
+  plan and the scripts and changes nothing.
 
 - **Arrays can run a sparse set of indices.** `JobSpec.array_indices` names
   exactly which task indices to run — `--array=3,17,90%8` under Slurm — so a
@@ -109,25 +87,6 @@ default, a moved path, a new required step — not every commit.
   what it would cost. ADR 0002 states plainly what the decision costs us:
   resume is ours to build and does not exist yet.
 
-### Changed
-
-- **The design stage writes mmCIF, not PDB.** Per-task structure archives now
-  hold `<candidate_id>.cif`. AlphaFold 3 already writes its models as mmCIF,
-  so a design stage emitting PDB left one run carrying two formats for the
-  same kind of object, with the reader converting one of them; PDB also caps a
-  file at 99,999 atoms and chain ids at one character, and the wwPDB has
-  treated it as legacy since 2014.
-
-  Whether the installed `esm` can write mmCIF depends on its version, so the
-  adapter probes (`to_mmcif_string`, then `to_pdb_string`, then `to_pdb`) and
-  records what it got. A PDB-only engine still works and its archive still
-  says `.pdb` — the format is reported, never assumed.
-
-  **If you wrote your own `DESIGN_ENGINE` plugin:** the dict key is now
-  `structure` plus `structure_format`. The old `pdb` key is still read, as
-  PDB, so nothing breaks; see [docs/porting.md](docs/porting.md).
-
-### Added
 
 - **`--known-binder`: a positive control arm.** `binderforge run <target>
   --known-binder <spec>` folds one sequence already known to bind this target,
@@ -394,7 +353,77 @@ default, a moved path, a new required step — not every commit.
 - `verify_layout.sh` is gone; `python tests/test_repo_invariants.py` replaces
   it and runs on every platform, with or without pytest.
 
+
+- **`--controls n`: a negative control arm.** Folds `n` composition-preserving
+  scrambles of the selected designs alongside the real ones -- same length,
+  same amino-acid multiset, shuffled order -- so a confidence score has a null
+  to be measured against. They are ordinary candidates with
+  `source=control-scramble` and `control_of` naming their parent, folded and
+  scored by the same code, and `binderforge results` now prints the arms side
+  by side. Off by default: each control is one more AF3 fold.
+
 ### Changed
+
+
+- **An array stage is complete when every task has recorded ok, counted** --
+  not when the highest index finishes. The old test was `TASK_ID + 1 ==
+  BF_TASK_COUNT`, which a resumed array breaks twice over: `--array=3,17,90`
+  has a task count of 3 and no index 2, so no task would ever satisfy it and a
+  stage that had finished would report failed forever.
+
+- **Slurm size strings are parsed as binary, and `ReqMem`'s tag no longer
+  breaks them.** `units.parse_size` read `K`/`M`/`G` as powers of 1000, so it
+  understated a `G` value by 6.9% and disagreed with `accounting`, which had
+  its own correct parser for the same format. It also returned `0.0` for any
+  `ReqMem` carrying the per-node/per-cpu suffix (`80Gn`) that most Slurm
+  versions emit -- silently, not as an error. There is now one parser;
+  `accounting` delegates to it. No printed number changes: both callers used
+  it for comparisons, not for display.
+
+- **`design.mem` rises from 96G to 128G, and Bouchet's profile asks for
+  192G.** A measured design task peaked at 95.94 GiB against a 96 GiB
+  request -- 60 MiB from being killed after six minutes of H200 time. Its
+  sibling task in the same job used 53.5 GiB, so the spread is about 2x and
+  the old value had no margin for it. If you pinned `[design] mem` in your own
+  profile, check it against `results/resources.json`.
+
+- **`results/resources.json` flags a memory request that is too tight or too
+  loose.** Above 90% of the request it says to raise it; below 15% it says
+  lowering it would shorten the queue wait. The near-miss above was in this
+  file all along, as two numbers eleven lines apart.
+
+- **`results/resources.json` labels a stage whose accounting is partial.** The
+  file is written by the score stage, so score's own row has always been
+  whatever `sacct` knew while score was still running -- `State: RUNNING`, no
+  `MaxRSS`, 0% CPU. It now carries an `incomplete` field saying so. The writer
+  cannot outlive itself, so this is a label, not a fix; without it the row
+  read as a measurement, and these numbers are what the next run is sized
+  from.
+
+- **Bouchet's MSA stage asks for 12 hours instead of 24.** The `day` partition
+  has `MaxTime=1-00:00:00` and the default asked for exactly that, which made
+  the job ineligible for backfill -- it could only start when a node had a full
+  24-hour window free, so a one-hour alignment waited days on raw priority.
+  Anything below the cap restores backfill. If you run elsewhere, check your
+  partition's `MaxTime` against what your stages request.
+
+
+- **The design stage writes mmCIF, not PDB.** Per-task structure archives now
+  hold `<candidate_id>.cif`. AlphaFold 3 already writes its models as mmCIF,
+  so a design stage emitting PDB left one run carrying two formats for the
+  same kind of object, with the reader converting one of them; PDB also caps a
+  file at 99,999 atoms and chain ids at one character, and the wwPDB has
+  treated it as legacy since 2014.
+
+  Whether the installed `esm` can write mmCIF depends on its version, so the
+  adapter probes (`to_mmcif_string`, then `to_pdb_string`, then `to_pdb`) and
+  records what it got. A PDB-only engine still works and its archive still
+  says `.pdb` — the format is reported, never assumed.
+
+  **If you wrote your own `DESIGN_ENGINE` plugin:** the dict key is now
+  `structure` plus `structure_format`. The old `pdb` key is still read, as
+  PDB, so nothing breaks; see [docs/porting.md](docs/porting.md).
+
 
 - `ruff` is pinned exactly. It was unpinned, so CI resolved a newer version
   than any developer had and failed a commit that changed nothing.
@@ -450,17 +479,8 @@ default, a moved path, a new required step — not every commit.
   exempts `README.md` alongside `__init__.py`: neither can shadow another file,
   which is what the rule exists to prevent.
 
-### Added
-
-- **`--controls n`: a negative control arm.** Folds `n` composition-preserving
-  scrambles of the selected designs alongside the real ones -- same length,
-  same amino-acid multiset, shuffled order -- so a confidence score has a null
-  to be measured against. They are ordinary candidates with
-  `source=control-scramble` and `control_of` naming their parent, folded and
-  scored by the same code, and `binderforge results` now prints the arms side
-  by side. Off by default: each control is one more AF3 fold.
-
 ### Fixed
+
 
 - **`--sort-by min_pae_interface` ranked the worst candidates first.** A PAE is
   a predicted error in angstroms, where smaller is better, but `rank` sorted
@@ -559,3 +579,4 @@ default, a moved path, a new required step — not every commit.
   fresh clone failed `test_job_invocation.py` on any platform with permission
   bits. (#4)
 - `jobs/_common.sh` is `100644`: it is sourced, never executed.
+
