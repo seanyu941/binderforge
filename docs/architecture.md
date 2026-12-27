@@ -170,3 +170,8 @@ was the bug.
 3. Nothing durable defaults to scratch.
 4. Fan-out is always an array, never a submit loop.
 5. Design output aggregates per array task, never per candidate.
+
+Why each of these, and what the obvious alternative was, is in
+[docs/decisions/](decisions/). Four of them have their own record: the bespoke
+orchestrator, design not waiting for the MSA, arrays over submit loops, and
+the minted candidate id.
