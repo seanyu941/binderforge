@@ -297,8 +297,8 @@ class SlurmScheduler:
         if not job_id:
             raise ExternalError(f"sbatch returned no job id for {spec.name}")
         n = 1
-        if spec.array:
-            n = spec.array[1] - spec.array[0] + 1
+        if spec.is_array:
+            n = spec.n_tasks
         return SubmittedJob(job_id=job_id, name=spec.name, n_tasks=n)
 
     # -------------------------------------------------------------- status

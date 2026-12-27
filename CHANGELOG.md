@@ -72,6 +72,19 @@ default, a moved path, a new required step — not every commit.
 
 ### Added
 
+- **Arrays can run a sparse set of indices.** `JobSpec.array_indices` names
+  exactly which task indices to run — `--array=3,17,90%8` under Slurm — so a
+  resumed array re-queues what is missing and nothing else. The indices are the
+  original ones, never a renumbering: a task derives its work from its index by
+  reading the ledger, so re-queueing index 7 as task 0 would fold the wrong
+  candidate.
+
+  Kubernetes needed the most care. An Indexed Job always runs completions
+  `0..N-1`, so a sparse array records its mapping on the Job
+  (`binderforge.io/array-indices`) and the pod resolves `BF_TASK_ID` through a
+  lookup table; `task_states` reverses it. A contiguous array keeps the old
+  arithmetic, so manifests stay readable.
+
 - **Per-task status markers**, at `status/tasks/<stage>/<index>.<ok|failed>`,
   written by a new `bf_mark_task` in `jobs/_common.sh`. The stage marker is one
   file for a whole array and is sticky *because* it is shared, so it can say

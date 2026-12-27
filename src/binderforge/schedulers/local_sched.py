@@ -58,13 +58,13 @@ class LocalScheduler:
         """How many of this job's tasks may run at once."""
         needs_gpu = any(d.startswith("--gpus=") for d in spec.directives)
         n = len(self.gpus) if needs_gpu else self.cpu_slots
-        if spec.array and spec.array[2] and spec.array[2] > 0:
-            n = min(n, spec.array[2])
+        if spec.concurrency:
+            n = min(n, spec.concurrency)
         return max(n, 1)
 
     def submit(self, spec: JobSpec) -> SubmittedJob:
         job_id = f"local-{next(self._counter)}"
-        n = (spec.array[1] - spec.array[0] + 1) if spec.array else 1
+        n = spec.n_tasks
 
         for dep in spec.depends_on:
             state = self._states.get(dep.job_id, State.UNKNOWN)
@@ -74,8 +74,7 @@ class LocalScheduler:
                 self._tasks[job_id] = {i: State.CANCELLED for i in range(n)}
                 return SubmittedJob(job_id=job_id, name=spec.name, n_tasks=n)
 
-        indices: list[int | None] = (list(range(spec.array[0], spec.array[1] + 1))
-                                     if spec.array else [None])
+        indices: list[int | None] = list(spec.task_indices()) or [None]
         needs_gpu = any(d.startswith("--gpus=") for d in spec.directives)
         # A pool of GPU ids: a task takes one, runs pinned to it, gives it back.
         free_gpus = list(self.gpus)

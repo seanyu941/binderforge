@@ -66,6 +66,10 @@ MANAGED_BY = {"app.kubernetes.io/managed-by": "binderforge"}
 ANNOTATION_DEPENDS = "binderforge.io/depends-on"
 ANNOTATION_CANCELLED = "binderforge.io/cancelled"
 ANNOTATION_ARRAY_FIRST = "binderforge.io/array-first"
+#: The original task indices, comma-separated, when they are not a
+#: contiguous range -- a resumed array. Absent for a dense array, where
+#: array-first plus the completion index is enough.
+ANNOTATION_ARRAY_INDICES = "binderforge.io/array-indices"
 ANNOTATION_NAME = "binderforge.io/name"
 LABEL_STAGE = "binderforge.io/stage"
 
@@ -272,13 +276,24 @@ def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
         f"export BF_JOB_ID={shlex.quote(job_name(spec.name))}",
         f"export BF_CPUS={cpus}",
     ]
-    if spec.array:
-        first, last, _ = spec.array
-        # JOB_COMPLETION_INDEX always counts from 0; a JobSpec array may not.
-        exports += [
-            f'export BF_TASK_ID="$(( JOB_COMPLETION_INDEX + {first} ))"',
-            f"export BF_TASK_COUNT={last - first + 1}",
-        ]
+    if spec.is_array:
+        indices = spec.task_indices()
+        # An Indexed Job always runs completions 0..N-1. A JobSpec's indices
+        # may start elsewhere (a dense array offset) or skip (a resumed array),
+        # and a task derives its work from its index by reading the ledger --
+        # so re-queueing index 7 as task 0 would fold the wrong candidate.
+        # Hence a lookup from completion index to the ORIGINAL task index.
+        if indices == list(range(indices[0], indices[-1] + 1)):
+            # Contiguous: arithmetic, as before. Cheaper to read in a manifest.
+            exports.append(
+                f'export BF_TASK_ID="$(( JOB_COMPLETION_INDEX + {indices[0]} ))"')
+        else:
+            table = " ".join(str(i) for i in indices)
+            exports += [
+                f"_bf_indices=({table})",
+                'export BF_TASK_ID="${_bf_indices[$JOB_COMPLETION_INDEX]}"',
+            ]
+        exports.append(f"export BF_TASK_COUNT={len(indices)}")
     # ${BF_SETSID} is setsid where the image has it (every binderforge image
     # does: util-linux), and empty where it does not -- the forwarding trap
     # then signals the stage's bash alone, which is the fallback it already has.
@@ -292,7 +307,7 @@ def wrapper(spec: JobSpec, *, template: JobTemplate, cpus: int) -> str:
         # pasting shlex.quote's output inside double quotes makes its single
         # quotes literal characters of the filename.
         log_dir = Path(spec.log_dir).as_posix()
-        task = "_${BF_TASK_ID}" if spec.array else ""
+        task = "_${BF_TASK_ID}" if spec.is_array else ""
         lines += [
             f"mkdir -p {shlex.quote(log_dir)}",
             f"BF_LOG_PREFIX={shlex.quote(f'{log_dir}/{spec.name}_')}",
@@ -375,12 +390,20 @@ def build_job(spec: JobSpec, *, template: JobTemplate) -> dict[str, Any]:
         "suspend": bool(spec.depends_on),
         "template": {"metadata": {"labels": labels}, "spec": pod_spec},
     }
-    if spec.array:
-        first, last, conc = spec.array
-        if last < first:
-            raise ValueError(f"{spec.name}: empty array range {first}-{last}")
-        n = last - first + 1
-        annotations[ANNOTATION_ARRAY_FIRST] = str(first)
+    if spec.is_array:
+        if spec.array and spec.array[1] < spec.array[0]:
+            raise ValueError(
+                f"{spec.name}: empty array range {spec.array[0]}-{spec.array[1]}")
+        task_ids = spec.task_indices()
+        n = len(task_ids)
+        conc = spec.concurrency
+        annotations[ANNOTATION_ARRAY_FIRST] = str(task_ids[0])
+        if task_ids != list(range(task_ids[0], task_ids[-1] + 1)):
+            # Sparse. The completion index is no longer an offset from the
+            # first, so the whole mapping is recorded -- task_states() has to
+            # reverse it, and a Job is the only place it can read it from.
+            annotations[ANNOTATION_ARRAY_INDICES] = ",".join(
+                str(i) for i in task_ids)
         job_spec.update({
             "completionMode": "Indexed",
             "completions": n,
@@ -459,9 +482,14 @@ def task_states(job: dict[str, Any]) -> dict[int, State]:
     spec = job.get("spec", {})
     if spec.get("completionMode") != "Indexed":
         return {0: whole}
-    first = int((job.get("metadata", {}).get("annotations") or {})
-                .get(ANNOTATION_ARRAY_FIRST, 0))
+    ann = job.get("metadata", {}).get("annotations") or {}
     n = int(spec.get("completions") or 0)
+    # A sparse array records its mapping; a dense one is an offset. Falling
+    # back keeps Jobs created before the annotation existed readable.
+    sparse = [int(x) for x in (ann.get(ANNOTATION_ARRAY_INDICES) or "").split(",")
+              if x.strip()]
+    first = int(ann.get(ANNOTATION_ARRAY_FIRST, 0))
+    task_id = (lambda i: sparse[i]) if len(sparse) == n else (lambda i: i + first)
     status = job.get("status", {})
     done = parse_index_set(status.get("completedIndexes"))
     failed = parse_index_set(status.get("failedIndexes"))
@@ -479,7 +507,7 @@ def task_states(job: dict[str, Any]) -> dict[int, State]:
             st = State.RUNNING
         else:
             st = State.PENDING
-        out[i + first] = st
+        out[task_id(i)] = st
     return out
 
 
@@ -615,7 +643,7 @@ class KubernetesScheduler:
                 "(containers/README.md).")
         manifest = build_job(spec, template=self.template)
         self.api.create_job(manifest)
-        n = (spec.array[1] - spec.array[0] + 1) if spec.array else 1
+        n = spec.n_tasks
         return SubmittedJob(job_id=manifest["metadata"]["name"], name=spec.name, n_tasks=n)
 
     def states(self, job_ids: list[str]) -> dict[str, State]:
