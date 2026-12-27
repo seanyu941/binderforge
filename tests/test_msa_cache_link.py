@@ -5,9 +5,17 @@ writes those gigabytes a second time onto the same shared filesystem, to
 produce a duplicate of data that can never change -- an entry is immutable
 once its DONE marker is written. So a hit links.
 
-The tests below pin the three things that makes true: the link points at the
-cache, reading through it gets the payload, and a platform that refuses
-symlinks still gets a working run directory.
+The tests below pin the four things that makes true: the link points at the
+cache, reading through it gets the payload, a path walk over the run directory
+still finds the alignment, and a platform that refuses symlinks still gets a
+working run directory.
+
+That third one is why **files are linked and directories are recreated**.
+`Path.rglob` does not descend into a symlinked directory, so linking
+`msa/<run_id>/` hid the alignment from every walk over the run -- including
+`load_target_msa`'s own fallback, which is the code that runs precisely when
+something about AF3's naming has gone unexpected. A directory entry costs
+nothing; the gigabytes are in the files.
 """
 from __future__ import annotations
 
@@ -46,8 +54,35 @@ def test_a_hit_links_instead_of_copying(tmp_path):
     _cached(tmp_path)
     dest = msa_cache.restore(tmp_path / "cache", KEY, tmp_path / "run" / "msa")
 
-    for name in ("a3m.txt", "sub"):
-        assert (dest / name).is_symlink(), f"{name} was copied, not linked"
+    assert (dest / "a3m.txt").is_symlink(), "the payload was copied, not linked"
+    assert (dest / "sub" / "pair.txt").is_symlink(), "a nested file was copied"
+
+
+def test_directories_are_recreated_not_linked(tmp_path):
+    """So that a path walk over the run directory still finds what is in them.
+
+    Not skipped where symlinks are unavailable: a directory is recreated
+    whether or not the files inside it could be linked, so this holds on every
+    platform and is the half of the fix that can be checked everywhere.
+    """
+    _cached(tmp_path)
+    dest = msa_cache.restore(tmp_path / "cache", KEY, tmp_path / "run" / "msa")
+
+    assert (dest / "sub").is_dir()
+    assert not (dest / "sub").is_symlink()
+
+
+def test_an_rglob_over_the_run_directory_finds_the_payload(tmp_path):
+    """The regression this shape exists for.
+
+    `screening.load_target_msa` falls back to `rglob("*_data.json")`, and
+    stage 1's output lives one directory down -- `msa/<run_id>/<run_id>_data.json`.
+    With the directory linked, that glob returned nothing.
+    """
+    _cached(tmp_path)
+    dest = msa_cache.restore(tmp_path / "cache", KEY, tmp_path / "run" / "msa")
+
+    assert [p.name for p in dest.rglob("pair.txt")] == ["pair.txt"]
 
 
 @needs_symlinks
@@ -76,15 +111,6 @@ def test_the_done_marker_is_not_restored(tmp_path):
     # DONE belongs to the cache's own bookkeeping, not to the alignment.
     assert not (dest / msa_cache.DONE).exists()
     assert not (dest / msa_cache.DONE).is_symlink()
-
-
-@needs_symlinks
-def test_a_directory_link_is_made_as_a_directory(tmp_path):
-    """Windows distinguishes the two kinds and gets the wrong one silently."""
-    _cached(tmp_path)
-    dest = msa_cache.restore(tmp_path / "cache", KEY, tmp_path / "run" / "msa")
-
-    assert (dest / "sub").is_dir()
 
 
 # -------------------------------------------------------------------- copying

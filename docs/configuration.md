@@ -77,6 +77,10 @@ writes a second copy of the same bytes onto the same shared filesystem. Not a
 hard link: the cache and `BINDERFORGE_PATHS_ROOT` are routinely on different
 filesystems, and a hard link cannot cross one.
 
+Files are linked; directories are recreated. `rglob` and `os.walk` do not
+descend into a symlinked directory, so a linked `msa/<run_id>/` would hide the
+alignment from every path walk over the run. A directory entry costs nothing.
+
 The cost is that the run directory now *refers* to the cache: deleting a cache
 entry breaks any run still reading it, and archiving `runs/<id>/` alone copies
 the links rather than the alignment. Set

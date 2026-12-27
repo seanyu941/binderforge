@@ -42,8 +42,8 @@ reports contamination before you queue anything.
   cache/msa/                      the alignment cache
 ```
 
-`runs/` is not self-contained: a run that hit the alignment cache symlinks
-`msa/` into `cache/msa/` instead of copying gigabytes of it. Archive or move
+`runs/` is not self-contained: a run that hit the alignment cache symlinks the
+files under `msa/` into `cache/msa/` instead of copying gigabytes of them. Archive or move
 the two together, or re-run the one job with
 `BINDERFORGE_FOLD_MSA_CACHE_LINK=0`. Pruning `cache/msa/` while a fold is
 still reading it breaks that fold.

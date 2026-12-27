@@ -389,7 +389,10 @@ default, a moved path, a new required step — not every commit.
   large target is gigabytes, and a cache entry can never change once its `DONE`
   marker is written, so the copy only wrote a second copy of the same bytes
   onto the same shared filesystem. A hard link would not do: the cache and
-  `BINDERFORGE_PATHS_ROOT` are routinely on different filesystems.
+  `BINDERFORGE_PATHS_ROOT` are routinely on different filesystems. Files are
+  linked and directories recreated, because `rglob` does not descend into a
+  symlinked directory and a linked `msa/<run_id>/` would hide the alignment
+  from every path walk over the run.
 
   What this costs you: `runs/<id>/` is no longer self-contained. Pruning a
   cache entry breaks any run still reading it, and archiving a run directory
